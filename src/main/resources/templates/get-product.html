@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Get Product - C-Mart</title>
+    <link rel="stylesheet" href="/css/get-product.css">
+</head>
+<body>
+<header class="top-header constant-header">
+    <div class="brand">C-Mart</div>
+    <nav class="nav-links">
+        <a href="/welcome" class="nav-link">Home</a>
+        <a href="/qrcode" class="nav-link">Create QR Code</a>
+        <a href="/products" class="nav-link active">Get Product</a>
+        <button type="button" id="logoutBtn" class="btn-logout">Logout</button>
+    </nav>
+</header>
+
+<main class="page-container">
+    <section class="search-card">
+        <h2>Get Product Details &amp; QR Code</h2>
+        <p class="hint">Radio button se ek option select karein, detail daalein, aur search karein.</p>
+
+        <div class="radio-group" role="radiogroup" aria-label="Search Type">
+            <label class="radio-option">
+                <input type="radio" name="searchType" value="productName" checked>
+                <span>Product Name</span>
+            </label>
+            <label class="radio-option">
+                <input type="radio" name="searchType" value="productId">
+                <span>Product ID</span>
+            </label>
+            <label class="radio-option">
+                <input type="radio" name="searchType" value="qrCode">
+                <span>QR Code</span>
+            </label>
+        </div>
+
+        <form id="searchForm" class="search-row">
+            <div class="field active-field" id="nameField">
+                <label for="productNameInput">Product Name</label>
+                <input type="text" id="productNameInput" placeholder="Enter product name (e.g. B Saree)">
+            </div>
+
+            <div class="field" id="idField" style="display:none;">
+                <label for="productIdInput">Product ID</label>
+                <input type="text" id="productIdInput" placeholder="Enter product ID (e.g. 3)">
+            </div>
+
+            <div class="field" id="qrField" style="display:none;">
+                <label for="qrCodeInput">QR Code</label>
+                <input type="text" id="qrCodeInput" placeholder="Enter QR code (e.g. 20261126225022972)">
+            </div>
+
+            <div class="btn-group">
+                <button type="submit" id="searchBtn" class="btn-search">Search Product</button>
+                <button type="button" id="clearBtn" class="btn-clear">Clear</button>
+            </div>
+        </form>
+
+        <p id="statusMsg" class="status-msg" style="display:none;"></p>
+    </section>
+
+    <section id="resultsContainer" class="results-grid"></section>
+</main>
+
+<script src="/js/get-product.js"></script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+.cmart-meta-block {
+    margin-top: 12px;
+    margin-bottom: 12px;
+}
+
+.cmart-meta-row {
+    margin-bottom: 12px;
+}
+
+.cmart-meta-row label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 5px;
+}
+
+.cmart-meta-select,
+.cmart-meta-input {
+    width: 100%;
+    padding: 9px 11px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 14px;
+    background-color: #ffffff;
+    box-sizing: border-box;
+}
+
+.cmart-meta-code {
+    margin-top: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #0f766e;
+    min-height: 16px;
+}

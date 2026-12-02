@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome to C-Mart</title>
+    <link rel="stylesheet" href="/css/welcome.css">
+</head>
+<body>
+<header class="cmart-topbar">
+    <div class="cmart-left-nav">
+        <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
+
+        <!-- Hover Dropdown 1: Add -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Add ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="#Barcode" class="cmart-menu-item" data-page="Barcode">QR code</a>
+                <a href="#Supplier" class="cmart-menu-item" data-page="Supplier">Supplier</a>
+                <a href="#Location" class="cmart-menu-item" data-page="Location">Location</a>
+                <a href="#Category" class="cmart-menu-item" data-page="Category">Category</a>
+                <a href="#Brand" class="cmart-menu-item" data-page="Brand">Brand</a>
+                <a href="#Username" class="cmart-menu-item" data-page="Username">Username</a>
+            </div>
+        </div>
+
+        <!-- Hover Dropdown 2: Report -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Report ▾</button>
+            <dwelcome-actionsiv class="cmart-dropdown-menu">
+                <a href="#Barcode2" class="cmart-menu-item" data-page="Barcode2">QR Code</a>
+                <a href="#Supplier2" class="cmart-menu-item" data-page="Supplier2">Supplier</a>
+                <a href="#Location2" class="cmart-menu-item" data-page="Location2">Location</a>
+                <a href="#Category2" class="cmart-menu-item" data-page="Category2">Category</a>
+                <a href="#Brand2" class="cmart-menu-item" data-page="Brand2">Brand</a>
+                <a href="#Username2" class="cmart-menu-item" data-page="Username2">Username</a>
+            </dwelcome-actionsiv>
+        </div>
+    </div>
+
+    <div class="cmart-right-nav">
+        <a href="/welcome.html" id="topHomeLink" class="nav-pill active">Home</a>
+        <a href="#Barcode" class="btn-blue" data-page="Barcode">Go to QR Code Generator</a>
+        <a href="#SaleProduct" class="btn-green" data-page="SaleProduct">Sale Product</a>
+        <button type="button" id="logoutBtn" class="logout-pill">Logout</button>
+    </div>
+</header>
+
+<main class="cmart-main">
+    <!-- Default Home / Welcome View -->
+    <div id="welcomeDefaultCard" class="welcome-card">
+        <h1>Welcome to C-Mart</h1>
+        <p class="logged-text">Logged in as: <strong id="loggedUserText">admin@cmart.local</strong></p>
+        <p class="welcome-desc">
+            Your session is active. Use <strong>Add</strong> or <strong>Report</strong> next to <strong>C-Mart</strong>, or use the buttons below.
+        </p>
+        <div class="welcome-actions">
+            <a href="#Barcode" class="btn-blue" data-page="Barcode">Go to QR Code Generator</a>
+            <a href="#GetProduct" class="btn-green" data-page="GetProduct">Get Product</a>
+        </div>
+    </div>
+
+    <!-- Dynamic View Mount -->
+    <div id="dynamicSectionWrap" style="display:none;">
+        <div id="dynamicViewPort"></div>
+    </div>
+</main>
+
+<script src="/js/welcome.js"></script>
+</body>
+</html>

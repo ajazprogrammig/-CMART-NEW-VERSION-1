@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>C-Mart Workspace</title>
+    <link rel="stylesheet" href="/css/workspace-shell.css">
+</head>
+<body>
+<header class="ws-topbar">
+    <div class="ws-topbar-brand">C-Mart</div>
+    <div class="ws-topbar-actions">
+        <a href="/welcome.html" class="ws-top-btn">Home</a>
+        <a href="/qrcode" class="ws-top-btn">Barcode Generator</a>
+        <a href="/workspace.html" class="ws-top-btn">Workspace</a>
+    </div>
+</header>
+
+<div class="ws-shell">
+    <aside class="ws-sidebar">
+        <div class="ws-group">
+            <div class="ws-group-header">Add</div>
+            <a href="#Barcode" class="ws-link" data-page="Barcode">Barcode</a>
+            <a href="#Supplier" class="ws-link" data-page="Supplier">Supplier</a>
+            <a href="#Location" class="ws-link" data-page="Location">Location</a>
+            <a href="#Category" class="ws-link" data-page="Category">Category</a>
+            <a href="#Brand" class="ws-link" data-page="Brand">Brand</a>
+            <a href="#Username" class="ws-link" data-page="Username">Username</a>
+        </div>
+
+        <div class="ws-group">
+            <div class="ws-group-header">Report</div>
+            <a href="#Barcode2" class="ws-link" data-page="Barcode2">Barcode</a>
+            <a href="#Supplier2" class="ws-link" data-page="Supplier2">Supplier</a>
+            <a href="#Location2" class="ws-link" data-page="Location2">Location</a>
+            <a href="#Category2" class="ws-link" data-page="Category2">Category</a>
+            <a href="#Brand2" class="ws-link" data-page="Brand2">Brand</a>
+            <a href="#Username2" class="ws-link" data-page="Username2">Username</a>
+        </div>
+
+        <button type="button" id="downloadFilesBtn" class="ws-download-btn">Download .html .css .js</button>
+        <button type="button" id="logoutBtn" class="ws-logout-btn">Logout</button>
+    </aside>
+
+    <main class="ws-main">
+        <div id="wsBanner" class="ws-banner" style="display:none;"></div>
+        <div id="dynamicViewPort"></div>
+    </main>
+</div>
+
+<script src="/js/dynamic-generator.js"></script>
+</body>
+</html>

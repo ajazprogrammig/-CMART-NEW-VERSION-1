@@ -1,0 +1,142 @@
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+body {
+    background-color: #f3f4f6;
+    color: #111827;
+}
+
+/* Top Header Bar */
+.ws-topbar {
+    height: 54px;
+    background-color: #0b1220;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    border-bottom: 1px solid #1f2937;
+}
+
+.ws-topbar-brand {
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.ws-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.ws-top-btn {
+    text-decoration: none;
+    background-color: #2563eb;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 7px 13px;
+    border-radius: 6px;
+}
+
+.ws-top-btn:hover {
+    background-color: #1d4ed8;
+}
+
+.ws-shell {
+    display: flex;
+    min-height: calc(100vh - 54px);
+}
+
+.ws-sidebar {
+    width: 245px;
+    min-width: 245px;
+    background-color: #111827;
+    color: #f9fafb;
+    padding: 18px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.ws-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.ws-group-header {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #93c5fd;
+    background-color: #1f2937;
+    padding: 7px 10px;
+    border-radius: 6px;
+}
+
+.ws-link {
+    text-decoration: none;
+    color: #e5e7eb;
+    font-size: 14px;
+    padding: 8px 12px;
+    border-radius: 6px;
+}
+
+.ws-link:hover {
+    background-color: #374151;
+}
+
+.ws-link.active {
+    background-color: #2563eb;
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.ws-download-btn {
+    margin-top: auto;
+    background-color: #059669;
+    color: #ffffff;
+    border: none;
+    padding: 9px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ws-logout-btn {
+    background-color: #dc2626;
+    color: #ffffff;
+    border: none;
+    padding: 9px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ws-main {
+    flex: 1;
+    padding: 24px 28px;
+    overflow-x: auto;
+}
+
+.ws-banner {
+    margin-bottom: 14px;
+    padding: 10px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    background-color: #dbeafe;
+    color: #1e3a8a;
+}
+
+.ws-banner.error {
+    background-color: #fee2e2;
+    color: #991b1b;
+}

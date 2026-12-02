@@ -1,0 +1,191 @@
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+body {
+    background-color: #f3f4f6;
+    color: #111827;
+}
+
+.cmart-topbar {
+    height: 58px;
+    background-color: #0b1220;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.cmart-left-nav {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.cmart-logo {
+    color: #ffffff;
+    text-decoration: none;
+    font-size: 20px;
+    font-weight: 700;
+    margin-right: 6px;
+}
+
+.cmart-dropdown {
+    position: relative;
+    display: inline-block;
+}
+
+.cmart-dropbtn {
+    background-color: #1e293b;
+    color: #f8fafc;
+    border: 1px solid #334155;
+    padding: 8px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.cmart-dropdown:hover .cmart-dropbtn {
+    background-color: #2563eb;
+    border-color: #2563eb;
+}
+
+.cmart-dropdown-menu {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    min-width: 185px;
+    background-color: #ffffff;
+    border-radius: 8px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18);
+    padding: 6px 0;
+    z-index: 1100;
+    border: 1px solid #e5e7eb;
+}
+
+.cmart-dropdown:hover .cmart-dropdown-menu {
+    display: block;
+}
+
+.cmart-menu-item {
+    display: block;
+    padding: 9px 16px;
+    color: #111827;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.cmart-menu-item:hover {
+    background-color: #eff6ff;
+    color: #1d4ed8;
+    font-weight: 600;
+}
+
+.cmart-right-nav {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+}
+
+.nav-pill {
+    background-color: #2563eb;
+    color: #ffffff;
+    text-decoration: none;
+    padding: 8px 15px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.nav-link {
+    color: #e5e7eb;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.logout-pill {
+    background-color: #dc2626;
+    color: #ffffff;
+    border: none;
+    padding: 8px 15px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cmart-main {
+    padding: 32px 24px;
+    display: flex;
+    justify-content: center;
+}
+
+.welcome-card {
+    background-color: #ffffff;
+    border-radius: 12px;
+    padding: 32px;
+    width: 100%;
+    max-width: 680px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.06);
+}
+
+.welcome-card h1 {
+    font-size: 30px;
+    margin-bottom: 10px;
+}
+
+.logged-text {
+    color: #2563eb;
+    font-size: 14px;
+    margin-bottom: 14px;
+}
+
+.welcome-desc {
+    color: #4b5563;
+    font-size: 15px;
+    line-height: 1.5;
+    margin-bottom: 22px;
+}
+
+.welcome-actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.btn-blue {
+    background-color: #2563eb;
+    color: #ffffff;
+    text-decoration: none;
+    padding: 11px 18px;
+    border-radius: 7px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.btn-green {
+    background-color: #0d7a64;
+    color: #ffffff;
+    text-decoration: none;
+    padding: 11px 18px;
+    border-radius: 7px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+#dynamicSectionWrap {
+    width: 100%;
+    max-width: 1120px;
+}
