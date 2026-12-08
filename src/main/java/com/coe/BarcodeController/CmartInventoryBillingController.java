@@ -10,13 +10,14 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.nio.charset.StandardCharsets;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+
+import com.coe.util.QrCodeGenerator;
 
 @RestController
 @CrossOrigin(origins = "*")
@@ -25,12 +26,14 @@ public class CmartInventoryBillingController {
     @PersistenceContext
     private EntityManager em;
 
+    private volatile Map<String, Object> latestScannedWebItem = null;
+
     @SuppressWarnings({"rawtypes", "unchecked"})
     @GetMapping("/api/inventory-products")
     public List getProducts() {
         String sql = "SELECT p.product_id, p.qr_code, p.product_name, p.category, p.brand, " +
                 "b.supplier_name, b.invoice_no, p.batch_id, b.purchase_price, p.mrp, p.sale_amount, " +
-                "COALESCE(b.quantity_available, 0) AS qty_avail, p.created_datetime " +
+                "COALESCE(b.quantity_available, 0) AS qty_avail, p.created_datetime, p.qr_image " +
                 "FROM product p " +
                 "LEFT JOIN product_batch b ON b.batch_id = p.batch_id " +
                 "WHERE COALESCE(p.is_deleted, 0) = 0 " +
@@ -52,6 +55,7 @@ public class CmartInventoryBillingController {
             m.put("saleAmount", r[10]);
             m.put("stockQty", r[11]);
             m.put("createdDatetime", r[12]);
+            m.put("qrImageBase64", toDataUriBase64(r[13]));
             list.add(m);
         }
         return list;
@@ -123,7 +127,7 @@ public class CmartInventoryBillingController {
         if (!recentBatchRows.isEmpty()) {
             String existingBatchId = String.valueOf(recentBatchRows.get(0)[0]);
             List<Object[]> existingProds = em.createNativeQuery(
-                            "SELECT product_id, batch_id, qr_code, product_name, mrp, sale_amount " +
+                            "SELECT product_id, batch_id, qr_code, product_name, mrp, sale_amount, qr_image " +
                                     "FROM product WHERE batch_id = :bid ORDER BY qr_code ASC")
                     .setParameter("bid", existingBatchId)
                     .getResultList();
@@ -139,6 +143,7 @@ public class CmartInventoryBillingController {
                 row.put("invoiceNo", invoiceNo);
                 row.put("mrp", pr[4]);
                 row.put("saleAmount", pr[5]);
+                row.put("qrImageBase64", toDataUriBase64(pr[6]));
                 row.put("quantity", qty);
                 reused.add(row);
             }
@@ -175,7 +180,14 @@ public class CmartInventoryBillingController {
             String uniqueQr = (qty == 1 && customQr != null)
                     ? customQr
                     : String.format("%s%03d%03d", stamp, (int) (Math.random() * 900) + 100, i);
-            byte[] qrBytes = uniqueQr.getBytes(StandardCharsets.UTF_8);
+            byte[] qrBytes = QrCodeGenerator.generateProductQrPng(
+                    uniqueQr,
+                    name,
+                    batchId,
+                    mrp.stripTrailingZeros().toPlainString(),
+                    saleAmt.stripTrailingZeros().toPlainString(),
+                    300
+            );
 
             Query insProd = em.createNativeQuery(
                     "INSERT INTO product (product_id, batch_id, created_by, created_datetime, is_active, is_deleted, price_1, price_2, " +
@@ -209,6 +221,7 @@ public class CmartInventoryBillingController {
             row.put("invoiceNo", invoiceNo);
             row.put("mrp", mrp);
             row.put("saleAmount", saleAmt);
+            row.put("qrImageBase64", "data:image/png;base64," + Base64.getEncoder().encodeToString(qrBytes));
             row.put("quantity", qty);
             created.add(row);
         }
@@ -316,6 +329,12 @@ public class CmartInventoryBillingController {
                         .setParameter("avail", nextAvail)
                         .setParameter("st", nextStatus)
                         .setParameter("bid", bid)
+                        .executeUpdate();
+            }
+
+            if (qr != null && !qr.isBlank()) {
+                em.createNativeQuery("UPDATE scaned_qrcod SET status = 1 WHERE TRIM(q_rcode) = :qr AND status = 0")
+                        .setParameter("qr", qr.trim())
                         .executeUpdate();
             }
 
@@ -497,6 +516,177 @@ public class CmartInventoryBillingController {
         return list;
     }
 
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    @PostMapping("/api/scan-relay")
+    @Transactional
+    public ResponseEntity<?> pushScannedToWeb(@RequestBody Map body, HttpSession session) {
+        String qrCode = toStr(body.get("qrCode"));
+        if (qrCode == null) {
+            qrCode = toStr(body.get("productId"));
+        }
+        if (qrCode == null) {
+            qrCode = toStr(body.get("q_rcode"));
+        }
+        if (qrCode == null) {
+            return ResponseEntity.badRequest().body(Map.of("message", "qrCode is required"));
+        }
+
+        long userId = resolveCurrentUserId(body, session);
+
+        List<Object[]> existingRows = em.createNativeQuery(
+                        "SELECT id FROM scaned_qrcod WHERE TRIM(q_rcode) = :qr AND userid = :uid LIMIT 1")
+                .setParameter("qr", qrCode)
+                .setParameter("uid", userId)
+                .getResultList();
+
+        if (!existingRows.isEmpty()) {
+            Map<String, Object> dupResp = new LinkedHashMap<>();
+            dupResp.put("alreadyAdded", true);
+            dupResp.put("qrCode", qrCode);
+            dupResp.put("userid", userId);
+            dupResp.put("message", "already added");
+            return ResponseEntity.status(409).body(dupResp);
+        }
+
+        long nowMillis = System.currentTimeMillis();
+        em.createNativeQuery(
+                        "INSERT INTO scaned_qrcod (q_rcode, date_time, status, userid) VALUES (:qr, :dt, 0, :uid)")
+                .setParameter("qr", qrCode)
+                .setParameter("dt", nowMillis)
+                .setParameter("uid", userId)
+                .executeUpdate();
+
+        Map<String, Object> prodDetails = lookupProductForQr(qrCode, body);
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("qrCode", qrCode);
+        payload.put("productId", prodDetails.get("productId"));
+        payload.put("productName", prodDetails.get("productName"));
+        payload.put("mrp", prodDetails.get("mrp"));
+        payload.put("salePrice", prodDetails.get("salePrice"));
+        payload.put("quantity", 1);
+        payload.put("status", 0);
+        payload.put("userid", userId);
+        payload.put("scannedAt", nowMillis);
+        payload.put("alreadyAdded", false);
+        payload.put("message", "QR added to scaned_qrcod");
+
+        latestScannedWebItem = payload;
+        return ResponseEntity.ok(payload);
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    @GetMapping("/api/scan-relay/latest")
+    public ResponseEntity<?> getLatestScannedForWeb(HttpSession session) {
+        long userId = resolveCurrentUserId(null, session);
+        if (latestScannedWebItem == null) {
+            List pending = fetchPendingScannedQrcodes(userId, 0);
+            if (pending.isEmpty()) {
+                return ResponseEntity.noContent().build();
+            }
+            return ResponseEntity.ok(pending.get(pending.size() - 1));
+        }
+        return ResponseEntity.ok(latestScannedWebItem);
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    @GetMapping("/api/scan-relay/pending")
+    public ResponseEntity<?> getPendingScannedForWeb(
+            @RequestParam(value = "userid", required = false) Long userid,
+            @RequestParam(value = "status", defaultValue = "0") Integer status,
+            HttpSession session) {
+        long targetUserId = userid != null ? userid : resolveCurrentUserId(null, session);
+        List items = fetchPendingScannedQrcodes(targetUserId, status);
+        return ResponseEntity.ok(items);
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private List fetchPendingScannedQrcodes(Long userid, Integer status) {
+        String sql = "SELECT s.id, TRIM(s.q_rcode) AS qr_code, s.date_time, s.status, s.userid, " +
+                "p.product_id, p.product_name, p.mrp, p.sale_amount " +
+                "FROM scaned_qrcod s " +
+                "LEFT JOIN product p ON TRIM(p.qr_code) = TRIM(s.q_rcode) AND COALESCE(p.is_deleted, 0) <> 1 " +
+                "WHERE s.userid = :uid AND s.status = :st " +
+                "ORDER BY s.id ASC";
+
+        List<Object[]> rows = em.createNativeQuery(sql)
+                .setParameter("uid", userid != null ? userid : 1L)
+                .setParameter("st", status != null ? status : 0)
+                .getResultList();
+
+        List result = new ArrayList<>();
+        for (Object[] r : rows) {
+            String code = r[1] != null ? r[1].toString().trim() : "";
+            if (code.isEmpty()) continue;
+
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("scanId", r[0]);
+            item.put("qrCode", code);
+            item.put("dateTime", r[2]);
+            item.put("status", r[3]);
+            item.put("userid", r[4]);
+            item.put("productId", r[5] != null ? r[5] : code);
+            item.put("productName", r[6] != null ? r[6].toString() : ("QR-" + code));
+            item.put("mrp", r[7] != null ? r[7] : BigDecimal.ZERO);
+            item.put("salePrice", r[8] != null ? r[8] : BigDecimal.ZERO);
+            item.put("quantity", 1);
+            result.add(item);
+        }
+        return result;
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private Map<String, Object> lookupProductForQr(String qrCode, Map body) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("productId", body != null && body.get("productId") != null ? body.get("productId") : qrCode);
+        out.put("productName", body != null && toStr(body.get("productName")) != null ? toStr(body.get("productName")) : ("QR-" + qrCode));
+        out.put("mrp", body != null && body.get("mrp") != null ? body.get("mrp") : BigDecimal.ZERO);
+        out.put("salePrice", body != null && body.get("salePrice") != null ? body.get("salePrice") : BigDecimal.ZERO);
+
+        List<Object[]> rows = em.createNativeQuery(
+                        "SELECT p.product_id, p.product_name, p.mrp, p.sale_amount " +
+                                "FROM product p WHERE TRIM(p.qr_code) = :qr AND COALESCE(p.is_deleted, 0) <> 1 LIMIT 1")
+                .setParameter("qr", qrCode)
+                .getResultList();
+        if (!rows.isEmpty()) {
+            Object[] r = rows.get(0);
+            if (r[0] != null) out.put("productId", r[0]);
+            if (r[1] != null) out.put("productName", r[1].toString());
+            if (r[2] != null) out.put("mrp", r[2]);
+            if (r[3] != null) out.put("salePrice", r[3]);
+        }
+        return out;
+    }
+
+    @SuppressWarnings("rawtypes")
+    private long resolveCurrentUserId(Map body, HttpSession session) {
+        if (body != null) {
+            for (String key : List.of("userid", "userId", "user_id")) {
+                Object v = body.get(key);
+                if (v != null) {
+                    try {
+                        long parsed = Long.parseLong(v.toString().trim());
+                        if (parsed > 0) return parsed;
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        }
+        if (session != null) {
+            for (String attr : List.of("userid", "userId", "user_id", "loggedInUserId")) {
+                Object v = session.getAttribute(attr);
+                if (v != null) {
+                    try {
+                        long parsed = Long.parseLong(v.toString().trim());
+                        if (parsed > 0) return parsed;
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        }
+        return 1L;
+    }
+
     @SuppressWarnings("rawtypes")
     private Long findSupplierId(String supplierName) {
         if (supplierName == null || supplierName.isBlank()) return null;
@@ -506,7 +696,8 @@ public class CmartInventoryBillingController {
             if (!rows.isEmpty() && rows.get(0) != null) {
                 return ((Number) rows.get(0)).longValue();
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
         return null;
     }
 
@@ -518,7 +709,8 @@ public class CmartInventoryBillingController {
             if (s.length() >= 10) {
                 return Date.valueOf(LocalDate.parse(s.substring(0, 10)));
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
         return null;
     }
 
@@ -549,5 +741,20 @@ public class CmartInventoryBillingController {
         if (v == null) return null;
         String s = v.toString().trim();
         return s.isEmpty() ? null : s;
+    }
+
+    private String toDataUriBase64(Object blobObj) {
+        if (blobObj == null) return null;
+        byte[] bytes = null;
+        if (blobObj instanceof byte[]) {
+            bytes = (byte[]) blobObj;
+        } else if (blobObj instanceof java.sql.Blob blob) {
+            try {
+                bytes = blob.getBytes(1, (int) blob.length());
+            } catch (Exception ignored) {
+            }
+        }
+        if (bytes == null || bytes.length == 0) return null;
+        return "data:image/png;base64," + Base64.getEncoder().encodeToString(bytes);
     }
 }

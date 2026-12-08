@@ -1,5 +1,6 @@
 package com.coe.BarcodeController;
 
+import com.coe.util.QrCodeGenerator;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -105,6 +106,67 @@ public class ProductItem {
 
     @Transient
     private String productCode;
+
+    @PrePersist
+    protected void onCreate() {
+        LocalDateTime now = LocalDateTime.now();
+        if (this.createdDatetime == null) {
+            this.createdDatetime = now;
+        }
+        this.updatedDatetime = now;
+        if (this.isActive == null) {
+            this.isActive = 1;
+        }
+        if (this.isDeleted == null) {
+            this.isDeleted = 0;
+        }
+        if (this.nop == null || this.nop <= 0) {
+            this.nop = 1;
+        }
+        if (this.price1 == null) {
+            this.price1 = BigDecimal.ZERO;
+        }
+        if (this.price2 == null) {
+            this.price2 = BigDecimal.ZERO;
+        }
+        ensureQrImageGenerated();
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        this.updatedDatetime = LocalDateTime.now();
+        if (this.isActive == null) {
+            this.isActive = 1;
+        }
+        if (this.isDeleted == null) {
+            this.isDeleted = 0;
+        }
+        ensureQrImageGenerated();
+    }
+
+    public void ensureQrImageGenerated() {
+        if (this.qrImage != null && this.qrImage.length > 0) {
+            return;
+        }
+        if (this.qrCode == null || this.qrCode.isBlank()) {
+            return;
+        }
+        String effectiveName = (this.productName != null && !this.productName.isBlank())
+                ? this.productName
+                : (this.qrCode);
+        String effectiveBatch = this.batchId != null ? this.batchId : "";
+        String effectiveMrp = this.mrp != null ? this.mrp.toPlainString() : "0";
+        BigDecimal effectiveSaleBd = getSalePrice() != null ? getSalePrice() : BigDecimal.ZERO;
+
+        this.qrImage = QrCodeGenerator.generateProductQrPng(
+                this.qrCode,
+                effectiveName,
+                effectiveBatch,
+                effectiveMrp,
+                effectiveSaleBd.toPlainString(),
+                300
+        );
+    }
 
     private static BigDecimal toBigDecimal(double val) {
         return BigDecimal.valueOf(val);

@@ -133,8 +133,7 @@ window.CmartBarcodeModule = (() => {
                 <div class="bc-label"></div>
                 <div class="bc-control-wrap">
                     <div class="bc-btn-row">
-                        <button type="submit" id="bcGenBtn" class="bc-submit-btn">Generate Barcode</button>
-                        <button type="button" id="bcSaveBtn" class="bc-save-btn">Save Details</button>
+                        <button type="submit" id="bcGenBtn" class="bc-submit-btn">Generate & Save RQ-Code</button>
                     </div>
                 </div>
             </div>
@@ -442,29 +441,33 @@ window.CmartBarcodeModule = (() => {
             const data = await res.json();
             const items = Array.isArray(data) ? data : (Array.isArray(data.items) ? data.items : [data]);
             lastSavedBatch = items;
-
-            const codes = items.map((it, idx) =>
-                it.qrCode || it.qrcode || it.barcodeValue || it.productCode || (Date.now() + "-" + (idx + 1))
-            );
+            const qrCards = items.map((it, idx) => {
+                const codeVal = String(it.qrCode || it.qrcode || it.barcodeValue || it.productCode || (Date.now() + "-" + (idx + 1)));
+                const rawImg = it.qrImageBase64 || it.qrImage || "";
+                const imgSrc = rawImg
+                    ? (String(rawImg).startsWith("data:image") ? String(rawImg) : "data:image/png;base64," + String(rawImg))
+                    : "";
+                return { codeVal, imgSrc };
+            });
 
             showBcMsg(
                 (isManualSaveButton ? "Saved to product, product_master & product_batch: " : "") +
-                codes.length + " unique QR code(s) ready.",
+                qrCards.length + " unique QR code(s) ready.",
                 false
             );
             previewEl.style.display = "block";
             previewEl.innerHTML = \`
                 <div class="bc-meta">
-                    <div><strong>Product:</strong> \${esc(productName)} | <strong>Qty:</strong> \${codes.length}</div>
+                    <div><strong>Product:</strong> \${esc(productName)} | <strong>Qty:</strong> \${qrCards.length}</div>
                     <div><strong>Supplier:</strong> \${esc(supplierName || "-")} | <strong>Invoice No:</strong> \${esc(invoiceNo || "-")}</div>
                     <div><strong>Purchase DT:</strong> \${esc(purchaseDateTime || "-")} | <strong>Mfg DT:</strong> \${esc(manufacturingDateTime || "-")} | <strong>Expiry DT:</strong> \${esc(expiryDateTime || "-")}</div>
                     <div><strong>Purchase:</strong> \${fmt2(purchaseAmount)} | <strong>Profit:</strong> \${fmt2(profitPercentage)}% | <strong>MRP:</strong> \${fmt2(mrp)} | <strong>Discount:</strong> \${fmt2(discountPercentage)}% | <strong>Sale:</strong> \${fmt2(saleAmount)}</div>
                 </div>
                 <div class="bc-qr-grid">
-                    \${codes.map((codeVal) => \`
+                    \${qrCards.map((card) => \`
                         <div class="bc-qr-box">
-                            <img src="\${makeQrDataUrl(codeVal)}" alt="QR \${esc(codeVal)}">
-                            <div class="bc-qr-code">\${esc(codeVal)}</div>
+                            <img src="\${esc(card.imgSrc)}" alt="QR \${esc(card.codeVal)}">
+                            <div class="bc-qr-code">\${esc(card.codeVal)}</div>
                         </div>
                     \`).join("")}
                 </div>

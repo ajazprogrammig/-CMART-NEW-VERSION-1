@@ -1,5 +1,12 @@
 window.CmartBillingModule = (() => {
+    let relayTimer = null;
+
     function mount(viewPort) {
+        if (relayTimer) {
+            clearInterval(relayTimer);
+            relayTimer = null;
+        }
+
         const css = `
 .bil-card { background: #ffffff; border-radius: 12px; padding: 24px 28px; box-shadow: 0 6px 22px rgba(15, 23, 42, 0.07); }
 .bil-card h2 { font-size: 22px; margin: 0 0 6px; color: #111827; }
@@ -68,6 +75,7 @@ window.CmartBillingModule = (() => {
     const printBtn = document.getElementById("bilPrintBtn");
     const esc = window.CmartApi.escapeHtml;
     const cart = [];
+    let lastHandledScanAt = 0;
 
     const showMsg = (txt, isErr = false) => {
         msgEl.style.display = "block";
@@ -252,37 +260,106 @@ window.CmartBillingModule = (() => {
         totalEl.textContent = "Bill Total: ₹" + sum.toFixed(2);
     }
 
-    async function addScannedQr() {
-        const code = qrInp.value.trim();
-        const qty = Math.max(1, parseInt(qtyInp.value, 10) || 1);
-        if (!code) return;
+    function appendItemToCart(prod, defaultQty = 1) {
+            const code = String(prod.qrCode || prod.q_rcode || prod.productId || "").trim();
+            if (!code) return;
+            const qty = Math.max(1, parseInt(prod.quantity ?? defaultQty, 10) || 1);
+            const existing = cart.find((c) => c.qrCode === code);
+            if (existing) {
+                existing.quantity += qty;
+            } else {
+                cart.push({
+                    qrCode: code,
+                    productId: prod.productId ?? code,
+                    productName: prod.productName || ("QR-" + code),
+                    mrp: Number(prod.mrp || 0),
+                    salePrice: Number(prod.salePrice || 0),
+                    quantity: qty
+                });
+            }
+        }
 
-        const res = await fetch(\`/api/inventory-products/scan/\${encodeURIComponent(code)}\`, { credentials: "same-origin" });
-        if (!res.ok) {
-            showMsg("Scan failed (" + res.status + "): " + (await res.text()), true);
-            return;
+        async function loadPendingScanedQrcodes() {
+            const res = await fetch("/api/scan-relay/pending?userid=1&status=0", { credentials: "same-origin" });
+            if (!res.ok) {
+                showMsg("Pending QR load failed (" + res.status + "): " + (await res.text()), true);
+                return;
+            }
+            const rows = await res.json();
+            if (!Array.isArray(rows) || rows.length === 0) {
+                showMsg("scaned_qrcod mein userid=1 aur status=0 ke koi items nahi mile.", false);
+                return;
+            }
+            rows.forEach((row) => appendItemToCart(row, 1));
+            renderCart();
+            showMsg("Loaded " + rows.length + " item(s) from scaned_qrcod (userid=1, status=0).", false);
         }
-        const prod = await res.json();
-        const existing = cart.find((c) => c.qrCode === prod.qrCode);
-        if (existing) {
-            existing.quantity += qty;
-        } else {
-            cart.push({
-                qrCode: prod.qrCode,
-                productId: prod.productId,
-                productName: prod.productName,
-                mrp: Number(prod.mrp || 0),
-                salePrice: Number(prod.salePrice || 0),
-                quantity: qty
+
+        async function addScannedQr(overrideCode = null, overrideQty = null) {
+            const code = String(overrideCode ?? qrInp.value ?? "").trim();
+            const qty = Math.max(1, parseInt(overrideQty ?? qtyInp.value, 10) || 1);
+
+            if (!code) {
+                await loadPendingScanedQrcodes();
+                return;
+            }
+
+            const res = await window.CmartApi.requestJson("/api/scan-relay", {
+                method: "POST",
+                body: JSON.stringify({
+                    qrCode: code,
+                    q_rcode: code,
+                    quantity: qty,
+                    status: 0
+                })
             });
+
+            if (res.status === 409) {
+                let errMsg = "already added";
+                try {
+                    const errData = await res.json();
+                    if (errData && errData.message) errMsg = errData.message;
+                } catch (_) {}
+                showMsg(errMsg, true);
+                return;
+            }
+
+            if (!res.ok) {
+                showMsg("Add QR failed (" + res.status + "): " + (await res.text()), true);
+                return;
+            }
+
+            const savedItem = await res.json();
+            if (savedItem && savedItem.alreadyAdded) {
+                showMsg(savedItem.message || "already added", true);
+                return;
+            }
+
+            appendItemToCart(savedItem, qty);
+            if (overrideCode === null && qrInp && qtyInp) {
+                qrInp.value = "";
+                qtyInp.value = "1";
+                qrInp.focus();
+            }
+            showMsg("Added & appended: " + (savedItem.productName || code) + " (" + code + ")", false);
+            renderCart();
         }
-        qrInp.value = "";
-        qtyInp.value = "1";
-        qrInp.focus();
-        renderCart();
+
+    async function pollRelayedScan() {
+        try {
+            const res = await fetch("/api/scan-relay/latest", { credentials: "same-origin" });
+            if (!res.ok || res.status === 204) return;
+            const data = await res.json();
+            if (!data) return;
+            const scanTs = Number(data.scannedAt || 0);
+            const code = String(data.qrCode || data.productId || "").trim();
+            if (!code || !scanTs || scanTs <= lastHandledScanAt) return;
+            lastHandledScanAt = scanTs;
+            await addScannedQr(code, 1);
+        } catch (_) {}
     }
 
-    addBtn.addEventListener("click", addScannedQr);
+    addBtn.addEventListener("click", () => addScannedQr());
     qrInp.addEventListener("keydown", (e) => {
         if (e.key === "Enter") { e.preventDefault(); addScannedQr(); }
     });
@@ -325,10 +402,35 @@ window.CmartBillingModule = (() => {
         cart.length = 0;
         renderCart();
     });
+
+    pollRelayedScan();
 })();`;
 
         window.CmartApi.applyStyles("cmart-billing-style", css);
         window.CmartApi.mountHtmlAndScript(viewPort, html, js);
+
+        relayTimer = setInterval(async () => {
+            if (!document.getElementById("bilCartBody")) {
+                clearInterval(relayTimer);
+                relayTimer = null;
+                return;
+            }
+            try {
+                const res = await fetch("/api/scan-relay/latest", { credentials: "same-origin" });
+                if (!res.ok || res.status === 204) return;
+                const data = await res.json();
+                const scanTs = Number(data?.scannedAt || 0);
+                const code = String(data?.qrCode || data?.productId || "").trim();
+                if (!code || !scanTs) return;
+                const inp = document.getElementById("bilQrInput");
+                const btn = document.getElementById("bilAddBtn");
+                if (inp && btn && inp.dataset.lastScanTs !== String(scanTs)) {
+                    inp.dataset.lastScanTs = String(scanTs);
+                    inp.value = code;
+                    btn.click();
+                }
+            } catch (_) {}
+        }, 1500);
     }
 
     return { mount };

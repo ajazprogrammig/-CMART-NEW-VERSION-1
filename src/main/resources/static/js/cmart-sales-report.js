@@ -65,7 +65,7 @@ window.CmartSalesReportModule = (() => {
 .sr-modal-box { background:#ffffff; border-radius:12px; padding:22px 24px; max-width:340px; width:100%; text-align:center; box-shadow:0 16px 36px rgba(15,23,42,0.25); }
 .sr-modal-box.bill-box { max-width:460px; max-height:92vh; overflow-y:auto; }
 .sr-modal-box h3 { margin:0 0 10px; font-size:17px; color:#111827; }
-.sr-modal-box img { width:180px; height:180px; margin:8px auto 12px; display:block; border:1px solid #e5e7eb; border-radius:8px; padding:6px; background:#ffffff; }
+.sr-modal-box img { width:200px; height:200px; margin:8px auto 12px; display:block; border:1px solid #e5e7eb; border-radius:8px; padding:6px; background:#ffffff; }
 .sr-modal-box.bill-box img { width:100%; max-width:400px; height:auto; padding:0; }
 .sr-modal-code { font-size:13px; font-weight:700; color:#1f2937; word-break:break-all; margin-bottom:14px; }
 .sr-modal-actions { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
@@ -156,52 +156,60 @@ ${billModalHtml}`;
     const esc = window.CmartApi.escapeHtml;
     let allRows = [];
 
-    function makeQrDataUrl(text) {
-        const value = String(text || "").trim();
-        if (!value) return "";
-        const size = 25;
-        const grid = Array.from({ length: size }, () => Array(size).fill(false));
-        const drawFinder = (r0, c0) => {
-            for (let r = -1; r <= 7; r++) {
-                for (let c = -1; c <= 7; c++) {
-                    const rr = r0 + r, cc = c0 + c;
-                    if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
-                    const inOuter = r >= 0 && r <= 6 && c >= 0 && c <= 6;
-                    const inBorder = r === 0 || r === 6 || c === 0 || c === 6;
-                    const inCenter = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-                    grid[rr][cc] = inOuter && (inBorder || inCenter);
-                }
-            }
-        };
-        drawFinder(0, 0); drawFinder(0, size - 7); drawFinder(size - 7, 0);
-        let hash = 2166136261;
-        for (let i = 0; i < value.length; i++) {
-            hash ^= value.charCodeAt(i);
-            hash = Math.imul(hash, 16777619);
-        }
-        for (let r = 0; r < size; r++) {
-            for (let c = 0; c < size; c++) {
-                if ((r < 8 && c < 8) || (r < 8 && c >= size - 8) || (r >= size - 8 && c < 8)) continue;
-                hash ^= (r * 31 + c * 17 + value.charCodeAt(c % value.length));
-                hash = Math.imul(hash, 16777619);
-                grid[r][c] = ((hash >>> ((r + c) % 24)) & 1) === 1;
-            }
-        }
-        const scale = 6, pad = 10;
-        const canvas = document.createElement("canvas");
-        canvas.width = size * scale + pad * 2;
-        canvas.height = size * scale + pad * 2;
-        const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = "#111827";
-        for (let r = 0; r < size; r++) {
-            for (let c = 0; c < size; c++) {
-                if (grid[r][c]) ctx.fillRect(pad + c * scale, pad + r * scale, scale, scale);
-            }
-        }
-        return canvas.toDataURL("image/png");
-    }
+//    function ensureQrLibrary() {
+//        return new Promise((resolve) => {
+//            if (window.QRCode && typeof window.QRCode.toDataURL === "function") {
+//                resolve(true);
+//                return;
+//            }
+//            const existing = document.querySelector('script[data-cmart-qrcode="1"]');
+//            if (existing) {
+//                existing.addEventListener("load", () => resolve(Boolean(window.QRCode && typeof window.QRCode.toDataURL === "function")));
+//                existing.addEventListener("error", () => resolve(false));
+//                return;
+//            }
+//            const script = document.createElement("script");
+//            script.src = "/js/qrcode.min.js";
+//            script.setAttribute("data-cmart-qrcode", "1");
+//            script.onload = () => {
+//                if (window.QRCode && typeof window.QRCode.toDataURL === "function") {
+//                    resolve(true);
+//                } else {
+//                    const cdn = document.createElement("script");
+//                    cdn.src = "https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js";
+//                    cdn.onload = () => resolve(Boolean(window.QRCode && typeof window.QRCode.toDataURL === "function"));
+//                    cdn.onerror = () => resolve(false);
+//                    document.head.appendChild(cdn);
+//                }
+//            };
+//            script.onerror = () => {
+//                const cdn = document.createElement("script");
+//                cdn.src = "https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js";
+//                cdn.onload = () => resolve(Boolean(window.QRCode && typeof window.QRCode.toDataURL === "function"));
+//                cdn.onerror = () => resolve(false);
+//                document.head.appendChild(cdn);
+//            };
+//            document.head.appendChild(script);
+//        });
+//    }
+
+//    async function makeQrDataUrl(text) {
+//        const value = String(text || "").trim();
+//        if (!value) return "";
+//        const ready = await ensureQrLibrary();
+//        if (!ready || !window.QRCode || typeof window.QRCode.toDataURL !== "function") {
+//            return "";
+//        }
+//        return await window.QRCode.toDataURL(value, {
+//            width: 240,
+//            margin: 2,
+//            errorCorrectionLevel: "M",
+//            color: {
+//                dark: "#111827",
+//                light: "#ffffff"
+//            }
+//        });
+//    }
 
     function generateBillReceiptDataUrl({ billNumber, billDate, cashier, items, totalAmount }) {
         const rows = Array.isArray(items) ? items : [];
@@ -332,7 +340,17 @@ ${billModalHtml}`;
         const code = String(row.qrCode ?? "").trim();
         if (!code) return "";
         const pName = String(row.productName ?? "").trim();
-        return '<a href="javascript:void(0)" class="sr-qr-link sr-qr-trigger" data-qr="' + esc(code) + '" data-pname="' + esc(pName) + '">' + esc(code) + '</a>';
+        const batchId = String(row.batchId ?? "").trim();
+        const mrp = String(row.mrp ?? "").trim();
+        const sale = String(row.saleAmount ?? "").trim();
+        const qrImageBase64 = String(row.qrImageBase64 ?? "").trim();
+        return '<a href="javascript:void(0)" class="sr-qr-link sr-qr-trigger" ' +
+            'data-qr="' + esc(code) + '" ' +
+            'data-qrimageBase64="' + esc(qrImageBase64) + '" ' +
+            'data-pname="' + esc(pName) + '" ' +
+            'data-batch="' + esc(batchId) + '" ' +
+            'data-mrp="' + esc(mrp) + '" ' +
+            'data-sale="' + esc(sale) + '">' + esc(code) + '</a>';
     }
 
     function renderBillCell(row) {
@@ -341,13 +359,27 @@ ${billModalHtml}`;
         return '<a href="javascript:void(0)" class="sr-bill-link sr-bill-trigger" data-bill="' + esc(bNo) + '">' + esc(bNo) + '</a>';
     }
 
-    function openQrModal(code, pName) {
-        if (!modalEl || !code) return;
-        modalTitle.textContent = pName ? (pName + " - QR") : "QR Code";
-        modalImg.src = makeQrDataUrl(code);
-        modalCode.textContent = code;
-        modalEl.classList.add("open");
-    }
+    async function openQrModal(info) {
+                  if (!modalEl || !info) return;
+                  const code = String(info.qrCode ?? "").trim();
+                  if (!code) return;
+                  const pName = String(info.productName ?? "").trim();
+                  const rawImg = String(info.qrImageBase64 ?? "").trim();
+
+                  modalTitle.textContent = pName ? (pName + " - QR") : "QR Code";
+                  modalCode.textContent = code;
+                  modalImg.removeAttribute("src");
+                  modalEl.classList.add("open");
+
+                  if (rawImg) {
+                      modalImg.src = rawImg.startsWith("data:image")
+                          ? rawImg
+                          : "data:image/png;base64," + rawImg;
+                  } else {
+                      alert("QR image attribute nahi mila.");
+                      modalEl.classList.remove("open");
+                  }
+              }
 
     function openBillModal(billNo) {
         if (!billModalEl || !billNo) return;
@@ -388,11 +420,12 @@ ${billModalHtml}`;
     }
     if (modalPrintBtn && modalImg && modalCode) {
         modalPrintBtn.addEventListener("click", () => {
+            if (!modalImg.src) return;
             const win = window.open("", "_blank", "width=360,height=420");
             if (!win) return;
             win.document.write('<html><body style="font-family:sans-serif;text-align:center;padding:20px;">' +
                 '<h3>' + esc(modalTitle.textContent) + '</h3>' +
-                '<img src="' + modalImg.src + '" style="width:180px;height:180px;">' +
+                '<img src="' + modalImg.src + '" style="width:200px;height:200px;">' +
                 '<div style="margin-top:10px;font-weight:bold;">' + esc(modalCode.textContent) + '</div>' +
                 '<script>window.onload=function(){window.print();window.close();};<\/script></body></html>');
             win.document.close();
@@ -421,7 +454,14 @@ ${billModalHtml}`;
         const qrTrigger = e.target.closest(".sr-qr-trigger");
         if (qrTrigger) {
             e.preventDefault();
-            openQrModal(qrTrigger.getAttribute("data-qr") || "", qrTrigger.getAttribute("data-pname") || "");
+            openQrModal({
+                qrCode: qrTrigger.getAttribute("data-qr") || "",
+                qrImageBase64: qrTrigger.getAttribute("data-qrimagebase64") || qrTrigger.dataset.qrimagebase64 || "",
+                productName: qrTrigger.getAttribute("data-pname") || "",
+                batchId: qrTrigger.getAttribute("data-batch") || "",
+                mrp: qrTrigger.getAttribute("data-mrp") || "",
+                saleAmount: qrTrigger.getAttribute("data-sale") || ""
+            });
             return;
         }
         const billTrigger = e.target.closest(".sr-bill-trigger");
