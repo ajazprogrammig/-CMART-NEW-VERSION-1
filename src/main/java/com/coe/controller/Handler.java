@@ -1,6 +1,7 @@
 package com.coe.controller;
 
 import com.coe.service.RequestLogService;
+import com.coe.service.RequestGateService;
 import com.coe.entity.UserName;
 import com.coe.service.*;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,6 +14,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import tools.jackson.databind.json.JsonMapper;
 import org.springframework.core.io.ClassPathResource;
 
+import static com.coe.util.Common.*;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -21,27 +24,28 @@ import java.util.List;
 import java.util.Map;
 
 import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Properties;
 
 @Controller
 @CrossOrigin(origins = "*")
 public class Handler {
 
     private final AuthService authService;
-    private final RequestLogService requestLogService;
     private final CategoryService categoryService;
-    private final LocationService locationService;
-    private final SupplierService supplierService;
-    private final ProductService productService;
-    private final UserService userService;
     private final InventoryBillingService billingService;
+    private final LocationService locationService;
+    private final ProductService productService;
+    private final RequestGateService requestGateService;
+    private final RequestLogService requestLogService;
+    private final SupplierService supplierService;
+    private final UserService userService;
+
+
     private final JsonMapper jsonMapper;
-    private boolean is_print_log = loadIsPrintLog();
+
 
     public Handler(AuthService authService,
                    RequestLogService requestLogService,
+                   RequestGateService requestGateService,
                    CategoryService categoryService,
                    LocationService locationService,
                    SupplierService supplierService,
@@ -50,6 +54,7 @@ public class Handler {
                    InventoryBillingService billingService) {
         this.authService = authService;
         this.requestLogService = requestLogService;
+        this.requestGateService = requestGateService;
         this.categoryService = categoryService;
         this.locationService = locationService;
         this.supplierService = supplierService;
@@ -75,9 +80,36 @@ public class Handler {
 
         printLog("##Start");
         printLog("method----" + method);
-        printLog("uri----" + uri);
+        printLog("uri---------------------------------->" + uri);
         printLog("rawBody----" + rawBody);
         printLog("createdByHeader----" + createdByHeader);
+
+       // Start validation for all URI
+        printLog("Validation Started......");
+        RequestGateService.GateDecision gate = requestGateService.enforceIncoming(
+                request, session, method, uri, rawBody, createdByHeader
+        );
+        printLog("enforceIncoming end");
+        if (gate.handled()) {
+            printLog("gate.handled()");
+            printLog(gate.handled()+"");
+            if (gate.viewOrRedirect() != null) {
+                printLog("gate.viewOrRedirect() ");
+                printLog(gate.viewOrRedirect()+"");
+                requestGateService.recordAndValidateOutgoingResponse(
+                        request, response, session, method, uri, gate.viewOrRedirect(), createdByHeader
+                );
+                return gate.viewOrRedirect();
+            }
+            writeJson(response, gate.statusCode(), gate.responseBody());
+            requestGateService.recordAndValidateOutgoingResponse(
+                    request, response, session, method, uri, gate.responseBody(), createdByHeader
+            );
+            return null;
+        }
+        printLog("Validation Success!!!");
+
+        //  End validation for all URI
 
 
         // 1. Page routes
@@ -242,7 +274,7 @@ public class Handler {
         return null;
     }
 
-    private void serveStaticResource (String uri, HttpServletResponse response) throws IOException {
+    private void serveStaticResource(String uri, HttpServletResponse response) throws IOException {
         String cleanPath = uri.replaceFirst("^/+", "");
         if (cleanPath.contains("..")) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -263,7 +295,7 @@ public class Handler {
     }
 
 
-    private String resolveContentType (String path){
+    private String resolveContentType(String path) {
         String lower = path.toLowerCase();
         if (lower.endsWith(".css")) return "text/css;charset=UTF-8";
         if (lower.endsWith(".js")) return "application/javascript;charset=UTF-8";
@@ -422,46 +454,4 @@ public class Handler {
         response.getWriter().write(jsonMapper.writeValueAsString(body));
     }
 
-
-    private boolean loadIsPrintLog() {
-        Properties props = new Properties();
-
-        // 1. Check classpath (e.g., src/main/resources/config/config.property)
-        try (InputStream in = getClass().getClassLoader().getResourceAsStream("config/config.property")) {
-            if (in != null) {
-                props.load(in);
-                return parseBooleanDefaultTrue(props.getProperty("is_print_log"));
-            }
-        } catch (Exception ignored) {
-        }
-
-        // 2. Fallback to filesystem path (e.g., ./config/config.property)
-        Path filePath = Path.of("config", "config.property");
-        if (Files.isRegularFile(filePath)) {
-            try (InputStream in = Files.newInputStream(filePath)) {
-                props.load(in);
-                return parseBooleanDefaultTrue(props.getProperty("is_print_log"));
-            } catch (Exception ignored) {
-            }
-        }
-
-        return true;
-    }
-
-    private boolean parseBooleanDefaultTrue(String value) {
-        if (value == null || value.isBlank()) {
-            return true;
-        }
-        return Boolean.parseBoolean(value.trim());
-    }
-
-    private void printLog(String message) {
-        printLog(this.is_print_log, message);
-    }
-
-    private void printLog(boolean is_print_log, String message) {
-        if (is_print_log && message != null) {
-            System.out.println(message);
-        }
-    }
 }

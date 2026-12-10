@@ -30,6 +30,15 @@ document.addEventListener("DOMContentLoaded", () => {
 
             const data = await response.json();
 
+            console.log("response")
+            console.log(response)
+            console.log("data")
+            console.log(data)
+            console.log("response.ok")
+            console.log(response.ok)
+            console.log("data.success")
+            console.log(data.success)
+
             if (!response.ok || !data.success) {
                 errorBox.textContent = data.message || "Invalid credentials";
                 errorBox.style.display = "block";

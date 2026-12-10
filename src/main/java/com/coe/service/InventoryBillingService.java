@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import static com.coe.util.Common.*;
 
 @Service
 public class InventoryBillingService {
@@ -486,8 +487,9 @@ public class InventoryBillingService {
                 "FROM scaned_qrcod s " +
                 "LEFT JOIN product p ON TRIM(p.qr_code) = TRIM(s.q_rcode) AND COALESCE(p.is_deleted, 0) <> 1 " +
                 "WHERE s.userid = :uid AND s.status = :st ORDER BY s.id ASC";
+        printLog("fetchPendingScannedQrcodes for userId: "+userid);
         List<Object[]> rows = em.createNativeQuery(sql)
-                .setParameter("uid", userid != null ? userid : 1L)
+                .setParameter("uid", userid)
                 .setParameter("st", status != null ? status : 0)
                 .getResultList();
         List result = new ArrayList<>();

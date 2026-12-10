@@ -59,378 +59,500 @@ window.CmartBillingModule = (() => {
     </div>
 </div>`;
 
-        const js = `
-(() => {
-    const qrInp = document.getElementById("bilQrInput");
-    const qtyInp = document.getElementById("bilQtyInput");
-    const addBtn = document.getElementById("bilAddBtn");
-    const sellBtn = document.getElementById("bilCheckoutBtn");
-    const tbody = document.getElementById("bilCartBody");
-    const totalEl = document.getElementById("bilTotal");
-    const msgEl = document.getElementById("bilMsg");
-    const imgBox = document.getElementById("bilImgBox");
-    const imgTitle = document.getElementById("bilImgTitle");
-    const receiptImg = document.getElementById("bilReceiptImg");
-    const downloadLink = document.getElementById("bilDownloadLink");
-    const printBtn = document.getElementById("bilPrintBtn");
-    const esc = window.CmartApi.escapeHtml;
-    const cart = [];
-    let lastHandledScanAt = 0;
+        window.CmartApi.applyStyles("cmart-billing-style", css);
+        if (typeof window.CmartApi.mountHtmlAndScript === "function") {
+            window.CmartApi.mountHtmlAndScript(viewPort, html, "");
+        } else {
+            viewPort.innerHTML = html;
+        }
 
-    const showMsg = (txt, isErr = false) => {
-        msgEl.style.display = "block";
-        msgEl.className = isErr ? "bil-msg err" : "bil-msg";
-        msgEl.textContent = txt;
-    };
+        const qrInp = document.getElementById("bilQrInput");
+        const qtyInp = document.getElementById("bilQtyInput");
+        const addBtn = document.getElementById("bilAddBtn");
+        const sellBtn = document.getElementById("bilCheckoutBtn");
+        const tbody = document.getElementById("bilCartBody");
+        const totalEl = document.getElementById("bilTotal");
+        const msgEl = document.getElementById("bilMsg");
+        const imgBox = document.getElementById("bilImgBox");
+        const imgTitle = document.getElementById("bilImgTitle");
+        const receiptImg = document.getElementById("bilReceiptImg");
+        const downloadLink = document.getElementById("bilDownloadLink");
+        const printBtn = document.getElementById("bilPrintBtn");
 
-    function saveBillImage(billNumber, imgDataUrl) {
-        if (!billNumber || !imgDataUrl) return;
-        try {
-            localStorage.setItem("cmart_bill_img_" + String(billNumber), imgDataUrl);
-        } catch (_) {}
-    }
+        const esc = (window.CmartApi && typeof window.CmartApi.escapeHtml === "function")
+            ? window.CmartApi.escapeHtml
+            : (v) => String(v == null ? "" : v)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
 
-    function generateBillReceiptDataUrl({ billNumber, billDate, cashier, items, totalAmount }) {
-        const rows = Array.isArray(items) ? items : [];
-        const totalQty = rows.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
-        const totalMrp = rows.reduce((sum, it) => sum + Number(it.mrp || it.salePrice || 0) * Number(it.quantity || 0), 0);
-        const netAmt = Number(totalAmount ?? rows.reduce((sum, it) => sum + Number(it.lineTotal ?? (Number(it.salePrice || 0) * Number(it.quantity || 0))), 0));
-        const savedAmt = Math.max(0, totalMrp - netAmt);
+        const cart = [];
+        const handledScanIds = new Set();
+        let lastHandledScanAt = 0;
+        let isAdding = false;
 
-        const width = 420;
-        const rowHeight = 42;
-        const height = 340 + rows.length * rowHeight;
+        function showMsg(txt, isErr = false) {
+            if (!msgEl) return;
+            msgEl.style.display = "block";
+            msgEl.className = isErr ? "bil-msg err" : "bil-msg";
+            msgEl.textContent = txt;
+        }
 
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
+        function saveBillImage(billNumber, imgDataUrl) {
+            if (!billNumber || !imgDataUrl) return;
+            try {
+                localStorage.setItem("cmart_bill_img_" + String(billNumber), imgDataUrl);
+            } catch (_) {}
+        }
 
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, width, height);
-        ctx.fillStyle = "#111827";
+        function generateBillReceiptDataUrl({ billNumber, billDate, cashier, items, totalAmount }) {
+            const rows = Array.isArray(items) ? items : [];
+            const totalQty = rows.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
+            const totalMrp = rows.reduce((sum, it) => sum + Number(it.mrp || it.salePrice || 0) * Number(it.quantity || 0), 0);
+            const computedNet = rows.reduce((sum, it) => sum + Number(it.lineTotal ?? (Number(it.salePrice || 0) * Number(it.quantity || 0))), 0);
+            const netAmt = Number(totalAmount ?? computedNet);
+            const savedAmt = Math.max(0, totalMrp - netAmt);
 
-        let y = 32;
-        ctx.font = "bold 14px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("TAX INVOICE", width / 2, y);
+            const width = 420;
+            const rowHeight = 42;
+            const height = 340 + rows.length * rowHeight;
 
-        y += 24;
-        ctx.font = "bold 18px sans-serif";
-        ctx.fillText("C-MART RETAIL", width / 2, y);
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext("2d");
 
-        y += 20;
-        ctx.font = "12px sans-serif";
-        ctx.fillText("ANPARA MARKET, SONEBHADRA", width / 2, y);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, width, height);
+            ctx.fillStyle = "#111827";
 
-        y += 26;
-        ctx.textAlign = "left";
-        ctx.font = "bold 13px sans-serif";
-        ctx.fillText("Bill No : " + String(billNumber ?? ""), 24, y);
-        ctx.textAlign = "right";
-        ctx.font = "12px sans-serif";
-        ctx.fillText("Date : " + String(billDate || new Date().toLocaleString("en-IN")), width - 24, y);
-
-        y += 18;
-        ctx.textAlign = "left";
-        ctx.fillText("Cashier : " + String(cashier || "admin"), 24, y);
-
-        y += 14;
-        ctx.strokeStyle = "#cbd5e1";
-        ctx.beginPath();
-        ctx.moveTo(20, y);
-        ctx.lineTo(width - 20, y);
-        ctx.stroke();
-
-        y += 20;
-        ctx.font = "bold 12px sans-serif";
-        ctx.fillText("SN. ITEM", 24, y);
-        ctx.fillText("QTY", 215, y);
-        ctx.fillText("MRP", 255, y);
-        ctx.fillText("PRICE", 305, y);
-        ctx.textAlign = "right";
-        ctx.fillText("AMOUNT", width - 24, y);
-
-        y += 10;
-        ctx.beginPath();
-        ctx.moveTo(20, y);
-        ctx.lineTo(width - 20, y);
-        ctx.stroke();
-
-        ctx.font = "12px sans-serif";
-        rows.forEach((it, idx) => {
-            y += 20;
-            ctx.textAlign = "left";
-            const pName = String(it.productName || "").slice(0, 22);
-            ctx.fillText((idx + 1) + ". " + pName, 24, y);
-
-            y += 16;
-            const q = Number(it.quantity || 0);
-            const mrp = Number(it.mrp || it.salePrice || 0);
-            const pr = Number(it.salePrice || 0);
-            const amt = Number(it.lineTotal ?? (pr * q));
-            ctx.fillText(q.toFixed(2), 210, y);
-            ctx.fillText(mrp.toFixed(2), 252, y);
-            ctx.fillText(pr.toFixed(2), 305, y);
-            ctx.textAlign = "right";
-            ctx.fillText(amt.toFixed(2), width - 24, y);
-        });
-
-        y += 18;
-        ctx.strokeStyle = "#cbd5e1";
-        ctx.beginPath();
-        ctx.moveTo(20, y);
-        ctx.lineTo(width - 20, y);
-        ctx.stroke();
-
-        y += 22;
-        ctx.textAlign = "left";
-        ctx.font = "12.5px sans-serif";
-        ctx.fillText("Total Qty : " + totalQty.toFixed(2), 24, y);
-        ctx.textAlign = "right";
-        ctx.fillText("Sub Tot. (Rs.)   " + netAmt.toFixed(2), width - 24, y);
-
-        y += 26;
-        ctx.font = "bold 16px sans-serif";
-        ctx.fillText("Net Amount : (Rs.)   " + netAmt.toFixed(2), width - 24, y);
-
-        if (savedAmt > 0) {
-            y += 24;
+            let y = 32;
             ctx.font = "bold 14px sans-serif";
-            ctx.fillText("You Saved (Rs.)   " + savedAmt.toFixed(2), width - 24, y);
-        }
+            ctx.textAlign = "center";
+            ctx.fillText("TAX INVOICE", width / 2, y);
 
-        y += 28;
-        ctx.textAlign = "left";
-        ctx.font = "bold 14px sans-serif";
-        ctx.fillText("CASH", 24, y);
-        ctx.textAlign = "right";
-        ctx.fillText(netAmt.toFixed(2), width - 24, y);
+            y += 24;
+            ctx.font = "bold 18px sans-serif";
+            ctx.fillText("C-MART RETAIL", width / 2, y);
 
-        y += 28;
-        ctx.textAlign = "center";
-        ctx.font = "12.5px sans-serif";
-        ctx.fillText("Thank You. Visit again", width / 2, y);
+            y += 20;
+            ctx.font = "12px sans-serif";
+            ctx.fillText("ANPARA MARKET, SONEBHADRA", width / 2, y);
 
-        return canvas.toDataURL("image/png");
-    }
+            y += 26;
+            ctx.textAlign = "left";
+            ctx.font = "bold 13px sans-serif";
+            ctx.fillText("Bill No : " + String(billNumber ?? ""), 24, y);
+            ctx.textAlign = "right";
+            ctx.font = "12px sans-serif";
+            ctx.fillText("Date : " + String(billDate || new Date().toLocaleString("en-IN")), width - 24, y);
 
-    function showBillImage(billNumber, dataUrl) {
-        if (!imgBox || !receiptImg || !dataUrl) return;
-        receiptImg.src = dataUrl;
-        imgTitle.textContent = "Bill #" + String(billNumber ?? "") + " Image";
-        downloadLink.href = dataUrl;
-        downloadLink.download = "Bill-" + String(billNumber ?? "receipt") + ".png";
-        imgBox.style.display = "block";
-    }
+            y += 18;
+            ctx.textAlign = "left";
+            ctx.fillText("Cashier : " + String(cashier || "admin"), 24, y);
 
-    if (printBtn && receiptImg) {
-        printBtn.addEventListener("click", () => {
-            if (!receiptImg.src) return;
-            const win = window.open("", "_blank", "width=460,height=640");
-            if (!win) return;
-            win.document.write('<html><body style="margin:0;padding:16px;text-align:center;font-family:sans-serif;">' +
-                '<img src="' + receiptImg.src + '" style="max-width:100%;height:auto;">' +
-                '<script>window.onload=function(){window.print();window.close();};<\/script></body></html>');
-            win.document.close();
-        });
-    }
+            y += 14;
+            ctx.strokeStyle = "#cbd5e1";
+            ctx.beginPath();
+            ctx.moveTo(20, y);
+            ctx.lineTo(width - 20, y);
+            ctx.stroke();
 
-    function renderCart() {
-        if (cart.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="8">No items scanned yet.</td></tr>';
-            totalEl.textContent = "Bill Total: ₹0.00";
-            return;
-        }
-        let sum = 0;
-        tbody.innerHTML = cart.map((it, idx) => {
-            const line = Number(it.salePrice) * Number(it.quantity);
-            sum += line;
-            return \`<tr>
-                <td>\${esc(it.qrCode)}</td>
-                <td>\${esc(it.productId)}</td>
-                <td>\${esc(it.productName)}</td>
-                <td>\${Number(it.mrp).toFixed(2)}</td>
-                <td>\${Number(it.salePrice).toFixed(2)}</td>
-                <td>\${it.quantity}</td>
-                <td>\${line.toFixed(2)}</td>
-                <td><button type="button" data-rm="\${idx}">Remove</button></td>
-            </tr>\`;
-        }).join("");
-        totalEl.textContent = "Bill Total: ₹" + sum.toFixed(2);
-    }
+            y += 20;
+            ctx.font = "bold 12px sans-serif";
+            ctx.fillText("SN. ITEM", 24, y);
+            ctx.fillText("QTY", 215, y);
+            ctx.fillText("MRP", 255, y);
+            ctx.fillText("PRICE", 305, y);
+            ctx.textAlign = "right";
+            ctx.fillText("AMOUNT", width - 24, y);
 
-    function appendItemToCart(prod, defaultQty = 1) {
-            const code = String(prod.qrCode || prod.q_rcode || prod.productId || "").trim();
-            if (!code) return;
-            const qty = Math.max(1, parseInt(prod.quantity ?? defaultQty, 10) || 1);
-            const existing = cart.find((c) => c.qrCode === code);
-            if (existing) {
-                existing.quantity += qty;
-            } else {
-                cart.push({
-                    qrCode: code,
-                    productId: prod.productId ?? code,
-                    productName: prod.productName || ("QR-" + code),
-                    mrp: Number(prod.mrp || 0),
-                    salePrice: Number(prod.salePrice || 0),
-                    quantity: qty
-                });
+            y += 10;
+            ctx.beginPath();
+            ctx.moveTo(20, y);
+            ctx.lineTo(width - 20, y);
+            ctx.stroke();
+
+            ctx.font = "12px sans-serif";
+            rows.forEach((it, idx) => {
+                y += 20;
+                ctx.textAlign = "left";
+                const pName = String(it.productName || "").slice(0, 22);
+                ctx.fillText((idx + 1) + ". " + pName, 24, y);
+
+                y += 16;
+                const q = Number(it.quantity || 0);
+                const mrp = Number(it.mrp || it.salePrice || 0);
+                const pr = Number(it.salePrice || 0);
+                const amt = Number(it.lineTotal ?? (pr * q));
+                ctx.fillText(q.toFixed(2), 210, y);
+                ctx.fillText(mrp.toFixed(2), 252, y);
+                ctx.fillText(pr.toFixed(2), 305, y);
+                ctx.textAlign = "right";
+                ctx.fillText(amt.toFixed(2), width - 24, y);
+            });
+
+            y += 18;
+            ctx.strokeStyle = "#cbd5e1";
+            ctx.beginPath();
+            ctx.moveTo(20, y);
+            ctx.lineTo(width - 20, y);
+            ctx.stroke();
+
+            y += 22;
+            ctx.textAlign = "left";
+            ctx.font = "12.5px sans-serif";
+            ctx.fillText("Total Qty : " + totalQty.toFixed(2), 24, y);
+            ctx.textAlign = "right";
+            ctx.fillText("Sub Tot. (Rs.)   " + netAmt.toFixed(2), width - 24, y);
+
+            y += 26;
+            ctx.font = "bold 16px sans-serif";
+            ctx.fillText("Net Amount : (Rs.)   " + netAmt.toFixed(2), width - 24, y);
+
+            if (savedAmt > 0) {
+                y += 24;
+                ctx.font = "bold 14px sans-serif";
+                ctx.fillText("You Saved (Rs.)   " + savedAmt.toFixed(2), width - 24, y);
             }
+
+            y += 28;
+            ctx.textAlign = "left";
+            ctx.font = "bold 14px sans-serif";
+            ctx.fillText("CASH", 24, y);
+            ctx.textAlign = "right";
+            ctx.fillText(netAmt.toFixed(2), width - 24, y);
+
+            y += 28;
+            ctx.textAlign = "center";
+            ctx.font = "12.5px sans-serif";
+            ctx.fillText("Thank You. Visit again", width / 2, y);
+
+            return canvas.toDataURL("image/png");
+        }
+
+        function showBillImage(billNumber, dataUrl) {
+            if (!imgBox || !receiptImg || !dataUrl) return;
+            receiptImg.src = dataUrl;
+            imgTitle.textContent = "Bill #" + String(billNumber ?? "") + " Image";
+            downloadLink.href = dataUrl;
+            downloadLink.download = "Bill-" + String(billNumber ?? "receipt") + ".png";
+            imgBox.style.display = "block";
+        }
+
+        if (printBtn && receiptImg) {
+            printBtn.addEventListener("click", () => {
+                if (!receiptImg.src) return;
+                const win = window.open("", "_blank", "width=460,height=640");
+                if (!win) return;
+                win.document.write(
+                    '<html><body style="margin:0;padding:16px;text-align:center;font-family:sans-serif;">' +
+                    '<img src="' + receiptImg.src + '" style="max-width:100%;height:auto;">' +
+                    '<script>window.onload=function(){window.print();window.close();};<\/script></body></html>'
+                );
+                win.document.close();
+            });
+        }
+
+        function hasQrInCart(code) {
+            const target = String(code || "").trim();
+            if (!target) return false;
+            return cart.some((c) => String(c.qrCode).trim() === target);
+        }
+
+        function renderCart() {
+            const targetBody = document.getElementById("bilCartBody") || tbody;
+            const targetTotal = document.getElementById("bilTotal") || totalEl;
+            if (!targetBody) return;
+
+            if (cart.length === 0) {
+                targetBody.innerHTML = '<tr><td colspan="8">No items scanned yet.</td></tr>';
+                if (targetTotal) targetTotal.textContent = "Bill Total: ₹0.00";
+                return;
+            }
+
+            let sum = 0;
+            targetBody.innerHTML = cart.map((it, idx) => {
+                const qtyNum = Number(it.quantity || 1);
+                const priceNum = Number(it.salePrice || 0);
+                const mrpNum = Number(it.mrp || 0);
+                const line = priceNum * qtyNum;
+                sum += line;
+
+                return `<tr>
+                    <td>${esc(it.qrCode)}</td>
+                    <td>${esc(it.productId)}</td>
+                    <td>${esc(it.productName)}</td>
+                    <td>${mrpNum.toFixed(2)}</td>
+                    <td>${priceNum.toFixed(2)}</td>
+                    <td>${qtyNum}</td>
+                    <td>${line.toFixed(2)}</td>
+                    <td><button type="button" data-rm="${idx}">Remove</button></td>
+                </tr>`;
+            }).join("");
+
+            if (targetTotal) targetTotal.textContent = "Bill Total: ₹" + sum.toFixed(2);
+        }
+
+        function appendItemToCart(prod, defaultQty = 1) {
+            if (!prod || typeof prod !== "object") return false;
+            const itemObj = (prod.item && typeof prod.item === "object")
+                ? prod.item
+                : ((prod.data && typeof prod.data === "object") ? prod.data : prod);
+
+            const code = String(itemObj.qrCode ?? itemObj.q_rcode ?? itemObj.qr_code ?? itemObj.productId ?? "").trim();
+            if (!code) return false;
+
+            // QR code is unique: do not increase quantity or append again if already present
+            if (hasQrInCart(code)) {
+                return false;
+            }
+
+            const qty = Math.max(1, parseInt(itemObj.quantity ?? defaultQty, 10) || 1);
+            cart.push({
+                qrCode: code,
+                productId: itemObj.productId ?? itemObj.product_id ?? code,
+                productName: itemObj.productName || itemObj.product_name || ("QR-" + code),
+                mrp: Number(itemObj.mrp ?? 0),
+                salePrice: Number(itemObj.salePrice ?? itemObj.sale_price ?? itemObj.price ?? 0),
+                quantity: qty
+            });
+            return true;
         }
 
         async function loadPendingScanedQrcodes() {
-            const res = await fetch("/api/scan-relay/pending?userid=1&status=0", { credentials: "same-origin" });
+            const res = await fetch("/api/scan-relay/pending?status=0", { credentials: "same-origin" });
             if (!res.ok) {
                 showMsg("Pending QR load failed (" + res.status + "): " + (await res.text()), true);
                 return;
             }
             const rows = await res.json();
-            if (!Array.isArray(rows) || rows.length === 0) {
-                showMsg("scaned_qrcod mein userid=1 aur status=0 ke koi items nahi mile.", false);
+            const list = Array.isArray(rows) ? rows : (Array.isArray(rows?.data) ? rows.data : []);
+            if (list.length === 0) {
+                showMsg("No pending items found.", false);
                 return;
             }
-            rows.forEach((row) => appendItemToCart(row, 1));
-            renderCart();
-            showMsg("Loaded " + rows.length + " item(s) from scaned_qrcod (userid=1, status=0).", false);
-        }
-
-        async function addScannedQr(overrideCode = null, overrideQty = null) {
-            const code = String(overrideCode ?? qrInp.value ?? "").trim();
-            const qty = Math.max(1, parseInt(overrideQty ?? qtyInp.value, 10) || 1);
-
-            if (!code) {
-                await loadPendingScanedQrcodes();
-                return;
-            }
-
-            const res = await window.CmartApi.requestJson("/api/scan-relay", {
-                method: "POST",
-                body: JSON.stringify({
-                    qrCode: code,
-                    q_rcode: code,
-                    quantity: qty,
-                    status: 0
-                })
+            let newlyAdded = 0;
+            list.forEach((row) => {
+                const scanId = Number(row?.scanId ?? row?.scan_id ?? 0) || 0;
+                if (scanId > 0) handledScanIds.add(scanId);
+                if (appendItemToCart(row, row.quantity ?? 1)) {
+                    newlyAdded += 1;
+                }
             });
-
-            if (res.status === 409) {
-                let errMsg = "already added";
-                try {
-                    const errData = await res.json();
-                    if (errData && errData.message) errMsg = errData.message;
-                } catch (_) {}
-                showMsg(errMsg, true);
-                return;
-            }
-
-            if (!res.ok) {
-                showMsg("Add QR failed (" + res.status + "): " + (await res.text()), true);
-                return;
-            }
-
-            const savedItem = await res.json();
-            if (savedItem && savedItem.alreadyAdded) {
-                showMsg(savedItem.message || "already added", true);
-                return;
-            }
-
-            appendItemToCart(savedItem, qty);
-            if (overrideCode === null && qrInp && qtyInp) {
-                qrInp.value = "";
-                qtyInp.value = "1";
-                qrInp.focus();
-            }
-            showMsg("Added & appended: " + (savedItem.productName || code) + " (" + code + ")", false);
             renderCart();
+            showMsg("Loaded " + newlyAdded + " unique item(s).", false);
         }
 
-    async function pollRelayedScan() {
-        try {
-            const res = await fetch("/api/scan-relay/latest", { credentials: "same-origin" });
-            if (!res.ok || res.status === 204) return;
-            const data = await res.json();
-            if (!data) return;
-            const scanTs = Number(data.scannedAt || 0);
-            const code = String(data.qrCode || data.productId || "").trim();
-            if (!code || !scanTs || scanTs <= lastHandledScanAt) return;
-            lastHandledScanAt = scanTs;
-            await addScannedQr(code, 1);
-        } catch (_) {}
-    }
+        async function addScannedQr(overrideCode = null, overrideQty = null, relayItem = null) {
+            if (isAdding) return;
+            isAdding = true;
+            try {
+                const code = String((overrideCode ?? qrInp?.value ?? "")).trim();
+                const qty = Math.max(1, parseInt(overrideQty ?? qtyInp?.value ?? 1, 10) || 1);
 
-    addBtn.addEventListener("click", () => addScannedQr());
-    qrInp.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") { e.preventDefault(); addScannedQr(); }
-    });
+                if (!code) {
+                    await loadPendingScanedQrcodes();
+                    return;
+                }
 
-    tbody.addEventListener("click", (e) => {
-        const rm = e.target.getAttribute("data-rm");
-        if (rm !== null) {
-            cart.splice(Number(rm), 1);
-            renderCart();
+                // Unique QR code check: do not increase quantity or append again
+                if (hasQrInCart(code)) {
+                    if (overrideCode == null && qrInp && qtyInp) {
+                        qrInp.value = "";
+                        qtyInp.value = "1";
+                        qrInp.focus();
+                    }
+                    showMsg("QR code " + code + " is already in bill. Quantity unchanged.", true);
+                    return;
+                }
+
+                if (relayItem && typeof relayItem === "object") {
+                    if (appendItemToCart(relayItem, qty)) {
+                        renderCart();
+                        const matched = cart.find((c) => String(c.qrCode) === code);
+                        showMsg("Added: " + (matched?.productName || code) + " (" + code + ") | Qty: " + (matched?.quantity ?? qty), false);
+                    }
+                    return;
+                }
+
+                const res = await window.CmartApi.requestJson("/api/scan-relay", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        qrCode: code,
+                        q_rcode: code,
+                        quantity: qty,
+                        status: 0
+                    })
+                });
+
+                if (res.status === 409) {
+                    let errData = null;
+                    try { errData = await res.json(); } catch (_) {}
+                    const conflictItem = (errData && typeof errData === "object" && (errData.item || errData.data || errData.qrCode))
+                        ? { ...relayItem, ...(errData.item || errData.data || errData) }
+                        : (relayItem || { qrCode: code, quantity: qty });
+                    if (appendItemToCart(conflictItem, qty)) {
+                        renderCart();
+                    }
+                    if (overrideCode == null && qrInp && qtyInp) {
+                        qrInp.value = "";
+                        qtyInp.value = "1";
+                        qrInp.focus();
+                    }
+                    showMsg((errData && errData.message) || "QR code " + code + " already added.", true);
+                    return;
+                }
+
+                if (!res.ok) {
+                    showMsg("Add QR failed (" + res.status + "): " + (await res.text()), true);
+                    return;
+                }
+
+                const savedItem = await res.json();
+                const sourceItem = (savedItem && typeof savedItem === "object")
+                    ? { ...relayItem, ...(savedItem.item || savedItem.data || savedItem) }
+                    : (relayItem || { qrCode: code, quantity: qty });
+
+                const added = appendItemToCart(sourceItem, qty);
+                renderCart();
+
+                if (overrideCode == null && qrInp && qtyInp) {
+                    qrInp.value = "";
+                    qtyInp.value = "1";
+                    qrInp.focus();
+                }
+
+                if (added) {
+                    const matched = cart.find((c) => String(c.qrCode) === code);
+                    showMsg("Added: " + (matched?.productName || code) + " (" + code + ") | Qty: " + (matched?.quantity ?? qty), false);
+                } else {
+                    showMsg("QR code " + code + " is already in bill. Quantity unchanged.", true);
+                }
+            } finally {
+                isAdding = false;
+            }
         }
-    });
 
-    sellBtn.addEventListener("click", async () => {
-        if (cart.length === 0) {
-            showMsg("Cart khali hai. Pehle QR code scan karein.", true);
-            return;
+        function extractRows(raw) {
+            if (Array.isArray(raw)) return raw;
+            if (raw && typeof raw === "object") {
+                if (Array.isArray(raw.data)) return raw.data;
+                if (Array.isArray(raw.items)) return raw.items;
+                return [raw.data && typeof raw.data === "object" ? raw.data : raw];
+            }
+            return [];
         }
-        const snapshotItems = cart.map((c) => ({ ...c }));
-        const res = await window.CmartApi.requestJson("/api/sales", {
-            method: "POST",
-            body: JSON.stringify({ items: snapshotItems })
-        });
-        if (!res.ok) {
-            showMsg("Sale failed (" + res.status + "): " + (await res.text()), true);
-            return;
-        }
-        const saved = await res.json();
-        const billNo = saved.billNumber;
-        const imgUrl = generateBillReceiptDataUrl({
-            billNumber: billNo,
-            billDate: saved.billDate || new Date().toLocaleString("en-IN"),
-            cashier: saved.cashier || "admin",
-            items: snapshotItems,
-            totalAmount: saved.totalAmount
-        });
-        saveBillImage(billNo, imgUrl);
-        showBillImage(billNo, imgUrl);
 
-        showMsg("Bill #" + billNo + " saved! Total Amount: ₹" + Number(saved.totalAmount).toFixed(2), false);
-        cart.length = 0;
-        renderCart();
-    });
-
-    pollRelayedScan();
-})();`;
-
-        window.CmartApi.applyStyles("cmart-billing-style", css);
-        window.CmartApi.mountHtmlAndScript(viewPort, html, js);
-
-        relayTimer = setInterval(async () => {
+        async function pollRelayedScan() {
             if (!document.getElementById("bilCartBody")) {
-                clearInterval(relayTimer);
-                relayTimer = null;
+                if (relayTimer) {
+                    clearInterval(relayTimer);
+                    relayTimer = null;
+                }
                 return;
             }
             try {
-                const res = await fetch("/api/scan-relay/latest", { credentials: "same-origin" });
+                const res = await fetch("/api/scan-relay/pending?status=0", { credentials: "same-origin" });
                 if (!res.ok || res.status === 204) return;
-                const data = await res.json();
-                const scanTs = Number(data?.scannedAt || 0);
-                const code = String(data?.qrCode || data?.productId || "").trim();
-                if (!code || !scanTs) return;
-                const inp = document.getElementById("bilQrInput");
-                const btn = document.getElementById("bilAddBtn");
-                if (inp && btn && inp.dataset.lastScanTs !== String(scanTs)) {
-                    inp.dataset.lastScanTs = String(scanTs);
-                    inp.value = code;
-                    btn.click();
+                const raw = await res.json();
+                const rows = extractRows(raw);
+                if (rows.length === 0) return;
+
+                let addedAny = false;
+                for (const payload of rows) {
+                    if (!payload || typeof payload !== "object") continue;
+
+                    const scanId = Number(payload.scanId ?? payload.scan_id ?? 0) || 0;
+                    const rawTs = payload.dateTime ?? payload.date_time ?? payload.scannedAt ?? payload.scanned_at ?? 0;
+                    const parsedTs = Number(rawTs);
+                    const scanTs = (Number.isFinite(parsedTs) && parsedTs > 0) ? parsedTs : (Date.parse(String(rawTs)) || 0);
+
+                    const code = String(
+                        payload.qrCode ?? payload.q_rcode ?? payload.qr_code ?? payload.code ?? payload.productId ?? ""
+                    ).trim();
+                    if (!code) continue;
+
+                    const alreadySeenById = scanId > 0 && handledScanIds.has(scanId);
+                    const alreadySeenByTs = scanId === 0 && scanTs > 0 && scanTs <= lastHandledScanAt;
+                    if (alreadySeenById || alreadySeenByTs) continue;
+
+                    if (scanId > 0) handledScanIds.add(scanId);
+                    if (scanTs > lastHandledScanAt) lastHandledScanAt = scanTs;
+
+                    const qty = Math.max(1, parseInt(payload.quantity ?? payload.qty ?? 1, 10) || 1);
+                    if (appendItemToCart(payload, qty)) {
+                        addedAny = true;
+                    }
                 }
-            } catch (_) {}
-        }, 1500);
+
+                if (addedAny) {
+                    renderCart();
+                }
+            } catch (err) {
+                console.error("pollRelayedScan error:", err);
+            }
+        }
+
+        if (addBtn) {
+            addBtn.addEventListener("click", () => addScannedQr());
+        }
+        if (qrInp) {
+            qrInp.addEventListener("keydown", (e) => {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    addScannedQr();
+                }
+            });
+        }
+        if (tbody) {
+            tbody.addEventListener("click", (e) => {
+                const rm = e.target?.getAttribute ? e.target.getAttribute("data-rm") : null;
+                if (rm !== null) {
+                    cart.splice(Number(rm), 1);
+                    renderCart();
+                }
+            });
+        }
+        if (sellBtn) {
+            sellBtn.addEventListener("click", async () => {
+                if (cart.length === 0) {
+                    showMsg("Cart is empty. Scan or enter a QR code first.", true);
+                    return;
+                }
+                const snapshotItems = cart.map((c) => ({ ...c }));
+                const res = await window.CmartApi.requestJson("/api/sales", {
+                    method: "POST",
+                    body: JSON.stringify({ items: snapshotItems })
+                });
+                if (!res.ok) {
+                    showMsg("Sale failed (" + res.status + "): " + (await res.text()), true);
+                    return;
+                }
+                const saved = await res.json();
+                const billNo = saved.billNumber;
+                const imgUrl = generateBillReceiptDataUrl({
+                    billNumber: billNo,
+                    billDate: saved.billDate || new Date().toLocaleString("en-IN"),
+                    cashier: saved.cashier || "admin",
+                    items: snapshotItems,
+                    totalAmount: saved.totalAmount
+                });
+                saveBillImage(billNo, imgUrl);
+                showBillImage(billNo, imgUrl);
+
+                showMsg("Bill #" + billNo + " saved! Total Amount: ₹" + Number(saved.totalAmount).toFixed(2), false);
+                cart.length = 0;
+                handledScanIds.clear();
+                lastHandledScanAt = 0;
+                renderCart();
+            });
+        }
+
+        renderCart();
+        pollRelayedScan();
+        relayTimer = setInterval(pollRelayedScan, 1500);
     }
 
     return { mount };
