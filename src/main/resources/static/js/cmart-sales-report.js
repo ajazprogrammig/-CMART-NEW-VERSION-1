@@ -21,8 +21,8 @@ window.CmartSalesReportModule = (() => {
         ProductDetails: {
             title: "Product Details Report",
             api: "/api/inventory-products",
-            cols: ["batchId", "qrCode", "productName", "categoryName", "brandName", "supplierName", "invoiceNo", "mrp", "saleAmount"],
-            headers: ["Batch ID", "QR Code", "Product Name", "Category", "Brand", "Supplier", "Invoice", "MRP", "Sale"]
+            cols: ["srNo", "batchId", "qrCode", "productName", "categoryName", "brandName", "supplierName", "invoiceNo", "mrp", "saleAmount"],
+            headers: ["SR.NO.", "Batch ID", "QR Code", "Product Name", "Category", "Brand", "Supplier", "Invoice", "MRP", "Sale"]
         },
         BatchDetails: {
             title: "Batch Details Report",
@@ -57,6 +57,7 @@ window.CmartSalesReportModule = (() => {
 .sr-tbl { width:100%; border-collapse:collapse; font-size:13px; margin-top:10px; }
 .sr-tbl th, .sr-tbl td { padding:9px 11px; border-bottom:1px solid #e5e7eb; text-align:left; vertical-align:middle; }
 .sr-tbl th { background:#f9fafb; font-weight:700; }
+.sr-tbl tfoot td { background:#f1f5f9; font-weight:700; color:#111827; border-top:2px solid #cbd5e1; border-bottom:2px solid #cbd5e1; }
 .sr-qr-link, .sr-bill-link { color:#2563eb; font-weight:700; text-decoration:underline; cursor:pointer; white-space:nowrap; }
 .sr-qr-link:hover, .sr-bill-link:hover { color:#1d4ed8; }
 .sr-msg { margin-top:14px; padding:10px 14px; border-radius:8px; font-size:13px; background:#fee2e2; color:#991b1b; display:none; word-break:break-word; }
@@ -73,6 +74,9 @@ window.CmartSalesReportModule = (() => {
 
         const th = spec.headers.map((h) => `<th>${h}</th>`).join("");
         const tds = spec.cols.map((c) => {
+            if (isProductDetails && c === "srNo") {
+                return `<td>\${idx + 1}</td>`;
+            }
             if (isProductDetails && c === "qrCode") {
                 return `<td>\${renderQrCell(r)}</td>`;
             }
@@ -87,7 +91,23 @@ window.CmartSalesReportModule = (() => {
                     <input id="srQrSearchInput" class="sr-search-inp" type="text" placeholder="Search QR or product (min 4 chars)...">
                     <button type="button" id="srQrSearchBtn" class="sr-btn">Search QR</button>
                     <button type="button" id="srQrClearBtn" class="sr-btn-clear">Clear</button>
+                    <button type="button" id="srQrPrint" class="sr-btn">Print</button>
                </div>`
+            : "";
+
+        const tfootHtml = isProductDetails
+            ? `<tfoot><tr id="srFootRow">
+                    <td>Total</td>
+                    <td id="srTotBatch">0</td>
+                    <td id="srTotQr">0</td>
+                    <td id="srTotName">0</td>
+                    <td id="srTotCat">0</td>
+                    <td id="srTotBrand">0</td>
+                    <td id="srTotSupplier">0</td>
+                    <td id="srTotInvoice">0</td>
+                    <td id="srTotMrp">0.00</td>
+                    <td id="srTotSale">0.00</td>
+               </tr></tfoot>`
             : "";
 
         const qrModalHtml = isProductDetails
@@ -124,7 +144,7 @@ window.CmartSalesReportModule = (() => {
         <h2>${spec.title}</h2>
         ${searchHtml}
     </div>
-    <table class="sr-tbl"><thead><tr>${th}</tr></thead><tbody id="srTb"></tbody></table>
+    <table class="sr-tbl"><thead><tr>${th}</tr></thead><tbody id="srTb"></tbody>${tfootHtml}</table>
     <div id="srMsg" class="sr-msg"></div>
 </div>
 ${qrModalHtml}
@@ -137,6 +157,7 @@ ${billModalHtml}`;
     const qrInp = document.getElementById("srQrSearchInput");
     const qrBtn = document.getElementById("srQrSearchBtn");
     const clearBtn = document.getElementById("srQrClearBtn");
+    const printBtn = document.getElementById("srQrPrint");
 
     const modalEl = document.getElementById("srQrModal");
     const modalTitle = document.getElementById("srModalTitle");
@@ -155,61 +176,6 @@ ${billModalHtml}`;
     if (!tb) return;
     const esc = window.CmartApi.escapeHtml;
     let allRows = [];
-
-//    function ensureQrLibrary() {
-//        return new Promise((resolve) => {
-//            if (window.QRCode && typeof window.QRCode.toDataURL === "function") {
-//                resolve(true);
-//                return;
-//            }
-//            const existing = document.querySelector('script[data-cmart-qrcode="1"]');
-//            if (existing) {
-//                existing.addEventListener("load", () => resolve(Boolean(window.QRCode && typeof window.QRCode.toDataURL === "function")));
-//                existing.addEventListener("error", () => resolve(false));
-//                return;
-//            }
-//            const script = document.createElement("script");
-//            script.src = "/js/qrcode.min.js";
-//            script.setAttribute("data-cmart-qrcode", "1");
-//            script.onload = () => {
-//                if (window.QRCode && typeof window.QRCode.toDataURL === "function") {
-//                    resolve(true);
-//                } else {
-//                    const cdn = document.createElement("script");
-//                    cdn.src = "https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js";
-//                    cdn.onload = () => resolve(Boolean(window.QRCode && typeof window.QRCode.toDataURL === "function"));
-//                    cdn.onerror = () => resolve(false);
-//                    document.head.appendChild(cdn);
-//                }
-//            };
-//            script.onerror = () => {
-//                const cdn = document.createElement("script");
-//                cdn.src = "https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js";
-//                cdn.onload = () => resolve(Boolean(window.QRCode && typeof window.QRCode.toDataURL === "function"));
-//                cdn.onerror = () => resolve(false);
-//                document.head.appendChild(cdn);
-//            };
-//            document.head.appendChild(script);
-//        });
-//    }
-
-//    async function makeQrDataUrl(text) {
-//        const value = String(text || "").trim();
-//        if (!value) return "";
-//        const ready = await ensureQrLibrary();
-//        if (!ready || !window.QRCode || typeof window.QRCode.toDataURL !== "function") {
-//            return "";
-//        }
-//        return await window.QRCode.toDataURL(value, {
-//            width: 240,
-//            margin: 2,
-//            errorCorrectionLevel: "M",
-//            color: {
-//                dark: "#111827",
-//                light: "#ffffff"
-//            }
-//        });
-//    }
 
     function generateBillReceiptDataUrl({ billNumber, billDate, cashier, items, totalAmount }) {
         const rows = Array.isArray(items) ? items : [];
@@ -346,7 +312,7 @@ ${billModalHtml}`;
         const qrImageBase64 = String(row.qrImageBase64 ?? "").trim();
         return '<a href="javascript:void(0)" class="sr-qr-link sr-qr-trigger" ' +
             'data-qr="' + esc(code) + '" ' +
-            'data-qrimageBase64="' + esc(qrImageBase64) + '" ' +
+            'data-qrimagebase64="' + esc(qrImageBase64) + '" ' +
             'data-pname="' + esc(pName) + '" ' +
             'data-batch="' + esc(batchId) + '" ' +
             'data-mrp="' + esc(mrp) + '" ' +
@@ -359,27 +325,117 @@ ${billModalHtml}`;
         return '<a href="javascript:void(0)" class="sr-bill-link sr-bill-trigger" data-bill="' + esc(bNo) + '">' + esc(bNo) + '</a>';
     }
 
+    function updateProductFooter(list) {
+        if ("${key}" !== "ProductDetails") return;
+        const rows = Array.isArray(list) ? list : [];
+        const distinctCount = (field) => {
+            const set = new Set();
+            rows.forEach((r) => {
+                const v = String(r[field] ?? "").trim();
+                if (v) set.add(v);
+            });
+            return set.size;
+        };
+        const sumField = (field) => rows.reduce((acc, r) => {
+            const n = Number(r[field]);
+            return acc + (Number.isFinite(n) ? n : 0);
+        }, 0);
+
+        const elBatch = document.getElementById("srTotBatch");
+        const elQr = document.getElementById("srTotQr");
+        const elName = document.getElementById("srTotName");
+        const elCat = document.getElementById("srTotCat");
+        const elBrand = document.getElementById("srTotBrand");
+        const elSup = document.getElementById("srTotSupplier");
+        const elInv = document.getElementById("srTotInvoice");
+        const elMrp = document.getElementById("srTotMrp");
+        const elSale = document.getElementById("srTotSale");
+
+        if (elBatch) elBatch.textContent = " " + distinctCount("batchId");
+        if (elQr) elQr.textContent = " " + distinctCount("qrCode");
+        if (elName) elName.textContent = " " + distinctCount("productName");
+        if (elCat) elCat.textContent = " " + distinctCount("categoryName");
+        if (elBrand) elBrand.textContent = " " + distinctCount("brandName");
+        if (elSup) elSup.textContent = " " + distinctCount("supplierName");
+        if (elInv) elInv.textContent = " " + distinctCount("invoiceNo");
+        if (elMrp) elMrp.textContent = sumField("mrp").toFixed(2);
+        if (elSale) elSale.textContent = sumField("saleAmount").toFixed(2);
+    }
+
+    function printAllQrSheetFromTable() {
+        const triggers = Array.from(tb.querySelectorAll("a.sr-qr-trigger[data-qrimagebase64]"));
+        if (triggers.length === 0) {
+            alert("No QR images found to print.");
+            return;
+        }
+
+        const cardsHtml = triggers.map((el) => {
+            const rawImg = (el.getAttribute("data-qrimagebase64") || "").trim();
+            if (!rawImg) return "";
+            const imgSrc = rawImg.startsWith("data:image") ? rawImg : ("data:image/png;base64," + rawImg);
+            const qr = el.getAttribute("data-qr") || "";
+            const pname = el.getAttribute("data-pname") || "";
+            const mrp = el.getAttribute("data-mrp") || "";
+            const sale = el.getAttribute("data-sale") || "";
+
+            return '<div class="qr-card">' +
+                '<img src="' + esc(imgSrc) + '" alt="QR ' + esc(qr) + '">' +
+                '<div class="qr-name">' + esc(pname) + '</div>' +
+                '<div class="qr-code">' + esc(qr) + '</div>' +
+                '<div class="qr-price">MRP: ₹' + esc(mrp) + ' | Sale: ₹' + esc(sale) + '</div>' +
+            '</div>';
+        }).join("");
+
+        const win = window.open("", "_blank", "width=860,height=720");
+        if (!win) {
+            alert("Popup blocked. Please allow popups to print QR codes.");
+            return;
+        }
+
+        win.document.write(
+            '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>All QR Codes - A4 Print</title>' +
+            '<style>' +
+            '@page { size: A4 portrait; margin: 10mm; }' +
+            'body { font-family: Arial, sans-serif; margin: 0; padding: 8px; color: #111827; }' +
+            '.toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 13px; font-weight: 700; }' +
+            '.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }' +
+            '.qr-card { border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; page-break-inside: avoid; break-inside: avoid; }' +
+            '.qr-card img { width: 120px; height: 120px; object-fit: contain; display: block; margin: 0 auto 6px; }' +
+            '.qr-name { font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }' +
+            '.qr-code { font-size: 10px; color: #374151; margin-top: 2px; word-break: break-all; }' +
+            '.qr-price { font-size: 10.5px; font-weight: 700; margin-top: 3px; }' +
+            '@media print { .no-print { display: none; } }' +
+            '</style></head><body>' +
+            '<div class="toolbar"><span>Total QR Codes: ' + triggers.length + '</span>' +
+            '<button type="button" class="no-print" onclick="window.print()">Print A4 Sheet</button></div>' +
+            '<div class="grid">' + cardsHtml + '</div>' +
+            '<script>window.onload = function() { setTimeout(function() { window.print(); }, 250); };<\/script>' +
+            '</body></html>'
+        );
+        win.document.close();
+    }
+
     async function openQrModal(info) {
-                  if (!modalEl || !info) return;
-                  const code = String(info.qrCode ?? "").trim();
-                  if (!code) return;
-                  const pName = String(info.productName ?? "").trim();
-                  const rawImg = String(info.qrImageBase64 ?? "").trim();
+        if (!modalEl || !info) return;
+        const code = String(info.qrCode ?? "").trim();
+        if (!code) return;
+        const pName = String(info.productName ?? "").trim();
+        const rawImg = String(info.qrImageBase64 ?? "").trim();
 
-                  modalTitle.textContent = pName ? (pName + " - QR") : "QR Code";
-                  modalCode.textContent = code;
-                  modalImg.removeAttribute("src");
-                  modalEl.classList.add("open");
+        modalTitle.textContent = pName ? (pName + " - QR") : "QR Code";
+        modalCode.textContent = code;
+        modalImg.removeAttribute("src");
+        modalEl.classList.add("open");
 
-                  if (rawImg) {
-                      modalImg.src = rawImg.startsWith("data:image")
-                          ? rawImg
-                          : "data:image/png;base64," + rawImg;
-                  } else {
-                      alert("QR image attribute nahi mila.");
-                      modalEl.classList.remove("open");
-                  }
-              }
+        if (rawImg) {
+            modalImg.src = rawImg.startsWith("data:image")
+                ? rawImg
+                : "data:image/png;base64," + rawImg;
+        } else {
+            alert("QR image attribute nahi mila.");
+            modalEl.classList.remove("open");
+        }
+    }
 
     function openBillModal(billNo) {
         if (!billModalEl || !billNo) return;
@@ -475,13 +531,15 @@ ${billModalHtml}`;
         tb.innerHTML = "";
         if (!Array.isArray(list) || list.length === 0) {
             tb.innerHTML = '<tr><td colspan="${spec.headers.length}">No records found.</td></tr>';
+            updateProductFooter([]);
             return;
         }
-        list.forEach((r) => {
+        list.forEach((r, idx) => {
             const tr = document.createElement("tr");
             tr.innerHTML = \`${tds}\`;
             tb.appendChild(tr);
         });
+        updateProductFooter(list);
     }
 
     function applyQrFilter() {
@@ -518,6 +576,12 @@ ${billModalHtml}`;
             if (qrInp) qrInp.value = "";
             drawRows(allRows);
             if (qrInp) qrInp.focus();
+        });
+    }
+
+    if (printBtn) {
+        printBtn.addEventListener("click", () => {
+            printAllQrSheetFromTable();
         });
     }
 

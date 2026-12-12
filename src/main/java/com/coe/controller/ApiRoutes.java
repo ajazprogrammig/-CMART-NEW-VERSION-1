@@ -32,6 +32,7 @@ public final class ApiRoutes {
     // Feature API URIs
     public static final String API_CATEGORIES = "/api/categories";
     public static final String API_LOCATIONS = "/api/locations";
+    public static final String API_BRANDS = "/api/brands";
     public static final String API_SUPPLIERS = "/api/suppliers";
     public static final String API_PRODUCTS = "/api/products";
     public static final String API_PRODUCTS_SEARCH = "/api/products/search";

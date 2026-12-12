@@ -133,7 +133,8 @@ window.CmartBarcodeModule = (() => {
                 <div class="bc-label"></div>
                 <div class="bc-control-wrap">
                     <div class="bc-btn-row">
-                        <button type="submit" id="bcGenBtn" class="bc-submit-btn">Generate & Save RQ-Code</button>
+                        <button type="submit" id="bcGenBtn" class="bc-submit-btn">Generate &amp; Save RQ-Code</button>
+                        <button type="button" id="bcprintBtn" class="bc-submit-btn">Print RQ-Code</button>
                     </div>
                 </div>
             </div>
@@ -158,6 +159,7 @@ window.CmartBarcodeModule = (() => {
     const form = document.getElementById("bcGenForm");
     const genBtn = document.getElementById("bcGenBtn");
     const saveBtn = document.getElementById("bcSaveBtn");
+    const printBtn = document.getElementById("bcprintBtn");
     const msgEl = document.getElementById("bcMsg");
     const previewEl = document.getElementById("bcPreview");
 
@@ -446,7 +448,7 @@ window.CmartBarcodeModule = (() => {
                 const rawImg = it.qrImageBase64 || it.qrImage || "";
                 const imgSrc = rawImg
                     ? (String(rawImg).startsWith("data:image") ? String(rawImg) : "data:image/png;base64," + String(rawImg))
-                    : "";
+                    : makeQrDataUrl(codeVal);
                 return { codeVal, imgSrc };
             });
 
@@ -498,8 +500,106 @@ window.CmartBarcodeModule = (() => {
         }
     }
 
+    function collectQrCardsForPrint() {
+        const previewBoxes = previewEl ? Array.from(previewEl.querySelectorAll(".bc-qr-box")) : [];
+        if (previewBoxes.length > 0) {
+            return previewBoxes.map((box, i) => {
+                const img = box.querySelector("img");
+                const codeText = (box.querySelector(".bc-qr-code")?.textContent || "").trim() || ("QR-" + (i + 1));
+                const src = img?.getAttribute("src") || makeQrDataUrl(codeText);
+                return { codeVal: codeText, imgSrc: src };
+            });
+        }
+
+        if (Array.isArray(lastSavedBatch) && lastSavedBatch.length > 0) {
+            return lastSavedBatch.map((it, idx) => {
+                const codeVal = String(it.qrCode || it.qrcode || it.barcodeValue || it.productCode || (Date.now() + "-" + (idx + 1)));
+                const rawImg = it.qrImageBase64 || it.qrImage || "";
+                const imgSrc = rawImg
+                    ? (String(rawImg).startsWith("data:image") ? String(rawImg) : "data:image/png;base64," + String(rawImg))
+                    : makeQrDataUrl(codeVal);
+                return { codeVal, imgSrc };
+            });
+        }
+
+        const pName = document.getElementById("bcProductName")?.value.trim() || "Product";
+        const mrpVal = fmt2(Number(mrpInput?.value || 0));
+        const saleVal = fmt2(Number(saleInput?.value || 0));
+        const rawQty = parseInt(qtyInput?.value, 10);
+        const count = Number.isFinite(rawQty) && rawQty > 0 ? rawQty : 1;
+        const stamp = Date.now();
+
+        return Array.from({ length: count }, (_, idx) => {
+            const codeVal = \`\${stamp}-\${idx + 1}\`;
+            const payload = JSON.stringify({ product: pName, code: codeVal, mrp: mrpVal, sale: saleVal });
+            return {
+                codeVal: \`\${pName} | \${codeVal} | MRP:\${mrpVal} | Sale:\${saleVal}\`,
+                imgSrc: makeQrDataUrl(payload)
+            };
+        });
+    }
+
+    function openPrintWindow(cards) {
+        const win = window.open("", "_blank", "width=900,height=700");
+        if (!win) {
+            showBcMsg("Popup blocked! Browser mein popup allow karein.", true);
+            return;
+        }
+
+        const itemsHtml = cards.map((c) => \`
+            <div class="qr-item">
+                \${c.imgSrc ? \`<img src="\${esc(c.imgSrc)}" alt="QR">\` : ""}
+                <div class="qr-label">\${esc(c.codeVal)}</div>
+            </div>
+        \`).join("");
+
+        win.document.open();
+        win.document.write(\`<!DOCTYPE html>
+<html>
+<head>
+    <title>Print QR Codes</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 16px; color: #111827; }
+        .qr-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+        .qr-item { border: 1px dashed #64748b; border-radius: 8px; padding: 12px; text-align: center; page-break-inside: avoid; }
+        .qr-item img { width: 120px; height: 120px; display: block; margin: 0 auto 8px; }
+        .qr-label { font-size: 12px; font-weight: 600; word-break: break-all; }
+        @media print {
+            body { margin: 8mm; }
+            .qr-grid { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="qr-grid">\${itemsHtml}</div>
+    <script>
+        window.onload = function () {
+            setTimeout(function () {
+                window.print();
+            }, 250);
+        };
+    <\\/script>
+</body>
+</html>\`);
+        win.document.close();
+    }
+
     form.addEventListener("submit", (e) => handleSaveOrGenerate(e, false));
-    saveBtn.addEventListener("click", (e) => handleSaveOrGenerate(e, true));
+    if (saveBtn) {
+        saveBtn.addEventListener("click", (e) => handleSaveOrGenerate(e, true));
+    }
+    if (printBtn) {
+        printBtn.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const cards = collectQrCardsForPrint();
+            if (!cards.length) {
+                showBcMsg("Print karne ke liye koi QR code nahi mila.", true);
+                return;
+            }
+            openPrintWindow(cards);
+        });
+    }
 
     await loadDropdowns();
 })();`;

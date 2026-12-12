@@ -1,29 +1,28 @@
 package com.coe.controller;
 
-import com.coe.service.RequestLogService;
-import com.coe.service.RequestGateService;
+import com.coe.entity.BrandItem;
 import com.coe.entity.UserName;
+import com.coe.repository.BrandItemRepository;
 import com.coe.service.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Controller;
 import org.springframework.util.StreamUtils;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.RequestMapping;
 import tools.jackson.databind.json.JsonMapper;
-import org.springframework.core.io.ClassPathResource;
-
-import static com.coe.util.Common.*;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import java.io.InputStream;
+import static com.coe.util.Common.*;
 
 @Controller
 @CrossOrigin(origins = "*")
@@ -31,6 +30,8 @@ public class Handler {
 
     private final AuthService authService;
     private final CategoryService categoryService;
+    private final BarcodeService barcodeService;
+    private final BrandItemRepository brandItemRepository;
     private final InventoryBillingService billingService;
     private final LocationService locationService;
     private final ProductService productService;
@@ -39,14 +40,14 @@ public class Handler {
     private final SupplierService supplierService;
     private final UserService userService;
 
-
     private final JsonMapper jsonMapper;
-
 
     public Handler(AuthService authService,
                    RequestLogService requestLogService,
                    RequestGateService requestGateService,
                    CategoryService categoryService,
+                   BarcodeService barcodeService,
+                   BrandItemRepository brandItemRepository,
                    LocationService locationService,
                    SupplierService supplierService,
                    ProductService productService,
@@ -56,6 +57,8 @@ public class Handler {
         this.requestLogService = requestLogService;
         this.requestGateService = requestGateService;
         this.categoryService = categoryService;
+        this.barcodeService = barcodeService;
+        this.brandItemRepository = brandItemRepository;
         this.locationService = locationService;
         this.supplierService = supplierService;
         this.productService = productService;
@@ -77,14 +80,13 @@ public class Handler {
         );
         String createdByHeader = request.getHeader("X-Created-By");
 
-
         printLog("##Start");
         printLog("method----" + method);
         printLog("uri---------------------------------->" + uri);
         printLog("rawBody----" + rawBody);
         printLog("createdByHeader----" + createdByHeader);
 
-       // Start validation for all URI
+        // Start validation for all URI
         printLog("Validation Started......");
         RequestGateService.GateDecision gate = requestGateService.enforceIncoming(
                 request, session, method, uri, rawBody, createdByHeader
@@ -92,10 +94,10 @@ public class Handler {
         printLog("enforceIncoming end");
         if (gate.handled()) {
             printLog("gate.handled()");
-            printLog(gate.handled()+"");
+            printLog(gate.handled() + "");
             if (gate.viewOrRedirect() != null) {
                 printLog("gate.viewOrRedirect() ");
-                printLog(gate.viewOrRedirect()+"");
+                printLog(gate.viewOrRedirect() + "");
                 requestGateService.recordAndValidateOutgoingResponse(
                         request, response, session, method, uri, gate.viewOrRedirect(), createdByHeader
                 );
@@ -108,9 +110,7 @@ public class Handler {
             return null;
         }
         printLog("Validation Success!!!");
-
-        //  End validation for all URI
-
+        // End validation for all URI
 
         // 1. Page routes
         if ("GET".equalsIgnoreCase(method)) {
@@ -186,6 +186,42 @@ public class Handler {
             return null;
         }
 
+        // 3B. Brands
+        if (uri.startsWith(ApiRoutes.API_BRANDS)) {
+            Long id = parseTrailingId(uri, ApiRoutes.API_BRANDS);
+            Map<String, Object> body = readJsonMap(rawBody);
+            if ("GET".equalsIgnoreCase(method) && id == null) {
+                writeJson(response, 200, brandItemRepository.findAll());
+            } else if ("POST".equalsIgnoreCase(method) && id == null) {
+                String name = body.get("brandName") != null ? body.get("brandName").toString().trim() : "";
+                if (name.isEmpty()) {
+                    writeJson(response, 400, Map.of("message", "Brand name is required"));
+                    return null;
+                }
+                BrandItem entity = new BrandItem();
+                entity.setBrandName(name);
+                entity.setBrandCode(String.format("BRD-%03d", brandItemRepository.count() + 1));
+                writeJson(response, 200, brandItemRepository.save(entity));
+            } else if ("PUT".equalsIgnoreCase(method) && id != null) {
+                BrandItem existing = brandItemRepository.findById(id).orElse(null);
+                if (existing == null) {
+                    writeJson(response, 404, Map.of("message", "Brand not found: " + id));
+                    return null;
+                }
+                if (body.get("brandName") != null && !body.get("brandName").toString().trim().isEmpty()) {
+                    existing.setBrandName(body.get("brandName").toString().trim());
+                }
+                writeJson(response, 200, brandItemRepository.save(existing));
+            } else if ("DELETE".equalsIgnoreCase(method) && id != null) {
+                if (!brandItemRepository.existsById(id)) {
+                    writeJson(response, 404, Map.of("message", "Brand not found: " + id));
+                    return null;
+                }
+                brandItemRepository.deleteById(id);
+                writeJson(response, 200, Map.of("deleted", true));
+            }
+            return null;
+        }
         // 4. Locations
         if (uri.startsWith(ApiRoutes.API_LOCATIONS)) {
             Long id = parseTrailingId(uri, ApiRoutes.API_LOCATIONS);
@@ -293,7 +329,6 @@ public class Handler {
             StreamUtils.copy(in, response.getOutputStream());
         }
     }
-
 
     private String resolveContentType(String path) {
         String lower = path.toLowerCase();
@@ -453,5 +488,4 @@ public class Handler {
         response.setContentType("application/json;charset=UTF-8");
         response.getWriter().write(jsonMapper.writeValueAsString(body));
     }
-
 }

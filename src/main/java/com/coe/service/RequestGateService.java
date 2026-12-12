@@ -374,6 +374,12 @@ public class RequestGateService {
             return Set.of("username", "emailId", "password", "isActive");
         }
 
+        if ("/api/inventory-products/batch".equals(uri)) {
+            return Set.of("productName", "categoryName", "categoryCode","brandName","brandCode","supplierName","invoiceNo",
+                    "purchaseDateTime", "manufacturingDateTime","expiryDateTime","stockQty","numberOfProduct","purchaseAmount",
+                    "profitPercentage","mrp","discountPercentage","saleAmount","salePrice");
+        }
+
         if ("/api/sales".equals(uri)) {
             return Set.of("items");
         }
