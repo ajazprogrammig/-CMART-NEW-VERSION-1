@@ -138,7 +138,7 @@ window.CmartBillingModule = (() => {
 
             y += 20;
             ctx.font = "12px sans-serif";
-            ctx.fillText("ANPARA MARKET, SONEBHADRA", width / 2, y);
+            ctx.fillText("Bhartganj MARKET, Prayagraj", width / 2, y);
 
             y += 26;
             ctx.textAlign = "left";

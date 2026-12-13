@@ -32,7 +32,9 @@ public class InventoryBillingService {
                 "COALESCE(b.quantity_available, 0) AS qty_avail, p.created_datetime, p.qr_image " +
                 "FROM product p " +
                 "LEFT JOIN product_batch b ON b.batch_id = p.batch_id " +
+                "LEFT JOIN scaned_qrcod s ON s.q_rcode = p.qr_code " +
                 "WHERE COALESCE(p.is_deleted, 0) = 0 " +
+                "AND s.q_rcode is null " +
                 "ORDER BY p.created_datetime DESC, p.qr_code DESC";
         List<Object[]> rows = em.createNativeQuery(sql).getResultList();
         List list = new ArrayList();
