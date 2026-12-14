@@ -89,6 +89,353 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (topHomeLink) topHomeLink.addEventListener("click", (e) => { e.preventDefault(); showHomeView(); });
     if (logoutBtn) logoutBtn.addEventListener("click", () => window.CmartApi.logout());
 
+    function showBarcodeValidationPopup(title, message) {
+        const existing = document.getElementById("cmartValidationModal");
+        if (existing) existing.remove();
+
+        const backdrop = document.createElement("div");
+        backdrop.id = "cmartValidationModal";
+        backdrop.style.position = "fixed";
+        backdrop.style.inset = "0";
+        backdrop.style.background = "rgba(0, 0, 0, 0.45)";
+        backdrop.style.display = "flex";
+        backdrop.style.alignItems = "center";
+        backdrop.style.justifyContent = "center";
+        backdrop.style.zIndex = "99999";
+        backdrop.style.padding = "16px";
+
+        const box = document.createElement("div");
+        box.style.background = "#ffffff";
+        box.style.color = "#111827";
+        box.style.maxWidth = "540px";
+        box.style.width = "100%";
+        box.style.borderRadius = "8px";
+        box.style.padding = "20px";
+        box.style.boxShadow = "0 12px 30px rgba(0, 0, 0, 0.25)";
+
+        const heading = document.createElement("h3");
+        heading.textContent = title;
+        heading.style.margin = "0 0 12px 0";
+        heading.style.fontSize = "18px";
+        heading.style.fontWeight = "700";
+        heading.style.color = "#b91c1c";
+
+        const body = document.createElement("pre");
+        body.textContent = message;
+        body.style.margin = "0 0 18px 0";
+        body.style.whiteSpace = "pre-wrap";
+        body.style.fontFamily = "inherit";
+        body.style.fontSize = "13.5px";
+        body.style.lineHeight = "1.55";
+
+        const okBtn = document.createElement("button");
+        okBtn.type = "button";
+        okBtn.textContent = "OK";
+        okBtn.style.background = "#2563eb";
+        okBtn.style.color = "#ffffff";
+        okBtn.style.border = "none";
+        okBtn.style.borderRadius = "6px";
+        okBtn.style.padding = "8px 20px";
+        okBtn.style.fontWeight = "600";
+        okBtn.style.cursor = "pointer";
+        okBtn.style.float = "right";
+
+        okBtn.addEventListener("click", () => backdrop.remove());
+        backdrop.addEventListener("click", (e) => {
+            if (e.target === backdrop) backdrop.remove();
+        });
+
+        box.appendChild(heading);
+        box.appendChild(body);
+        box.appendChild(okBtn);
+        backdrop.appendChild(box);
+        document.body.appendChild(backdrop);
+    }
+
+    function bindGenerateSaveValidation(root, getVals) {
+        const generateBtn = Array.from(root.querySelectorAll("button, input[type='button'], input[type='submit'], a"))
+            .find((el) => {
+                const t = (el.textContent || el.value || "").replace(/\s+/g, " ").trim().toLowerCase();
+                return t.includes("generate") && t.includes("save");
+            });
+
+        if (!generateBtn || generateBtn.dataset.cmartValidationBound === "true") return;
+        generateBtn.dataset.cmartValidationBound = "true";
+
+        generateBtn.addEventListener("click", (e) => {
+            const v = getVals();
+            const errors = [];
+
+            if (v.discountPercent < 0 || v.discountPercent > 100 || v.discountPercentOnBatch < 0 || v.discountPercentOnBatch > 100) {
+                errors.push("* Discount(%) 0% se 100% ke beech hona chahiye.");
+            }
+            if (!(v.purchaseAmount > 0) || !(v.mrp > 0)) {
+                errors.push("* Purchase Amount aur MRP 0 se zyada hone chahiye.");
+            }
+            if (!(v.purchaseAmount < v.mrp && v.purchaseAmount < v.saleAmount && v.purchaseAmount < v.batchAmount)) {
+                errors.push("* Purchase Amount hamesha MRP, Sale Amount aur Batch Amount se kam hona chahiye.");
+            }
+            if (!(v.mrp > v.purchaseAmount && v.mrp > v.saleAmount && v.mrp > v.batchAmount)) {
+                errors.push("* MRP hamesha Purchase Amount, Sale Amount aur Batch Amount se zyada hona chahiye.");
+            }
+            if (!(v.saleAmount > v.purchaseAmount && v.saleAmount > v.batchAmount && v.saleAmount < v.mrp)) {
+                errors.push("* Sale Amount Purchase Amount aur Batch Amount se zyada, aur MRP se kam hona chahiye.");
+            }
+            if (!(v.batchAmount > v.purchaseAmount && v.batchAmount < v.mrp && v.batchAmount < v.saleAmount)) {
+                errors.push("* Batch Amount Purchase Amount se zyada, aur MRP aur Sale Amount se kam hona chahiye.");
+            }
+
+            if (errors.length > 0) {
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+
+                const overallMaxBatchDisc = (v.mrp > 0 && v.purchaseAmount > 0 && v.mrp > v.purchaseAmount)
+                    ? Math.max(0, Math.floor(((1 - (v.purchaseAmount / v.mrp)) * 100) * 100 - 1) / 100)
+                    : 0;
+                const alwaysLessThanBatchMaxMrp = Math.max(0, Number((overallMaxBatchDisc - 0.01).toFixed(2)));
+
+                const popupMessage =
+                    errors.join("\n") +
+                    "\n\nAapka Discount Input:\n" +
+                    "* Discount(%) On MRP: " + v.discountPercent.toFixed(2) + "%\n" +
+                    "* Discount(%) On Batch: " + v.discountPercentOnBatch.toFixed(2) + "%\n\n" +
+                    "Max Kitna Discount(%) Daal Sakte Hain:\n" +
+                    "* Max Discount(%) On MRP: " + alwaysLessThanBatchMaxMrp.toFixed(2) + "% tak (hamesha " + overallMaxBatchDisc.toFixed(2) + "% se kam aur Discount(%) On Batch se kam)\n" +
+                    "* Max Discount(%) On Batch: " + overallMaxBatchDisc.toFixed(2) + "% tak (aur Discount(%) On MRP se zyada)\n\n" +
+                    "Abhi Ki Values:\n" +
+                    "Purchase: ₹" + v.purchaseAmount.toFixed(2) +
+                    " | MRP: ₹" + v.mrp.toFixed(2) +
+                    " | Sale: ₹" + v.saleAmount.toFixed(2) +
+                    " | Batch: ₹" + v.batchAmount.toFixed(2);
+
+                showBarcodeValidationPopup("Price / Discount Sahi Nahi Hai", popupMessage);
+            }
+        }, true);
+    }
+
+    function installFetchPayloadHook(getLatestCalc) {
+        if (window.__cmartBarcodePayloadHooked) return;
+        window.__cmartBarcodePayloadHooked = true;
+        window.__cmartGetLatestBarcodeCalc = getLatestCalc;
+
+        const origFetch = window.fetch.bind(window);
+        window.fetch = async (input, init = {}) => {
+            const url = typeof input === "string" ? input : (input?.url || "");
+            if (init && typeof init.body === "string" &&
+                (url.includes("/api/products") || url.includes("/api/inventory-products") || url.includes("/api/barcode") || url.includes("/api/qrcode"))) {
+                try {
+                    const parsed = JSON.parse(init.body);
+                    const vals = typeof window.__cmartGetLatestBarcodeCalc === "function"
+                        ? window.__cmartGetLatestBarcodeCalc()
+                        : null;
+                    if (vals && parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                        const mrpDisc = parsed.discountPercentage ?? parsed.discountPercent ?? vals.discountPercent;
+                        const saleVal = parsed.saleAmount ?? parsed.salePrice ?? vals.saleAmount;
+
+                        parsed.mrp = parsed.mrp ?? vals.mrp;
+                        parsed.discountPercentage = mrpDisc;
+                        parsed.saleAmount = saleVal;
+                        parsed.discountPercentOnBatch = vals.discountPercentOnBatch;
+                        parsed.batchAmount = vals.batchAmount;
+
+                        // Keep canonical discountPercentage and remove discountPercent + duplicate aliases
+                        delete parsed.discountPercent;
+                        delete parsed.salePrice;
+                        delete parsed.discount_percent_on_batch;
+                        delete parsed.batch_amount;
+
+                        init = { ...init, body: JSON.stringify(parsed) };
+                    }
+                } catch (_) {}
+            }
+            return origFetch(input, init);
+        };
+    }
+
+    function enhanceBarcodeForm(root) {
+        if (!root) return;
+
+        const findRowAndControl = (needle) => {
+            const target = needle.toLowerCase();
+            for (const lbl of root.querySelectorAll("label")) {
+                const txt = (lbl.textContent || "").trim().toLowerCase();
+                if (txt.includes(target)) {
+                    let control = null;
+                    if (lbl.htmlFor) {
+                        control = root.querySelector("#" + CSS.escape(lbl.htmlFor));
+                    }
+                    const row = lbl.closest(".form-group, .form-row, .row, .mb-3, .bc-row, .field-row")
+                        || lbl.parentElement;
+                    if (!control && row) {
+                        control = row.querySelector("input, select, textarea, span");
+                    }
+                    return { row, labelEl: lbl, control };
+                }
+            }
+            return null;
+        };
+
+        const makeCleanLabel = (row, existingControl, id) => {
+            if (!row) return null;
+            let span = row.querySelector("#" + CSS.escape(id));
+            if (!span) {
+                span = document.createElement("span");
+                span.id = id;
+            }
+            span.textContent = existingControl && existingControl.tagName === "INPUT"
+                ? (parseFloat(existingControl.value) || 0).toFixed(2)
+                : ((existingControl?.textContent || "0.00").trim() || "0.00");
+
+            span.style.display = "inline-flex";
+            span.style.alignItems = "center";
+            span.style.minHeight = "38px";
+            span.style.padding = "6px 4px";
+            span.style.fontWeight = "600";
+            span.style.fontSize = "14px";
+            span.style.lineHeight = "1.4";
+            span.style.color = "#111827";
+            span.style.background = "transparent";
+            span.style.border = "none";
+            span.style.boxShadow = "none";
+
+            row.style.marginBottom = "10px";
+            row.style.alignItems = "center";
+
+            if (existingControl && existingControl !== span) {
+                existingControl.replaceWith(span);
+            } else if (!span.parentElement) {
+                row.appendChild(span);
+            }
+            return span;
+        };
+
+        const purchaseInfo = findRowAndControl("purchase amount");
+        const profitInfo = findRowAndControl("profit percentage");
+        const mrpInfo = findRowAndControl("mrp");
+        const discMrpInfo = findRowAndControl("discount(%) on mrp") || findRowAndControl("discount");
+        const saleAmtInfo = findRowAndControl("sale amount");
+
+        root.querySelectorAll('[data-cmart-batch-disc-row="true"], [data-cmart-batch-amt-row="true"]').forEach((el) => el.remove());
+
+        const mrpLabelEl = makeCleanLabel(mrpInfo?.row, mrpInfo?.control, "bcMrpLabel");
+        const saleAmtLabelEl = makeCleanLabel(saleAmtInfo?.row, saleAmtInfo?.control, "bcSaleAmountLabel");
+
+        if (discMrpInfo?.row && saleAmtInfo?.row) {
+            discMrpInfo.row.insertAdjacentElement("afterend", saleAmtInfo.row);
+        }
+
+        let discBatchInput = null;
+        const afterSaleAnchor = saleAmtInfo?.row || discMrpInfo?.row;
+        if (afterSaleAnchor && discMrpInfo?.control) {
+            const discRow = document.createElement(afterSaleAnchor.tagName.toLowerCase());
+            discRow.className = afterSaleAnchor.className || "";
+            discRow.dataset.cmartBatchDiscRow = "true";
+            discRow.style.marginBottom = "10px";
+            discRow.style.alignItems = "center";
+
+            const lbl = document.createElement("label");
+            lbl.className = discMrpInfo.labelEl?.className || "";
+            lbl.setAttribute("for", "bcDiscountPercentOnBatch");
+            lbl.textContent = "Discount(%) On Batch";
+
+            const inp = document.createElement("input");
+            inp.type = "number";
+            inp.step = "0.01";
+            inp.id = "bcDiscountPercentOnBatch";
+            inp.name = "discountPercentOnBatch";
+            inp.className = discMrpInfo.control.className || "";
+            inp.value = "0.00";
+            inp.placeholder = "0.00";
+
+            discRow.appendChild(lbl);
+            discRow.appendChild(inp);
+            afterSaleAnchor.insertAdjacentElement("afterend", discRow);
+            discBatchInput = inp;
+        }
+
+        let batchAmtLabelEl = null;
+        const afterBatchDiscAnchor = discBatchInput?.closest(".form-group, .form-row, .row, .mb-3, .bc-row, .field-row")
+            || discBatchInput?.parentElement
+            || afterSaleAnchor;
+        if (afterBatchDiscAnchor) {
+            const batchAmtRow = document.createElement(afterBatchDiscAnchor.tagName.toLowerCase());
+            batchAmtRow.className = afterBatchDiscAnchor.className || "";
+            batchAmtRow.dataset.cmartBatchAmtRow = "true";
+            batchAmtRow.style.marginBottom = "10px";
+            batchAmtRow.style.alignItems = "center";
+
+            const lbl = document.createElement("label");
+            lbl.className = (saleAmtInfo?.labelEl || discMrpInfo?.labelEl)?.className || "";
+            lbl.textContent = "Batch Amount";
+
+            const span = document.createElement("span");
+            span.id = "bcBatchAmountLabel";
+            span.textContent = "0.00";
+            span.style.display = "inline-flex";
+            span.style.alignItems = "center";
+            span.style.minHeight = "38px";
+            span.style.padding = "6px 4px";
+            span.style.fontWeight = "600";
+            span.style.fontSize = "14px";
+            span.style.lineHeight = "1.4";
+            span.style.color = "#111827";
+            span.style.background = "transparent";
+            span.style.border = "none";
+
+            batchAmtRow.appendChild(lbl);
+            batchAmtRow.appendChild(span);
+            afterBatchDiscAnchor.insertAdjacentElement("afterend", batchAmtRow);
+            batchAmtLabelEl = span;
+        }
+
+        const recalc = () => {
+            const purchaseAmt = parseFloat(purchaseInfo?.control?.value || "0") || 0;
+            const profitPct = parseFloat(profitInfo?.control?.value || "0") || 0;
+            const discMrpPct = parseFloat(discMrpInfo?.control?.value || "0") || 0;
+            const discBatchPct = parseFloat(discBatchInput?.value || "0") || 0;
+
+            const mrp = purchaseAmt * (1 + profitPct / 100);
+            const mrpDiscountAmt = mrp * (discMrpPct / 100);
+            const saleAmt = mrp - mrpDiscountAmt;
+
+            const batchDiscountAmt = mrp * (discBatchPct / 100);
+            const batchAmt = mrp - batchDiscountAmt;
+
+            if (mrpLabelEl) mrpLabelEl.textContent = mrp.toFixed(2);
+            if (saleAmtLabelEl) saleAmtLabelEl.textContent = saleAmt.toFixed(2);
+            if (batchAmtLabelEl) batchAmtLabelEl.textContent = batchAmt.toFixed(2);
+
+            return {
+                mrp: Number(mrp.toFixed(2)),
+                discountPercent: Number(discMrpPct.toFixed(2)),
+                saleAmount: Number(saleAmt.toFixed(2)),
+                discountPercentOnBatch: Number(discBatchPct.toFixed(2)),
+                batchAmount: Number(batchAmt.toFixed(2))
+            };
+        };
+
+        [purchaseInfo?.control, profitInfo?.control, discMrpInfo?.control, discBatchInput]
+            .filter(Boolean)
+            .forEach((el) => {
+                if (!el.dataset.cmartCalcBound) {
+                    el.dataset.cmartCalcBound = "true";
+                    el.addEventListener("input", recalc);
+                    el.addEventListener("change", recalc);
+                }
+            });
+
+        recalc();
+        installFetchPayloadHook(recalc);
+
+        const getLatestWithPurchase = () => {
+            const base = recalc();
+            const pAmt = parseFloat(purchaseInfo?.control?.value || "0") || 0;
+            return { ...base, purchaseAmount: pAmt };
+        };
+        bindGenerateSaveValidation(root, getLatestWithPurchase);
+    }
+
     async function openPage(pageKey) {
         if (!pageKey) return;
         if (pageKey === "Home") {
@@ -104,6 +451,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if ((pageKey === "Barcode" || pageKey === "QRCode" || pageKey === "CreateQRCode") && window.CmartBarcodeModule) {
             window.CmartBarcodeModule.mount(dynamicViewPort);
             hydrateBarcodeDropdownAttributes(dynamicViewPort);
+            enhanceBarcodeForm(dynamicViewPort);
         } else if (pageKey === "Supplier" && window.CmartSupplierModule) {
             window.CmartSupplierModule.mount(dynamicViewPort);
         } else if ((pageKey === "Billing" || pageKey === "ScanProduct" || pageKey === "SaleProduct" || pageKey === "GetProduct") && window.CmartBillingModule) {

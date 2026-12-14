@@ -189,8 +189,17 @@ public class RequestGateService {
         if (isLoginUri(uri) && ("POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method))) {
             Map<String, Object> creds = parseJsonObject(rawBody);
             String usernameOrEmail = String.valueOf(creds.get("emailId")).trim();
-            String plainPassword = String.valueOf(creds.get("password"));
-            String passwordHash = sha256(plainPassword);
+            String rawPwd = creds.get("password") == null ? "" : String.valueOf(creds.get("password")).trim();
+            String computedHash = sha256(rawPwd);
+
+            String passwordToMatch;
+            if (rawPwd.matches("^[0-9a-fA-F]{64}$")) {
+                // Already a SHA-256 hex string
+                passwordToMatch = rawPwd.toLowerCase();
+            } else {
+                // Plain password -> convert to SHA-256
+                passwordToMatch = computedHash;
+            }
 
             @SuppressWarnings("unchecked")
             List<Object[]> rows = em.createNativeQuery(
@@ -198,7 +207,7 @@ public class RequestGateService {
                                     "WHERE (username = :u OR email_id = :u) " +
                                     "AND password_hash = :ph AND is_active = 1 AND is_deleted = 0 LIMIT 1")
                     .setParameter("u", usernameOrEmail)
-                    .setParameter("ph", plainPassword)
+                    .setParameter("ph", passwordToMatch)
                     .getResultList();
 
             if (rows.isEmpty()) {
@@ -206,10 +215,8 @@ public class RequestGateService {
                 printLog(creds + "");
                 printLog("usernameOrEmail");
                 printLog(usernameOrEmail);
-                printLog("plainPassword");
-                printLog(plainPassword);
-                printLog("passwordHash");
-                printLog(passwordHash);
+                printLog("passwordToMatch");
+                printLog(passwordToMatch);
                 return GateDecision.json(401, Map.of("authenticated", false, "message", "Invalid credentials"));
             }
 
@@ -377,7 +384,7 @@ public class RequestGateService {
         if ("/api/inventory-products/batch".equals(uri)) {
             return Set.of("productName", "categoryName", "categoryCode","brandName","brandCode","supplierName","invoiceNo",
                     "purchaseDateTime", "manufacturingDateTime","expiryDateTime","stockQty","numberOfProduct","purchaseAmount",
-                    "profitPercentage","mrp","discountPercentage","saleAmount","salePrice");
+                    "profitPercentage","mrp","discountPercentage","saleAmount", "discountPercentOnBatch", "batchAmount");
         }
 
         if ("/api/sales".equals(uri)) {

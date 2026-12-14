@@ -73,9 +73,75 @@ public class InventoryBillingService {
         BigDecimal profitPct = bd(toDouble(body.get("profitPercentage"), 0.0));
         BigDecimal mrp = bd(toDouble(body.get("mrp"),
                 purchaseAmt.add(purchaseAmt.multiply(profitPct).divide(bd(100.0), 2, RoundingMode.HALF_UP)).doubleValue()));
-        BigDecimal discountPct = bd(toDouble(body.get("discountPercentage"), 0.0));
+        BigDecimal discountPct = bd(toDouble(body.get("discountPercentage"), toDouble(body.get("discountPercent"), 0.0)));
         BigDecimal saleAmt = bd(toDouble(body.get("saleAmount"), toDouble(body.get("salePrice"),
                 mrp.subtract(mrp.multiply(discountPct).divide(bd(100.0), 2, RoundingMode.HALF_UP)).max(BigDecimal.ZERO).doubleValue())));
+
+        BigDecimal discountBatchPct = bd(toDouble(
+                body.get("discountPercentOnBatch"),
+                toDouble(body.get("discount_percent_on_batch"), 0.0)
+        ));
+        BigDecimal batchAmt = (body.get("batchAmount") != null || body.get("batch_amount") != null)
+                ? bd(toDouble(body.get("batchAmount"), toDouble(body.get("batch_amount"), 0.0)))
+                : mrp.subtract(mrp.multiply(discountBatchPct).divide(bd(100.0), 2, RoundingMode.HALF_UP))
+                .max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+
+        // Server-side validation matching frontend rules
+        List<String> errors = new ArrayList<>();
+        if (discountPct.compareTo(BigDecimal.ZERO) < 0 || discountPct.compareTo(bd(100.0)) > 0
+                || discountBatchPct.compareTo(BigDecimal.ZERO) < 0 || discountBatchPct.compareTo(bd(100.0)) > 0) {
+            errors.add("* Discount(%) 0% se 100% ke beech hona chahiye.");
+        }
+        if (purchaseAmt.compareTo(BigDecimal.ZERO) <= 0 || mrp.compareTo(BigDecimal.ZERO) <= 0) {
+            errors.add("* Purchase Amount aur MRP 0 se zyada hone chahiye.");
+        }
+        if (!(purchaseAmt.compareTo(mrp) < 0
+                && purchaseAmt.compareTo(saleAmt) < 0
+                && purchaseAmt.compareTo(batchAmt) < 0)) {
+            errors.add("* Purchase Amount hamesha MRP, Sale Amount aur Batch Amount se kam hona chahiye.");
+        }
+        if (!(mrp.compareTo(purchaseAmt) > 0
+                && mrp.compareTo(saleAmt) > 0
+                && mrp.compareTo(batchAmt) > 0)) {
+            errors.add("* MRP hamesha Purchase Amount, Sale Amount aur Batch Amount se zyada hona chahiye.");
+        }
+        if (!(saleAmt.compareTo(purchaseAmt) > 0
+                && saleAmt.compareTo(batchAmt) > 0
+                && saleAmt.compareTo(mrp) < 0)) {
+            errors.add("* Sale Amount Purchase Amount aur Batch Amount se zyada, aur MRP se kam hona chahiye.");
+        }
+        if (!(batchAmt.compareTo(purchaseAmt) > 0
+                && batchAmt.compareTo(mrp) < 0
+                && batchAmt.compareTo(saleAmt) < 0)) {
+            errors.add("* Batch Amount Purchase Amount se zyada, aur MRP aur Sale Amount se kam hona chahiye.");
+        }
+
+        if (!errors.isEmpty()) {
+            double overallMaxBatchDisc = 0.0;
+            if (mrp.compareTo(BigDecimal.ZERO) > 0 && purchaseAmt.compareTo(BigDecimal.ZERO) > 0 && mrp.compareTo(purchaseAmt) > 0) {
+                double ratio = purchaseAmt.divide(mrp, 6, RoundingMode.HALF_UP).doubleValue();
+                overallMaxBatchDisc = Math.max(0.0, Math.floor(((1.0 - ratio) * 100.0) * 100.0 - 1.0) / 100.0);
+            }
+            double alwaysLessThanBatchMaxMrp = Math.max(0.0, Math.round((overallMaxBatchDisc - 0.01) * 100.0) / 100.0);
+
+            String validationMessage =
+                    String.join("\n", errors) +
+                            "\n\nAapka Discount Input:\n" +
+                            "* Discount(%) On MRP: " + String.format("%.2f", discountPct.doubleValue()) + "%\n" +
+                            "* Discount(%) On Batch: " + String.format("%.2f", discountBatchPct.doubleValue()) + "%\n\n" +
+                            "Max Kitna Discount(%) Daal Sakte Hain:\n" +
+                            "* Max Discount(%) On MRP: " + String.format("%.2f", alwaysLessThanBatchMaxMrp) +
+                            "% tak (hamesha " + String.format("%.2f", overallMaxBatchDisc) + "% se kam aur Discount(%) On Batch se kam)\n" +
+                            "* Max Discount(%) On Batch: " + String.format("%.2f", overallMaxBatchDisc) +
+                            "% tak (aur Discount(%) On MRP se zyada)\n\n" +
+                            "Abhi Ki Values:\n" +
+                            "Purchase: ₹" + String.format("%.2f", purchaseAmt.doubleValue()) +
+                            " | MRP: ₹" + String.format("%.2f", mrp.doubleValue()) +
+                            " | Sale: ₹" + String.format("%.2f", saleAmt.doubleValue()) +
+                            " | Batch: ₹" + String.format("%.2f", batchAmt.doubleValue());
+
+            return new ServiceResponse(400, validationMessage);
+        }
 
         String categoryName = toStr(body.get("categoryName"));
         String brandName = toStr(body.get("brandName"));
@@ -107,7 +173,8 @@ public class InventoryBillingService {
         if (!recentBatchRows.isEmpty()) {
             String existingBatchId = String.valueOf(recentBatchRows.get(0)[0]);
             List<Object[]> existingProds = em.createNativeQuery(
-                            "SELECT product_id, batch_id, qr_code, product_name, mrp, sale_amount, qr_image FROM product WHERE batch_id = :bid ORDER BY qr_code ASC")
+                            "SELECT product_id, batch_id, qr_code, product_name, mrp, sale_amount, discount_percent_on_batch, batch_amount, qr_image " +
+                                    "FROM product WHERE batch_id = :bid ORDER BY qr_code ASC")
                     .setParameter("bid", existingBatchId).getResultList();
             List reused = new ArrayList();
             for (Object[] pr : existingProds) {
@@ -120,7 +187,9 @@ public class InventoryBillingService {
                 row.put("invoiceNo", invoiceNo);
                 row.put("mrp", pr[4]);
                 row.put("saleAmount", pr[5]);
-                row.put("qrImageBase64", toDataUriBase64(pr[6]));
+                row.put("discountPercentOnBatch", pr[6]);
+                row.put("batchAmount", pr[7]);
+                row.put("qrImageBase64", toDataUriBase64(pr[8]));
                 row.put("quantity", qty);
                 reused.add(row);
             }
@@ -150,13 +219,16 @@ public class InventoryBillingService {
 
             Query insProd = em.createNativeQuery(
                     "INSERT INTO product (product_id, batch_id, created_by, created_datetime, is_active, is_deleted, price_1, price_2, " +
-                            "product_name, qr_code, qr_image, discount_percent, mrp, nop, profit_percent, purchase_amount, sale_amount, category, brand) " +
-                            "VALUES (:pid, :bid, :createdBy, :createdDt, 1, 0, :price1, :price2, :pName, :qrCode, :qrImg, :discPct, :mrp, :nop, :profPct, :purchAmt, :saleAmt, :cat, :brand)");
+                            "product_name, qr_code, qr_image, discount_percent, mrp, nop, profit_percent, purchase_amount, sale_amount, " +
+                            "discount_percent_on_batch, batch_amount, category, brand) " +
+                            "VALUES (:pid, :bid, :createdBy, :createdDt, 1, 0, :price1, :price2, :pName, :qrCode, :qrImg, :discPct, :mrp, :nop, " +
+                            ":profPct, :purchAmt, :saleAmt, :discBatchPct, :batchAmt, :cat, :brand)");
             insProd.setParameter("pid", productId).setParameter("bid", batchId).setParameter("createdBy", safeActor)
                     .setParameter("createdDt", now).setParameter("price1", purchaseAmt).setParameter("price2", saleAmt)
                     .setParameter("pName", name).setParameter("qrCode", uniqueQr).setParameter("qrImg", qrBytes)
                     .setParameter("discPct", discountPct).setParameter("mrp", mrp).setParameter("nop", 1)
                     .setParameter("profPct", profitPct).setParameter("purchAmt", purchaseAmt).setParameter("saleAmt", saleAmt)
+                    .setParameter("discBatchPct", discountBatchPct).setParameter("batchAmt", batchAmt)
                     .setParameter("cat", categoryName).setParameter("brand", brandName).executeUpdate();
 
             Map row = new LinkedHashMap();
@@ -168,6 +240,8 @@ public class InventoryBillingService {
             row.put("invoiceNo", invoiceNo);
             row.put("mrp", mrp);
             row.put("saleAmount", saleAmt);
+            row.put("discountPercentOnBatch", discountBatchPct);
+            row.put("batchAmount", batchAmt);
             row.put("qrImageBase64", "data:image/png;base64," + Base64.getEncoder().encodeToString(qrBytes));
             row.put("quantity", qty);
             created.add(row);
