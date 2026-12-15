@@ -310,11 +310,11 @@ public class Handler {
             if ("GET".equalsIgnoreCase(method) && id == null) {
                 writeJson(response, 200, userService.getAll());
             } else if ("POST".equalsIgnoreCase(method) && id == null) {
-                sendServiceResponse(response, userService.create(body, resolveActor(session, "SYSTEM")));
+                sendServiceResponse(response, userService.create(body, requestGateService.resolveActor(session)));
             } else if ("PUT".equalsIgnoreCase(method) && id != null) {
-                sendServiceResponse(response, userService.update(id, body, resolveActor(session, "SYSTEM")));
+                sendServiceResponse(response, userService.update(id, body, requestGateService.resolveActor(session)));
             } else if ("DELETE".equalsIgnoreCase(method) && id != null) {
-                sendServiceResponse(response, userService.delete(id, resolveActor(session, "SYSTEM")));
+                sendServiceResponse(response, userService.delete(id, requestGateService.resolveActor(session)));
             }
             return null;
         }
@@ -382,7 +382,7 @@ public class Handler {
             return true;
         }
         if (ApiRoutes.API_INVENTORY_PRODUCTS_BATCH.equals(uri) && "POST".equalsIgnoreCase(method)) {
-            sendServiceResponse(response, billingService.createProductsBatch(readJsonMap(rawBody), resolveActor(session, "admin")));
+            sendServiceResponse(response, billingService.createProductsBatch(readJsonMap(rawBody), requestGateService.resolveActor(session)));
             return true;
         }
         if (uri.startsWith(ApiRoutes.API_INVENTORY_PRODUCTS_SCAN_PREFIX) && "GET".equalsIgnoreCase(method)) {
@@ -390,7 +390,7 @@ public class Handler {
             return true;
         }
         if (ApiRoutes.API_SALES.equals(uri) && "POST".equalsIgnoreCase(method)) {
-            sendServiceResponse(response, billingService.createSale(readJsonMap(rawBody), resolveActor(session, "admin")));
+            sendServiceResponse(response, billingService.createSale(readJsonMap(rawBody), requestGateService.resolveActor(session)));
             return true;
         }
         if (ApiRoutes.API_SALES.equals(uri) && "GET".equalsIgnoreCase(method)) {
@@ -501,15 +501,6 @@ public class Handler {
             }
         }
         return 1L;
-    }
-
-    private String resolveActor(HttpSession session, String defaultActor) {
-        if (session == null) return defaultActor;
-        for (String name : Collections.list(session.getAttributeNames())) {
-            Object v = session.getAttribute(name);
-            if (v != null && !v.toString().isBlank()) return v.toString();
-        }
-        return defaultActor;
     }
 
     private void writeJson(HttpServletResponse response, int statusCode, Object body) throws IOException {

@@ -143,8 +143,8 @@ public class UserService {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     @Transactional
-    public ServiceResponse create(Map body, String actor) {
-        String safeActor = (actor == null || actor.isBlank()) ? "SYSTEM" : actor;
+    public ServiceResponse create(Map body, Integer actor) {
+        Integer safeActor = actor;
         String username = toStringOrNull(body.get("username"));
         String emailId = toStringOrNull(body.get("emailId") != null ? body.get("emailId") : body.get("email_id"));
         String rawPassword = body.get("password") != null ? body.get("password").toString()
@@ -218,8 +218,8 @@ public class UserService {
 
     @SuppressWarnings("rawtypes")
     @Transactional
-    public ServiceResponse update(Long id, Map body, String actor) {
-        String safeActor = (actor == null || actor.isBlank()) ? "SYSTEM" : actor;
+    public ServiceResponse update(Long id, Map body, Integer actor) {
+        Integer safeActor = actor;
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
 
         String username = toStringOrNull(body.get("username"));
@@ -276,8 +276,8 @@ public class UserService {
     }
 
     @Transactional
-    public ServiceResponse delete(Long id, String actor) {
-        String safeActor = (actor == null || actor.isBlank()) ? "SYSTEM" : actor;
+    public ServiceResponse delete(Long id, Integer actor) {
+        Integer safeActor = actor;
         Query q = entityManager.createNativeQuery(
                 "UPDATE user_name SET is_deleted = 1, is_active = 0, updated_by = :updatedBy, updated_datetime = :updatedDatetime WHERE userid = :id");
         q.setParameter("updatedBy", safeActor);

@@ -61,13 +61,15 @@ public class InventoryBillingService {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     @Transactional
-    public ServiceResponse createProductsBatch(Map body, String actor) {
+    public ServiceResponse createProductsBatch(Map body, Integer actor) {
+        printLog("8888888888888888");
+        printLog(actor+"");
         String name = toStr(body.get("productName"));
         if (name == null) {
             return new ServiceResponse(400, "Product Name is required.");
         }
 
-        String safeActor = (actor == null || actor.isBlank()) ? "admin" : actor;
+        Integer safeActor =  actor;
         int qty = Math.max(1, (int) Math.round(toDouble(body.get("numberOfProduct"), toDouble(body.get("stockQty"), 1.0))));
         BigDecimal purchaseAmt = bd(toDouble(body.get("purchaseAmount"), 0.0));
         BigDecimal profitPct = bd(toDouble(body.get("profitPercentage"), 0.0));
@@ -277,7 +279,7 @@ public class InventoryBillingService {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     @Transactional
-    public ServiceResponse createSale(Map body, String actor) {
+    public ServiceResponse createSale(Map body, Integer actor) {
         Object rawItems = body.get("items");
         if (!(rawItems instanceof List itemList) || itemList.isEmpty()) {
             return new ServiceResponse(400, "Scan at least one product before billing.");
@@ -381,7 +383,7 @@ public class InventoryBillingService {
         Map resp = new LinkedHashMap();
         resp.put("billNumber", billNumber);
         resp.put("billDate", billTs.toLocalDateTime().toString());
-        resp.put("cashier", (actor == null || actor.isBlank()) ? "admin" : actor);
+        resp.put("cashier", actor);
         resp.put("totalAmount", totalAmount);
         resp.put("totalSaved", totalSaved);
         resp.put("totalQty", totalQty);

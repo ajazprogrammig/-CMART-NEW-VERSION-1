@@ -57,9 +57,9 @@ public class RequestGateService {
                                         String uri,
                                         String rawBody,
                                         String createdByHeader) {
-        String actor = resolveActor(session, createdByHeader);
+        Integer actor = resolveActor(session);
         printLog("actor");
-        printLog(actor);
+        printLog(actor+"");
         saveRequestLog(uri, method, rawBody, actor, "INCOMING");
 
         boolean isLoginEndpoint = isLoginUri(uri);
@@ -115,17 +115,13 @@ public class RequestGateService {
      * Saves both request and response payloads into `request_log`.
      */
     @Transactional
-    public void saveRequestLog(String uri, String method, String payload, String createdBy, String direction) {
+    public void saveRequestLog(String uri, String method, String payload, Integer createdBy, String direction) {
         String safeEndpoint = (uri == null || uri.isBlank()) ? "/" : uri;
         if (safeEndpoint.length() > 150) {
             safeEndpoint = safeEndpoint.substring(0, 150);
         }
 
-        String safeCreatedBy = (createdBy == null || createdBy.isBlank()) ? "Login" : createdBy.trim();
-        if (safeCreatedBy.length() > 100) {
-            safeCreatedBy = safeCreatedBy.substring(0, 100);
-        }
-
+        Integer safeCreatedBy = createdBy;
         Map<String, Object> envelope = new LinkedHashMap<>();
         envelope.put("direction", direction);
         envelope.put("method", method);
@@ -159,7 +155,7 @@ public class RequestGateService {
                                                   String uri,
                                                   Object responseBody,
                                                   String createdByHeader) {
-        String actor = resolveActor(session, createdByHeader);
+        Integer actor = resolveActor(session);
 
         if (!isLoginUri(uri) && requiresActiveSession(method, uri)) {
             String token = extractSessionToken(request, session);
@@ -187,7 +183,7 @@ public class RequestGateService {
                                             String method,
                                             String uri,
                                             String rawBody,
-                                            String actor) {
+                                            Integer actor) {
         if (isLoginUri(uri) && ("POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method))) {
             Map<String, Object> creds = parseJsonObject(rawBody);
             String usernameOrEmail = String.valueOf(creds.get("emailId")).trim();
@@ -428,21 +424,24 @@ public class RequestGateService {
         } else return Set.of("x");
     }
 
-    private String resolveActor(HttpSession session, String headerActor) {
-        if (headerActor != null && !headerActor.isBlank()) {
-            return headerActor.trim();
-        }
+    public Integer resolveActor(HttpSession session) {
         if (session != null) {
             Object uid = session.getAttribute(SESSION_USER_ID_ATTR);
-            if (uid != null && !uid.toString().isBlank()) {
-                return uid.toString().trim();
-            }
-            Object user = session.getAttribute(SESSION_USER_KEY_ATTR);
-            if (user != null && !user.toString().isBlank()) {
-                return user.toString().trim();
+            if (uid != null) {
+                if (uid instanceof Number num) {
+                    return num.intValue();
+                }
+                String s = uid.toString().trim();
+                if (!s.isEmpty()) {
+                    try {
+                        return Integer.parseInt(s);
+                    } catch (NumberFormatException ignored) {
+                        return null;
+                    }
+                }
             }
         }
-        return "Login";
+        return null;
     }
 
     private String sha256(String input) {
