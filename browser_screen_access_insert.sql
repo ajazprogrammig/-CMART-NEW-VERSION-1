@@ -1,0 +1,46 @@
+USE cmart;
+
+-- Dynamically generated browser screen_access entries for user_type = 1
+INSERT INTO `screen_access` (`user_type`, `screen_key`, `screen_name`, `screen_uri`, `api_prefix`, `is_allowed`)
+VALUES
+  (1, 'Home', 'Home', '/', '/api/products', 1),
+  (1, 'welcome', 'welcome', '/welcome', '/api/auth', 1),
+  (1, 'welcome_welcome_html', 'welcome', '/welcome.html', '/api/auth', 1),
+  (1, 'qrcode', 'qrcode', '/qrcode', '/api/barcode', 1),
+  (1, 'suppliers', 'suppliers', '/suppliers', '/api/categories', 1),
+  (1, 'get_product', 'get product', '/get-product', '/api/products', 1),
+  (1, 'get_product_get_product_html', 'get product', '/get-product.html', '/api/products', 1),
+  (1, 'products', 'products', '/products', '/api/barcode', 1),
+  (1, 'workspace', 'workspace', '/workspace.html', NULL, 1),
+  (1, 'Barcode', 'Barcode', '/Barcode.html', '/api/barcode', 1),
+  (1, 'Supplier', 'Supplier', '/Supplier.html', '/api/categories', 1),
+  (1, 'Location', 'Location', '/Location.html', '/api/auth', 1),
+  (1, 'Category', 'Category', '/Category.html', '/api/categories', 1),
+  (1, 'Brand', 'Brand', '/Brand.html', '/api/categories', 1),
+  (1, 'Username', 'Username', '/Username.html', '/api/products', 1),
+  (1, 'Barcode2', 'Barcode2', '/Barcode2.html', '/api/products', 1),
+  (1, 'Supplier2', 'Supplier2', '/Supplier2.html', '/api/products', 1),
+  (1, 'Location2', 'Location2', '/Location2.html', '/api/products', 1),
+  (1, 'Category2', 'Category2', '/Category2.html', '/api/products', 1),
+  (1, 'Brand2', 'Brand2', '/Brand2.html', '/api/products', 1),
+  (1, 'Username2', 'Username2', '/Username2.html', '/api/products', 1),
+  (1, 'index', 'index', '/index.html', '/api/categories', 1),
+  (1, 'login', 'login', '/login.html', '/api/usertypes', 1),
+  (1, 'print_sheet', 'print sheet', '/print-sheet.html', NULL, 1),
+  (1, 'SaleDetails', 'Sale Details', '#SaleDetails', '/api/sales', 1),
+  (1, 'ProfitLoss', 'Profit Loss', '#ProfitLoss', '/api/sales', 1),
+  (1, 'StockReport', 'Stock Report', '#StockReport', '/api/sales', 1),
+  (1, 'ProductDetails', 'Product Details', '#ProductDetails', '/api/sales', 1),
+  (1, 'BatchDetails', 'Batch Details', '#BatchDetails', '/api/sales', 1),
+  (1, 'Supplier2_Supplier2', 'Supplier2', '#Supplier2', '/api/products', 1),
+  (1, 'Supplier_Supplier', 'Supplier', '#Supplier', '/api/categories', 1),
+  (1, 'Location_Location', 'Location', '#Location', '/api/auth', 1),
+  (1, 'Category_Category', 'Category', '#Category', '/api/categories', 1),
+  (1, 'Brand_Brand', 'Brand', '#Brand', '/api/categories', 1),
+  (1, 'Username_Username', 'Username', '#Username', '/api/products', 1),
+  (1, 'AddScreen', 'Add Screen', '#AddScreen', '/api/screen-access', 0)
+ON DUPLICATE KEY UPDATE
+  `screen_name` = VALUES(`screen_name`),
+  `screen_uri` = VALUES(`screen_uri`),
+  `api_prefix` = VALUES(`api_prefix`),
+  `is_allowed` = VALUES(`is_allowed`);

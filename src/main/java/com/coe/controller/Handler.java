@@ -111,6 +111,30 @@ public class Handler {
         }
         printLog("Validation Success!!!");
         // End validation for all URI
+        // 7C. Screen Access Management (Super Admin user_type = 3 only)
+        if (uri.startsWith(ApiRoutes.API_SCREEN_ACCESS)) {
+            Object utObj = session != null ? session.getAttribute("USER_TYPE_ID") : null;
+            long currentUserTypeId = utObj != null ? Long.parseLong(utObj.toString().trim()) : 0L;
+            if (currentUserTypeId != 3L) {
+                writeJson(response, 403, Map.of("error", "Only Super Admin (user_type = 3) can manage screen access."));
+                return null;
+            }
+
+            Long id = parseTrailingId(uri, ApiRoutes.API_SCREEN_ACCESS);
+            Map<String, Object> body = readJsonMap(rawBody);
+            if ("GET".equalsIgnoreCase(method) && id == null) {
+                writeJson(response, 200, userService.getScreenAccessList());
+            } else if ("POST".equalsIgnoreCase(method) && id == null) {
+                sendServiceResponse(response, userService.saveScreenAccess(body));
+            } else if ("PUT".equalsIgnoreCase(method) && id != null) {
+                body.put("id", id);
+                sendServiceResponse(response, userService.saveScreenAccess(body));
+            } else if ("DELETE".equalsIgnoreCase(method) && id != null) {
+                sendServiceResponse(response, userService.deleteScreenAccess(id));
+            }
+            return null;
+        }
+
 
         // 1. Page routes
         if ("GET".equalsIgnoreCase(method)) {
@@ -159,6 +183,8 @@ public class Handler {
             body.put("authenticated", true);
             body.put("emailId", email.toString());
             body.put("UserId", session.getAttribute("UserId"));
+            body.put("userTypeId", session.getAttribute("USER_TYPE_ID"));
+            body.put("allowedScreens", session.getAttribute("ALLOWED_SCREENS"));
             writeJson(response, HttpServletResponse.SC_OK, body);
             return null;
         }
@@ -290,6 +316,12 @@ public class Handler {
             } else if ("DELETE".equalsIgnoreCase(method) && id != null) {
                 sendServiceResponse(response, userService.delete(id, resolveActor(session, "SYSTEM")));
             }
+            return null;
+        }
+
+        // 7B. User Types
+        if (ApiRoutes.API_USERSTYPE.equals(uri) && "GET".equalsIgnoreCase(method)) {
+            writeJson(response, 200, userService.getUserTypes());
             return null;
         }
 

@@ -37,6 +37,8 @@ public final class ApiRoutes {
     public static final String API_PRODUCTS = "/api/products";
     public static final String API_PRODUCTS_SEARCH = "/api/products/search";
     public static final String API_USERS = "/api/users";
+    public static final String API_USERSTYPE = "/api/usertypes";
+
 
     public static final String API_INVENTORY_PRODUCTS = "/api/inventory-products";
     public static final String API_INVENTORY_PRODUCTS_BATCH = "/api/inventory-products/batch";
@@ -48,4 +50,5 @@ public final class ApiRoutes {
     public static final String API_SCAN_RELAY = "/api/scan-relay";
     public static final String API_SCAN_RELAY_LATEST = "/api/scan-relay/latest";
     public static final String API_SCAN_RELAY_PENDING = "/api/scan-relay/pending";
+    public static final String API_SCREEN_ACCESS = "/api/screen-access";
 }

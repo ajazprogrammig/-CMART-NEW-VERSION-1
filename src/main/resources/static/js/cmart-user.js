@@ -10,8 +10,10 @@ window.CmartUserModule = (() => {
 @media (max-width: 680px) { .usr-grid { grid-template-columns: 1fr; } }
 .usr-field { display: flex; flex-direction: column; gap: 6px; }
 .usr-field label { font-size: 13px; font-weight: 600; color: #374151; }
-.usr-field input { padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; background: #ffffff; color: #111827; }
-.usr-field input:focus { outline: none; border-color: #2563eb; background: #ffffff; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
+.usr-field input,
+.usr-field select { padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; background: #ffffff; color: #111827; }
+.usr-field input:focus,
+.usr-field select:focus { outline: none; border-color: #2563eb; background: #ffffff; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
 .usr-check { display: flex; align-items: center; gap: 8px; padding-top: 24px; font-size: 14px; font-weight: 600; color: #1f2937; }
 .usr-actions { display: flex; gap: 10px; margin-top: 24px; }
 .usr-btn { background: #2563eb; color: #ffffff; border: none; padding: 11px 20px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
@@ -44,6 +46,12 @@ window.CmartUserModule = (() => {
                     <label for="u_password">Password *</label>
                     <input id="u_password" name="cmart_new_password" type="password" placeholder="Enter password" autocomplete="new-password" required>
                 </div>
+                <div class="usr-field">
+                    <label for="u_usertype">User Type *</label>
+                    <select id="u_usertype" name="userTypeId" required>
+                        <option value="">-- Select User Type --</option>
+                    </select>
+                </div>
                 <div class="usr-check">
                     <input id="u_active" type="checkbox" checked>
                     <label for="u_active" style="margin:0;">Active</label>
@@ -60,80 +68,155 @@ window.CmartUserModule = (() => {
 
         const js = `
 (() => {
-    const f = document.getElementById("usrForm");
-    const clr = document.getElementById("u_clear");
-    const m = document.getElementById("u_msg");
-    const uInp = document.getElementById("u_username");
-    const eInp = document.getElementById("u_email");
-    const pInp = document.getElementById("u_password");
-    const aInp = document.getElementById("u_active");
-    if (!f || !m || !uInp || !eInp || !pInp) return;
+    const initUserForm = () => {
+        const f = document.getElementById("usrForm");
+        const clr = document.getElementById("u_clear");
+        const m = document.getElementById("u_msg");
+        const uInp = document.getElementById("u_username");
+        const eInp = document.getElementById("u_email");
+        const pInp = document.getElementById("u_password");
+        const tSel = document.getElementById("u_usertype");
+        const aInp = document.getElementById("u_active");
+        if (!f || !m || !uInp || !eInp || !pInp || !tSel) return false;
+        if (f.dataset.cmartUserBound === "true") return true;
+        f.dataset.cmartUserBound = "true";
 
-    let userTouched = false;
-    [uInp, eInp, pInp].forEach((el) => {
-        el.addEventListener("keydown", () => { userTouched = true; });
-        el.addEventListener("input", (ev) => {
-            if (ev.isTrusted && !userTouched && el.value) {
-                el.value = "";
+        const showMsg = (txt, isErr = false) => {
+            m.style.display = "block";
+            m.className = isErr ? "usr-msg err" : "usr-msg";
+            m.textContent = txt;
+        };
+
+        const populateUserTypesFromDb = (items) => {
+            if (!Array.isArray(items) || items.length === 0) return;
+            const prevVal = tSel.value;
+            tSel.innerHTML = '<option value="">-- Select User Type --</option>';
+
+            items
+                .filter((item) => Number(item.status ?? 1) === 1)
+                .forEach((item) => {
+                    const id = item.id ?? item.userTypeId ?? item.user_type_id;
+                    const label = String(item.userType ?? item.user_type ?? item.name ?? "").trim();
+                    if (id === undefined || id === null || !label) return;
+
+                    const opt = document.createElement("option");
+                    opt.value = String(id);
+                    opt.id = String(id);
+                    opt.dataset.userType = label;
+                    opt.textContent = label;
+                    tSel.appendChild(opt);
+                });
+
+            if (prevVal && Array.from(tSel.options).some((o) => o.value === prevVal)) {
+                tSel.value = prevVal;
             }
-        });
-    });
+        };
 
-    function clearAutofillClean() {
-        if (userTouched) return;
-        uInp.value = "";
-        eInp.value = "";
-        pInp.value = "";
-    }
+        const loadUserTypes = async () => {
+            try {
+                const res = await fetch("/api/usertypes", {
+                    method: "GET",
+                    headers: { "Accept": "application/json" },
+                    credentials: "same-origin"
+                });
+                if (!res || !res.ok) {
+                    showMsg("Unable to load user types (" + (res ? res.status : "error") + ").", true);
+                    return;
+                }
+                const json = await res.json();
+                const list = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
+                populateUserTypesFromDb(list);
+            } catch (err) {
+                showMsg("Error loading user types: " + err.message, true);
+            }
+        };
 
-    clearAutofillClean();
-    setTimeout(clearAutofillClean, 80);
-    setTimeout(clearAutofillClean, 300);
+        loadUserTypes();
 
-    const showMsg = (txt, isErr = false) => {
-        m.style.display = "block";
-        m.className = isErr ? "usr-msg err" : "usr-msg";
-        m.textContent = txt;
-    };
-
-    clr.addEventListener("click", () => {
-        userTouched = false;
-        f.reset();
-        uInp.value = "";
-        eInp.value = "";
-        pInp.value = "";
-        if (aInp) aInp.checked = true;
-        m.style.display = "none";
-    });
-
-    f.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const username = uInp.value.trim();
-        const emailId = eInp.value.trim();
-        const password = pInp.value;
-        const isActive = aInp && aInp.checked ? 1 : 0;
-
-        try {
-            const r = await window.CmartApi.requestJson("/api/users", {
-                method: "POST",
-                body: JSON.stringify({ username, emailId, password, isActive })
+        let userTouched = false;
+        [uInp, eInp, pInp].forEach((el) => {
+            el.addEventListener("keydown", () => { userTouched = true; });
+            el.addEventListener("input", (ev) => {
+                if (ev.isTrusted && !userTouched && el.value) {
+                    el.value = "";
+                }
             });
-            if (!r.ok) {
-                showMsg("Failed (" + r.status + "): " + (await r.text()), true);
-                return;
-            }
-            const saved = await r.json();
-            showMsg("Login user created: " + (saved.username || username) + " (ID: " + (saved.userid ?? "-") + ")", false);
+        });
+
+        function clearAutofillClean() {
+            if (userTouched) return;
+            uInp.value = "";
+            eInp.value = "";
+            pInp.value = "";
+        }
+
+        clearAutofillClean();
+        setTimeout(clearAutofillClean, 80);
+        setTimeout(clearAutofillClean, 300);
+
+        clr.addEventListener("click", () => {
             userTouched = false;
             f.reset();
             uInp.value = "";
             eInp.value = "";
             pInp.value = "";
+            tSel.value = "";
             if (aInp) aInp.checked = true;
-        } catch (err) {
-            showMsg("Network error: " + err.message, true);
-        }
-    });
+            m.style.display = "none";
+        });
+
+        f.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const username = uInp.value.trim();
+            const emailId = eInp.value.trim();
+            const password = pInp.value;
+            const selectedOpt = tSel.options[tSel.selectedIndex];
+            const userTypeId = tSel.value ? Number(tSel.value) : null;
+            const userTypeName = selectedOpt ? (selectedOpt.dataset.userType || selectedOpt.textContent.trim()) : "";
+            const isActive = aInp && aInp.checked ? 1 : 0;
+
+            if (!userTypeId) {
+                showMsg("Please select a User Type.", true);
+                tSel.focus();
+                return;
+            }
+
+            try {
+                const r = await window.CmartApi.requestJson("/api/users", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        username,
+                        emailId,
+                        password,
+                        user_type: userTypeId,
+                        isActive
+                    })
+                });
+                if (!r.ok) {
+                    showMsg("Failed (" + r.status + "): " + (await r.text()), true);
+                    return;
+                }
+                const saved = await r.json();
+                showMsg("Login user created: " + (saved.username || username) + " (ID: " + (saved.userid ?? "-") + ")", false);
+                userTouched = false;
+                f.reset();
+                uInp.value = "";
+                eInp.value = "";
+                pInp.value = "";
+                tSel.value = "";
+                if (aInp) aInp.checked = true;
+            } catch (err) {
+                showMsg("Network error: " + err.message, true);
+            }
+        });
+
+        return true;
+    };
+
+    if (!initUserForm()) {
+        requestAnimationFrame(() => initUserForm());
+        setTimeout(() => initUserForm(), 100);
+    }
 })();`;
 
         window.CmartApi.applyStyles("cmart-user-style", css);

@@ -12,7 +12,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static com.coe.util.Common.*;
 
-
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.*;
@@ -35,15 +34,15 @@ public class RequestGateService {
             int statusCode,
             Object responseBody
     ) {
-        public static GateDecision proceedTrueActivity () {
+        public static GateDecision proceedTrueActivity() {
             return new GateDecision(false, null, 200, null);
         }
 
-        public static GateDecision redirect (String target){
+        public static GateDecision redirect(String target) {
             return new GateDecision(true, "redirect:" + target, 302, null);
         }
 
-        public static GateDecision json ( int statusCode, Object body){
+        public static GateDecision json(int statusCode, Object body) {
             return new GateDecision(true, null, statusCode, body);
         }
     }
@@ -65,7 +64,7 @@ public class RequestGateService {
 
         boolean isLoginEndpoint = isLoginUri(uri);
 
-        // 3. Login URI strict payload rule: ONLY {"Username": ..., "password": ...} allowed
+        // 3. Login URI strict payload rule: ONLY {"emailId": ..., "password": ...} allowed
         if (isLoginEndpoint && ("POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method))) {
             printLog("3. Login URI strict payload rule: ONLY {\"emailId\": ..., \"password\": ...} allowed check start...");
             Map<String, Object> parsed = parseJsonObject(rawBody);
@@ -87,9 +86,9 @@ public class RequestGateService {
             }
             Set<String> allowedKeys = allowedRequestKeysForUri(uri);
             printLog("parsed JSON");
-            printLog(parsed+"");
+            printLog(parsed + "");
             printLog("allowedKeys");
-            printLog(allowedKeys+"");
+            printLog(allowedKeys + "");
             if (allowedKeys != null && !hasOnlyAllowedKeys(parsed, allowedKeys)) {
                 return GateDecision.json(400, Map.of("error", "Unexpected extra key(s) in request JSON"));
             }
@@ -102,6 +101,9 @@ public class RequestGateService {
             printLog(token);
             if (token == null || token.isBlank() || !isActiveSessionTokenInDb(token)) {
                 return GateDecision.redirect("/");
+            }
+            if (!isScreenUriAllowedForSession(session, uri)) {
+                return GateDecision.json(403, Map.of("error", "Access denied for screen URI: " + uri));
             }
         }
 
@@ -203,7 +205,7 @@ public class RequestGateService {
 
             @SuppressWarnings("unchecked")
             List<Object[]> rows = em.createNativeQuery(
-                            "SELECT userid, username, email_id FROM user_name " +
+                            "SELECT userid, username, email_id, user_type FROM user_name " +
                                     "WHERE (username = :u OR email_id = :u) " +
                                     "AND password_hash = :ph AND is_active = 1 AND is_deleted = 0 LIMIT 1")
                     .setParameter("u", usernameOrEmail)
@@ -224,6 +226,13 @@ public class RequestGateService {
             Long userId = ((Number) userRow[0]).longValue();
             String dbUsername = String.valueOf(userRow[1]);
             String dbEmail = String.valueOf(userRow[2]);
+            Long userTypeId = ((Number) userRow[3]).longValue();
+
+            @SuppressWarnings("unchecked")
+            List<String> allowedScreens = em.createNativeQuery(
+                            "SELECT screen_key FROM screen_access WHERE user_type = :ut AND is_allowed = 1 ORDER BY id ASC")
+                    .setParameter("ut", userTypeId)
+                    .getResultList();
 
             // Deactivate prior active tokens for user or issue fresh token
             String sessionToken = UUID.randomUUID().toString().replace("-", "") +
@@ -260,17 +269,17 @@ public class RequestGateService {
             if (session != null) {
                 session.setAttribute(SESSION_USER_KEY_ATTR, dbEmail);
                 session.setAttribute(SESSION_USER_ID_ATTR, userId);
+                session.setAttribute("USER_TYPE_ID", userTypeId);
+                session.setAttribute("ALLOWED_SCREENS", allowedScreens);
                 session.setAttribute(SESSION_TOKEN_ATTR, sessionToken);
                 session.setMaxInactiveInterval(resolveMaxInactiveInterval());
             }
 
-
-            printLog("setAttribute and  setMaxInactiveInterval are done!!!");
+            printLog("setAttribute and setMaxInactiveInterval are done!!!");
 
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("authenticated", true);
             body.put("success", true);
-//            body.put("sessionToken", sessionToken);
             printLog("Return GateDecision------");
             printLog(body + "");
             return GateDecision.json(200, body);
@@ -279,7 +288,6 @@ public class RequestGateService {
         // For other authorized routes, hand control back to Handler's domain service dispatch
         printLog("For other authorized routes, hand control back to Handler's domain service dispatch");
         return GateDecision.proceedTrueActivity();
-
     }
 
     public boolean isActiveSessionTokenInDb(String sessionToken) {
@@ -291,6 +299,34 @@ public class RequestGateService {
                 .setParameter("token", sessionToken.trim())
                 .getSingleResult();
         return countObj != null && ((Number) countObj).longValue() > 0;
+    }
+
+    private boolean isScreenUriAllowedForSession(HttpSession session, String uri) {
+        if (session == null || uri == null) return true;
+        Object utObj = session.getAttribute("USER_TYPE_ID");
+        if (utObj == null) return true;
+
+        long userTypeId = ((Number) utObj).longValue();
+        @SuppressWarnings("unchecked")
+        List<Object> flags = em.createNativeQuery(
+                        "SELECT is_allowed FROM screen_access WHERE user_type = :ut AND screen_uri = :uri LIMIT 1")
+                .setParameter("ut", userTypeId)
+                .setParameter("uri", uri)
+                .getResultList();
+
+        // If URI is registered in screen_access, enforce allowed flag == 1 / true
+        if (!flags.isEmpty() && flags.get(0) != null) {
+            Object val = flags.get(0);
+            if (val instanceof Boolean b) {
+                return b;
+            }
+            if (val instanceof Number n) {
+                return n.intValue() == 1;
+            }
+            String s = val.toString().trim().toLowerCase();
+            return "1".equals(s) || "true".equals(s);
+        }
+        return true;
     }
 
     private boolean isLoginUri(String uri) {
@@ -378,19 +414,18 @@ public class RequestGateService {
             return Set.of("supplierCode", "supplierName", "contactPerson", "mobile", "email", "address", "city", "state", "pincode", "gstin");
         }
         if ("/api/users".equals(uri)) {
-            return Set.of("username", "emailId", "password", "isActive");
+            return Set.of("username", "emailId", "password", "isActive", "user_type");
         }
 
         if ("/api/inventory-products/batch".equals(uri)) {
-            return Set.of("productName", "categoryName", "categoryCode","brandName","brandCode","supplierName","invoiceNo",
-                    "purchaseDateTime", "manufacturingDateTime","expiryDateTime","stockQty","numberOfProduct","purchaseAmount",
-                    "profitPercentage","mrp","discountPercentage","saleAmount", "discountPercentOnBatch", "batchAmount");
+            return Set.of("productName", "categoryName", "categoryCode", "brandName", "brandCode", "supplierName", "invoiceNo",
+                    "purchaseDateTime", "manufacturingDateTime", "expiryDateTime", "stockQty", "numberOfProduct", "purchaseAmount",
+                    "profitPercentage", "mrp", "discountPercentage", "saleAmount", "discountPercentOnBatch", "batchAmount");
         }
 
         if ("/api/sales".equals(uri)) {
             return Set.of("items");
-        }
-        else return Set.of("x");
+        } else return Set.of("x");
     }
 
     private String resolveActor(HttpSession session, String headerActor) {
