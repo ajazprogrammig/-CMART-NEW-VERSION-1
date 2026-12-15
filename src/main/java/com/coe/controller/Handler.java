@@ -378,7 +378,7 @@ public class Handler {
                                               String rawBody, HttpSession session, HttpServletResponse response)
             throws IOException {
         if (ApiRoutes.API_INVENTORY_PRODUCTS.equals(uri) && "GET".equalsIgnoreCase(method)) {
-            writeJson(response, 200, billingService.getProducts());
+            writeJson(response, 200, billingService.getProductMaster());
             return true;
         }
         if (ApiRoutes.API_INVENTORY_PRODUCTS_BATCH.equals(uri) && "POST".equalsIgnoreCase(method)) {

@@ -25,8 +25,8 @@ public class InventoryBillingService {
 
     private volatile Map<String, Object> latestScannedWebItem = null;
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    public List getProducts() {
+    //@SuppressWarnings({"rawtypes", "unchecked"})
+   /* public List getProducts() {
         String sql = "SELECT p.product_id, p.qr_code, p.product_name, p.category, p.brand, " +
                 "b.supplier_name, b.invoice_no, p.batch_id, b.purchase_price, p.mrp, p.sale_amount, " +
                 "COALESCE(b.quantity_available, 0) AS qty_avail, p.created_datetime, p.qr_image " +
@@ -58,7 +58,23 @@ public class InventoryBillingService {
         }
         return list;
     }
-
+*/
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public List getProductMaster() {
+        String sql = "SELECT product_id, product_name, IF(active = 1, 'ACTIVE', 'INACTIVE') AS status " +
+                "FROM product_master " +
+                "ORDER BY product_id DESC";
+        List<Object[]> rows = em.createNativeQuery(sql).getResultList();
+        List list = new ArrayList();
+        for (Object[] r : rows) {
+            Map m = new LinkedHashMap();
+            m.put("productId", r[0]);
+            m.put("productName", r[1]);
+            m.put("status", r[2]);
+            list.add(m);
+        }
+        return list;
+    }
     @SuppressWarnings({"rawtypes", "unchecked"})
     @Transactional
     public ServiceResponse createProductsBatch(Map body, Integer actor) {
