@@ -17,7 +17,6 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -78,26 +77,28 @@ public class Handler {
                 StreamUtils.copyToByteArray(request.getInputStream()),
                 StandardCharsets.UTF_8
         );
+        Map<String, String> allInput = new LinkedHashMap<>();
+        request.getParameterMap().forEach((k, v) ->
+                allInput.put(k, v == null ? null : (v.length == 1 ? v[0] : String.join(",", v)))
+        );
+
         String createdByHeader = request.getHeader("X-Created-By");
 
         printLog("##Start");
         printLog("method----" + method);
         printLog("uri---------------------------------->" + uri);
         printLog("rawBody----" + rawBody);
+        printLog("all_input----" + allInput);
         printLog("createdByHeader----" + createdByHeader);
 
-        // Start validation for all URI
+        // Step 1: RequestGateService
         printLog("Validation Started......");
         RequestGateService.GateDecision gate = requestGateService.enforceIncoming(
                 request, session, method, uri, rawBody, createdByHeader
         );
         printLog("enforceIncoming end");
         if (gate.handled()) {
-            printLog("gate.handled()");
-            printLog(gate.handled() + "");
             if (gate.viewOrRedirect() != null) {
-                printLog("gate.viewOrRedirect() ");
-                printLog(gate.viewOrRedirect() + "");
                 requestGateService.recordAndValidateOutgoingResponse(
                         request, response, session, method, uri, gate.viewOrRedirect(), createdByHeader
                 );
@@ -110,8 +111,8 @@ public class Handler {
             return null;
         }
         printLog("Validation Success!!!");
-        // End validation for all URI
-        // 7C. Screen Access Management (Super Admin user_type = 3 only)
+
+        // Screen Access Management
         if (uri.startsWith(ApiRoutes.API_SCREEN_ACCESS)) {
             Object utObj = session != null ? session.getAttribute("USER_TYPE_ID") : null;
             long currentUserTypeId = utObj != null ? Long.parseLong(utObj.toString().trim()) : 0L;
@@ -135,7 +136,6 @@ public class Handler {
             return null;
         }
 
-
         // 1. Page routes
         if ("GET".equalsIgnoreCase(method)) {
             if (ApiRoutes.ROUTE_ROOT.equals(uri)) {
@@ -146,6 +146,19 @@ public class Handler {
                     || ApiRoutes.ROUTE_SUPPLIERS.equals(uri) || ApiRoutes.WORKSPACE_PAGES.contains(uri)) {
                 return isLoggedIn(session) ? "welcome" : "redirect:" + ApiRoutes.ROUTE_ROOT;
             }
+            if (ApiRoutes.ROUTE_SUPPLIERS_ADD.equals(uri)) {
+                return isLoggedIn(session) ? "add_supplier" : "redirect:" + ApiRoutes.ROUTE_ROOT;
+            }
+            if (ApiRoutes.ROUTE_SUPPLIERS_REPORT.equals(uri)) {
+                return isLoggedIn(session) ? "report_supplier" : "redirect:" + ApiRoutes.ROUTE_ROOT;
+            }
+            if (ApiRoutes.ROUTE_USERNAME_ADD.equals(uri)) {
+                return isLoggedIn(session) ? "add_username" : "redirect:" + ApiRoutes.ROUTE_ROOT;
+            }
+            if (ApiRoutes.ROUTE_USERNAME_REPORT.equals(uri)) {
+                return isLoggedIn(session) ? "report_username" : "redirect:" + ApiRoutes.ROUTE_ROOT;
+            }
+
             if (ApiRoutes.ROUTE_QRCODE.equals(uri)) {
                 return session.getAttribute(ApiRoutes.SESSION_USER_KEY) == null
                         ? "redirect:" + ApiRoutes.ROUTE_ROOT : "index";
@@ -248,6 +261,7 @@ public class Handler {
             }
             return null;
         }
+
         // 4. Locations
         if (uri.startsWith(ApiRoutes.API_LOCATIONS)) {
             Long id = parseTrailingId(uri, ApiRoutes.API_LOCATIONS);
@@ -266,18 +280,18 @@ public class Handler {
             return null;
         }
 
-        // 5. Suppliers
+        // 5. Suppliers -> SupplierService -> Supplier (Plain SQL)
         if (uri.startsWith(ApiRoutes.API_SUPPLIERS)) {
             Long id = parseTrailingId(uri, ApiRoutes.API_SUPPLIERS);
             Map<String, Object> body = readJsonMap(rawBody);
             if ("GET".equalsIgnoreCase(method) && id == null) {
-                writeJson(response, 200, supplierService.getAllSupplier());
+                writeJson(response, 200, supplierService.getSupplierRowsWithLocation());
             } else if ("POST".equalsIgnoreCase(method) && id == null) {
-                sendServiceResponse(response, supplierService.createSupplier(body));
+                sendServiceResponse(response, supplierService.createSupplier(body, RequestGateService.resolveActor(session)));
             } else if ("PUT".equalsIgnoreCase(method) && id != null) {
-                sendServiceResponse(response, supplierService.updateSupplier(id, body));
+                sendServiceResponse(response, supplierService.updateSupplier(id, body, RequestGateService.resolveActor(session)));
             } else if ("DELETE".equalsIgnoreCase(method) && id != null) {
-                sendServiceResponse(response, supplierService.deleteSupplier(id));
+                sendServiceResponse(response, supplierService.deleteSupplier(id, RequestGateService.resolveActor(session)));
             }
             return null;
         }
@@ -308,7 +322,12 @@ public class Handler {
             Long id = parseTrailingId(uri, ApiRoutes.API_USERS);
             Map<String, Object> body = readJsonMap(rawBody);
             if ("GET".equalsIgnoreCase(method) && id == null) {
-                writeJson(response, 200, userService.getAll());
+                String userTypeParam = request.getParameter("userType");
+                if ("1".equals(userTypeParam)) {
+                    writeJson(response, 200, userService.getAdminUsernames());
+                } else {
+                    writeJson(response, 200, userService.getAll());
+                }
             } else if ("POST".equalsIgnoreCase(method) && id == null) {
                 sendServiceResponse(response, userService.create(body, requestGateService.resolveActor(session)));
             } else if ("PUT".equalsIgnoreCase(method) && id != null) {
@@ -330,7 +349,7 @@ public class Handler {
             return null;
         }
 
-        // 9. CSS / JS / Images (serve directly from classpath:/static/... without forward loop)
+        // 9. Static resources
         if ("GET".equalsIgnoreCase(method)
                 && (uri.startsWith("/css/") || uri.startsWith("/js/") || uri.startsWith("/images/"))) {
             serveStaticResource(uri, response);
@@ -378,7 +397,7 @@ public class Handler {
                                               String rawBody, HttpSession session, HttpServletResponse response)
             throws IOException {
         if (ApiRoutes.API_INVENTORY_PRODUCTS.equals(uri) && "GET".equalsIgnoreCase(method)) {
-            writeJson(response, 200, billingService.getProductMaster());
+            writeJson(response, 200, billingService.getProductMaster(request));
             return true;
         }
         if (ApiRoutes.API_INVENTORY_PRODUCTS_BATCH.equals(uri) && "POST".equalsIgnoreCase(method)) {
@@ -512,3 +531,4 @@ public class Handler {
         response.getWriter().write(jsonMapper.writeValueAsString(body));
     }
 }
+

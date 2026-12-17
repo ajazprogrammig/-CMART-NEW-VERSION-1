@@ -16,6 +16,9 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import static com.coe.util.Common.*;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 @Service
 public class InventoryBillingService {
@@ -60,7 +63,27 @@ public class InventoryBillingService {
     }
 */
     @SuppressWarnings({"rawtypes", "unchecked"})
-    public List getProductMaster() {
+    public List getProductMaster(HttpServletRequest request) {
+        String username = request.getParameter("username");
+        String location = request.getParameter("location");
+        String supplier = request.getParameter("supplier");
+        String category = request.getParameter("category");
+        String brand = request.getParameter("brand");
+        String product = request.getParameter("product");
+        String status = request.getParameter("status");
+        String dateMode = request.getParameter("dateMode");
+        String startDate = request.getParameter("startDate");
+        String endDate = request.getParameter("endDate");
+        printLog("username: "+username);
+        printLog("location: "+location);
+        printLog("supplier: "+supplier);
+        printLog("category: "+category);
+        printLog("brand: "+brand);
+        printLog("product: "+product);
+        printLog("status: "+status);
+        printLog("dateMode: "+dateMode);
+        printLog("startDate: "+startDate);
+        printLog("endDate: "+endDate);
         String sql = "SELECT product_id, product_name, IF(active = 1, 'ACTIVE', 'INACTIVE') AS status " +
                 "FROM product_master " +
                 "ORDER BY product_id DESC";

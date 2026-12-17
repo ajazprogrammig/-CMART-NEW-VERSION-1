@@ -3,7 +3,7 @@ package com.coe.entity;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "cmart_categories")
+@Table(name = "categories")
 public class CategoryItem {
 
     @Id

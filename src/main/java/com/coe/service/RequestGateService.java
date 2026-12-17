@@ -1,5 +1,6 @@
 package com.coe.service;
 
+import com.coe.controller.ApiRoutes;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.servlet.http.Cookie;
@@ -10,11 +11,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
-import static com.coe.util.Common.*;
-
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.*;
+
+import static com.coe.util.Common.*;
 
 @Service
 public class RequestGateService {
@@ -47,9 +48,6 @@ public class RequestGateService {
         }
     }
 
-    /**
-     * Central entry point for every incoming request before true activity runs.
-     */
     @Transactional
     public GateDecision enforceIncoming(HttpServletRequest request,
                                         HttpSession session,
@@ -59,69 +57,50 @@ public class RequestGateService {
                                         String createdByHeader) {
         Integer actor = resolveActor(session);
         printLog("actor");
-        printLog(actor+"");
+        printLog(actor + "");
         saveRequestLog(uri, method, rawBody, actor, "INCOMING");
 
         boolean isLoginEndpoint = isLoginUri(uri);
 
-        // 3. Login URI strict payload rule: ONLY {"emailId": ..., "password": ...} allowed
         if (isLoginEndpoint && ("POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method))) {
-            printLog("3. Login URI strict payload rule: ONLY {\"emailId\": ..., \"password\": ...} allowed check start...");
             Map<String, Object> parsed = parseJsonObject(rawBody);
-            printLog("parsed");
-            printLog(parsed + "");
             if (parsed == null || !hasExactKeys(parsed, Set.of("emailId", "password"))) {
-                printLog("3. Login URI strict payload rule: ONLY {\"emailId\": ..., \"password\": ...} allowed ):");
                 saveRequestLog(uri, method, rawBody, actor, "REJECTED_EXTRA_OR_MISSING_LOGIN_KEYS");
-                return GateDecision.redirect("/");
+                return GateDecision.redirect(ApiRoutes.ROUTE_ROOT);
             }
         }
 
-        // 4. General request JSON key validation for non-login write endpoints with JSON body
         if (!isLoginEndpoint && hasBody(method, rawBody)) {
-            printLog("General request JSON key validation for non-login write endpoints with JSON body Start......");
             Map<String, Object> parsed = parseJsonObject(rawBody);
             if (parsed == null) {
                 return GateDecision.json(400, Map.of("error", "Invalid JSON request body"));
             }
             Set<String> allowedKeys = allowedRequestKeysForUri(uri);
-            printLog("parsed JSON");
-            printLog(parsed + "");
-            printLog("allowedKeys");
-            printLog(allowedKeys + "");
             if (allowedKeys != null && !hasOnlyAllowedKeys(parsed, allowedKeys)) {
                 return GateDecision.json(400, Map.of("error", "Unexpected extra key(s) in request JSON"));
             }
         }
 
-        // 2. If URI is not login/, validate active session & session_token against `login` table
         if (!isLoginEndpoint && requiresActiveSession(method, uri)) {
             String token = extractSessionToken(request, session);
-            printLog("token");
-            printLog(token);
             if (token == null || token.isBlank() || !isActiveSessionTokenInDb(token)) {
-                return GateDecision.redirect("/");
+                return GateDecision.redirect(ApiRoutes.ROUTE_ROOT);
             }
             if (!isScreenUriAllowedForSession(session, uri)) {
                 return GateDecision.json(403, Map.of("error", "Access denied for screen URI: " + uri));
             }
         }
 
-        // 5. All checks passed -> run true activity
         return executeTrueActivity(request, session, method, uri, rawBody, actor);
     }
 
-    /**
-     * Saves both request and response payloads into `request_log`.
-     */
     @Transactional
     public void saveRequestLog(String uri, String method, String payload, Integer createdBy, String direction) {
-        String safeEndpoint = (uri == null || uri.isBlank()) ? "/" : uri;
+        String safeEndpoint = (uri == null || uri.isBlank()) ? ApiRoutes.ROUTE_ROOT : uri;
         if (safeEndpoint.length() > 150) {
             safeEndpoint = safeEndpoint.substring(0, 150);
         }
 
-        Integer safeCreatedBy = createdBy;
         Map<String, Object> envelope = new LinkedHashMap<>();
         envelope.put("direction", direction);
         envelope.put("method", method);
@@ -133,20 +112,8 @@ public class RequestGateService {
         } catch (Exception e) {
             jsonText = "{\"direction\":\"" + direction + "\",\"method\":\"" + method + "\"}";
         }
-
-//        em.createNativeQuery(
-//                        "INSERT INTO request_log (created_by, created_datetime, endpoint, request_json) " +
-//                                "VALUES (:createdBy, :createdDatetime, :endpoint, :requestJson)")
-//                .setParameter("createdBy", safeCreatedBy)
-//                .setParameter("createdDatetime", Timestamp.valueOf(LocalDateTime.now()))
-//                .setParameter("endpoint", safeEndpoint)
-//                .setParameter("requestJson", jsonText)
-//                .executeUpdate();
     }
 
-    /**
-     * Validates response payload & session token before sending response back.
-     */
     @Transactional
     public void recordAndValidateOutgoingResponse(HttpServletRequest request,
                                                   HttpServletResponse response,
@@ -174,9 +141,6 @@ public class RequestGateService {
         saveRequestLog(uri, method, serialized, actor, "OUTGOING_RESPONSE");
     }
 
-    /**
-     * Separate method executing the real ("true") business activity once all guards pass.
-     */
     @Transactional
     public GateDecision executeTrueActivity(HttpServletRequest request,
                                             HttpSession session,
@@ -189,15 +153,7 @@ public class RequestGateService {
             String usernameOrEmail = String.valueOf(creds.get("emailId")).trim();
             String rawPwd = creds.get("password") == null ? "" : String.valueOf(creds.get("password")).trim();
             String computedHash = sha256(rawPwd);
-
-            String passwordToMatch;
-            if (rawPwd.matches("^[0-9a-fA-F]{64}$")) {
-                // Already a SHA-256 hex string
-                passwordToMatch = rawPwd.toLowerCase();
-            } else {
-                // Plain password -> convert to SHA-256
-                passwordToMatch = computedHash;
-            }
+            String passwordToMatch = rawPwd.matches("^[0-9a-fA-F]{64}$") ? rawPwd.toLowerCase() : computedHash;
 
             @SuppressWarnings("unchecked")
             List<Object[]> rows = em.createNativeQuery(
@@ -209,12 +165,6 @@ public class RequestGateService {
                     .getResultList();
 
             if (rows.isEmpty()) {
-                printLog("creds");
-                printLog(creds + "");
-                printLog("usernameOrEmail");
-                printLog(usernameOrEmail);
-                printLog("passwordToMatch");
-                printLog(passwordToMatch);
                 return GateDecision.json(401, Map.of("authenticated", false, "message", "Invalid credentials"));
             }
 
@@ -230,7 +180,6 @@ public class RequestGateService {
                     .setParameter("ut", userTypeId)
                     .getResultList();
 
-            // Deactivate prior active tokens for user or issue fresh token
             String sessionToken = UUID.randomUUID().toString().replace("-", "") +
                     UUID.randomUUID().toString().replace("-", "");
             if (sessionToken.length() > 128) {
@@ -243,14 +192,6 @@ public class RequestGateService {
             }
 
             String sessionDetailsJson = "{\"UserId\":" + userId + ",\"username\":\"" + escapeJson(dbUsername) + "\"}";
-            printLog("userId");
-            printLog(userId + "");
-            printLog("sessionDetailsJson");
-            printLog(sessionDetailsJson);
-            printLog("sessionToken");
-            printLog(sessionToken);
-            printLog("deviceInfo");
-            printLog(deviceInfo);
 
             em.createNativeQuery(
                             "INSERT INTO login (user_id, login_time, session_datails, session_token, is_active, device_info) " +
@@ -260,7 +201,6 @@ public class RequestGateService {
                     .setParameter("sessionToken", sessionToken)
                     .setParameter("deviceInfo", deviceInfo)
                     .executeUpdate();
-            printLog("Data inserted into login table!!!");
 
             if (session != null) {
                 session.setAttribute(SESSION_USER_KEY_ATTR, dbEmail);
@@ -271,18 +211,12 @@ public class RequestGateService {
                 session.setMaxInactiveInterval(resolveMaxInactiveInterval());
             }
 
-            printLog("setAttribute and setMaxInactiveInterval are done!!!");
-
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("authenticated", true);
             body.put("success", true);
-            printLog("Return GateDecision------");
-            printLog(body + "");
             return GateDecision.json(200, body);
         }
 
-        // For other authorized routes, hand control back to Handler's domain service dispatch
-        printLog("For other authorized routes, hand control back to Handler's domain service dispatch");
         return GateDecision.proceedTrueActivity();
     }
 
@@ -297,8 +231,28 @@ public class RequestGateService {
         return countObj != null && ((Number) countObj).longValue() > 0;
     }
 
+
+    private boolean isLoginUri(String uri) {
+        return uri != null && ApiRoutes.API_AUTH_LOGIN.equals(uri);
+    }
+
+    private boolean requiresActiveSession(String method, String uri) {
+        if ("GET".equalsIgnoreCase(method) && uri != null) {
+            if (ApiRoutes.ROUTE_ROOT.equals(uri)
+                    || uri.startsWith("/css/")
+                    || uri.startsWith("/js/")
+                    || uri.startsWith("/images/")) {
+                return false;
+            }
+        }
+        return !isLoginUri(uri);
+    }
+
     private boolean isScreenUriAllowedForSession(HttpSession session, String uri) {
         if (session == null || uri == null) return true;
+        if (uri.startsWith("/css/") || uri.startsWith("/js/") || uri.startsWith("/images/") || "/".equals(uri)) {
+            return true;
+        }
         Object utObj = session.getAttribute("USER_TYPE_ID");
         if (utObj == null) return true;
 
@@ -310,31 +264,14 @@ public class RequestGateService {
                 .setParameter("uri", uri)
                 .getResultList();
 
-        // If URI is registered in screen_access, enforce allowed flag == 1 / true
         if (!flags.isEmpty() && flags.get(0) != null) {
             Object val = flags.get(0);
-            if (val instanceof Boolean b) {
-                return b;
-            }
-            if (val instanceof Number n) {
-                return n.intValue() == 1;
-            }
+            if (val instanceof Boolean b) return b;
+            if (val instanceof Number n) return n.intValue() == 1;
             String s = val.toString().trim().toLowerCase();
             return "1".equals(s) || "true".equals(s);
         }
         return true;
-    }
-
-    private boolean isLoginUri(String uri) {
-        if (uri == null) return false;
-        return "/login/".equals(uri) || "/login".equals(uri) || "/api/auth/login".equals(uri);
-    }
-
-    private boolean requiresActiveSession(String method, String uri) {
-        if ("GET".equalsIgnoreCase(method) && ("/".equals(uri) || uri.startsWith("/css/") || uri.startsWith("/js/") || uri.startsWith("/images/"))) {
-            return false;
-        }
-        return !isLoginUri(uri);
     }
 
     private String extractSessionToken(HttpServletRequest request, HttpSession session) {
@@ -346,7 +283,7 @@ public class RequestGateService {
             Cookie[] cookies = request.getCookies();
             if (cookies != null) {
                 for (Cookie c : cookies) {
-                    if ("SESSION_TOKEN".equals(c.getName()) && c.getValue() != null && !c.getValue().isBlank()) {
+                    if (SESSION_TOKEN_ATTR.equals(c.getName()) && c.getValue() != null && !c.getValue().isBlank()) {
                         return c.getValue().trim();
                     }
                 }
@@ -367,9 +304,7 @@ public class RequestGateService {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> parseJsonObject(String rawBody) {
-        if (rawBody == null || rawBody.isBlank()) {
-            return null;
-        }
+        if (rawBody == null || rawBody.isBlank()) return null;
         try {
             Object obj = jsonMapper.readValue(rawBody, Object.class);
             if (obj instanceof Map<?, ?> map) {
@@ -395,42 +330,32 @@ public class RequestGateService {
         return map != null && allowedKeys.containsAll(map.keySet());
     }
 
-    /**
-     * Configure allowed keys per endpoint so extra JSON keys are rejected.
-     * Return null for endpoints that use dynamic or list-based payloads.
-     */
     private Set<String> allowedRequestKeysForUri(String uri) {
-        if ("/api/categories".equals(uri)) {
+        if (ApiRoutes.API_CATEGORIES.equals(uri)) {
             return Set.of("categoryName");
         }
-        if ("/api/locations".equals(uri)) {
+        if (ApiRoutes.API_LOCATIONS.equals(uri)) {
             return Set.of("country", "state", "district", "city", "pincode", "localArea");
         }
-        if ("/api/suppliers".equals(uri)) {
-            return Set.of("supplierCode", "supplierName", "contactPerson", "mobile", "email", "address", "city", "state", "pincode", "gstin");
-        }
-        if ("/api/users".equals(uri)) {
-            return Set.of("username", "emailId", "password", "isActive", "user_type");
-        }
-
-        if ("/api/inventory-products/batch".equals(uri)) {
+        if (ApiRoutes.API_INVENTORY_PRODUCTS_BATCH.equals(uri)) {
             return Set.of("productName", "categoryName", "categoryCode", "brandName", "brandCode", "supplierName", "invoiceNo",
                     "purchaseDateTime", "manufacturingDateTime", "expiryDateTime", "stockQty", "numberOfProduct", "purchaseAmount",
                     "profitPercentage", "mrp", "discountPercentage", "saleAmount", "discountPercentOnBatch", "batchAmount");
         }
-
-        if ("/api/sales".equals(uri)) {
+        if (ApiRoutes.API_SUPPLIERS.equals(uri)) {
+            return Set.of("supplierName", "contactPerson", "mobile", "email", "locationId");
+        }
+        if (ApiRoutes.API_SALES.equals(uri)) {
             return Set.of("items");
-        } else return Set.of("x");
+        }
+        return null;
     }
 
-    public Integer resolveActor(HttpSession session) {
+    public static Integer resolveActor(HttpSession session) {
         if (session != null) {
             Object uid = session.getAttribute(SESSION_USER_ID_ATTR);
             if (uid != null) {
-                if (uid instanceof Number num) {
-                    return num.intValue();
-                }
+                if (uid instanceof Number num) return num.intValue();
                 String s = uid.toString().trim();
                 if (!s.isEmpty()) {
                     try {

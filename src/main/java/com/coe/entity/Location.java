@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "location")
+@Access(AccessType.FIELD)
 public class Location {
 
     @Id
@@ -48,12 +49,6 @@ public class Location {
     @Column(name = "district_code", length = 50)
     private String districtCode;
 
-    public String getStateCode() { return stateCode; }
-    public void setStateCode(String stateCode) { this.stateCode = stateCode; }
-
-    public String getDistrictCode() { return districtCode; }
-    public void setDistrictCode(String districtCode) { this.districtCode = districtCode; }
-
     public Long getLocationId() { return locationId; }
     public void setLocationId(Long locationId) { this.locationId = locationId; }
 
@@ -82,5 +77,14 @@ public class Location {
     public void setDeleted(Integer deleted) { this.deleted = deleted; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+
     public LocalDateTime getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+
+    public String getStateCode() { return stateCode; }
+    public void setStateCode(String stateCode) { this.stateCode = stateCode; }
+
+    public String getDistrictCode() { return districtCode; }
+    public void setDistrictCode(String districtCode) { this.districtCode = districtCode; }
 }

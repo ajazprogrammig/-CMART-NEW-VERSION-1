@@ -7,6 +7,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     const brandHomeLink = document.getElementById("brandHomeLink");
     const topHomeLink = document.getElementById("topHomeLink");
 
+    const currentPath = (window.location.pathname || "").toLowerCase();
+    const isStandalonePage = [
+        "/suppliers/add",
+        "/suppliers/report",
+        "/username/add",
+        "/username/report"
+    ].includes(currentPath);
+
     let currentUserTypeId = null;
     let allowedScreenLowerSet = null;
 
@@ -17,7 +25,22 @@ document.addEventListener("DOMContentLoaded", async () => {
         createqrcode: "barcode",
         barcode: "barcode",
         billing: "saleproduct",
-        scanproduct: "saleproduct"
+        scanproduct: "saleproduct",
+        supplier: "supplier",
+        supplier2: "supplier2",
+        supplierreport: "supplier2",
+        username: "username",
+        username2: "username2",
+        usernamereport: "username2"
+    };
+
+    const DIRECT_PAGE_REDIRECTS = {
+        supplier: "/suppliers/add",
+        supplier2: "/suppliers/report",
+        supplierreport: "/suppliers/report",
+        username: "/username/add",
+        username2: "/username/report",
+        usernamereport: "/username/report"
     };
 
     function normalizePageKey(key) {
@@ -73,14 +96,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     await loadScriptOnce("/js/cmart-api.js");
-    await Promise.all([
-        loadScriptOnce("/js/cmart-barcode.js"),
-        loadScriptOnce("/js/cmart-supplier.js"),
-        loadScriptOnce("/js/cmart-crud.js"),
-        loadScriptOnce("/js/cmart-billing.js"),
-        loadScriptOnce("/js/cmart-report.js"),
-        loadScriptOnce("/js/cmart-screen-access.js")
-    ]);
+
+    if (!isStandalonePage) {
+        await loadScriptOnce("/js/renderreporttable.js");
+        await loadScriptOnce("/js/report/report-product-details.js");
+        await Promise.all([
+            loadScriptOnce("/js/cmart-barcode.js"),
+            loadScriptOnce("/js/cmart-supplier.js"),
+            loadScriptOnce("/js/cmart-crud.js"),
+            loadScriptOnce("/js/cmart-billing.js"),
+            loadScriptOnce("/js/cmart-report.js"),
+            loadScriptOnce("/js/cmart-screen-access.js")
+        ]);
+    }
 
     const sessionData = await fetchSessionSafe();
     console.log("SESSION_DATA =>", sessionData);
@@ -97,42 +125,40 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     function canAccessPage(pageKey) {
-            if (!pageKey || pageKey.trim().toLowerCase() === "home") return true;
-            const normKey = normalizePageKey(pageKey);
+        if (!pageKey || pageKey.trim().toLowerCase() === "home") return true;
+        const normKey = normalizePageKey(pageKey);
 
-            if (normKey === "addscreen") {
-                return currentUserTypeId === 3;
-            }
-
-            if (allowedScreenLowerSet && allowedScreenLowerSet.size > 0) {
-                return allowedScreenLowerSet.has(normKey);
-            }
-
-            if (currentUserTypeId === 2) {
-                return ["saleproduct", "saledetails"].includes(normKey);
-            }
-
-            // Agar session/allowedScreens load nahi hua hai toh SaleProduct ko default allow na karein
-            if (normKey === "saleproduct") {
-                return false;
-            }
-
-            return currentUserTypeId === 1 || currentUserTypeId === 3;
+        if (normKey === "addscreen") {
+            return currentUserTypeId === 3;
         }
+
+        if (allowedScreenLowerSet && allowedScreenLowerSet.size > 0) {
+            return allowedScreenLowerSet.has(normKey);
+        }
+
+        if (currentUserTypeId === 2) {
+            return ["saleproduct", "saledetails"].includes(normKey);
+        }
+
+        if (normKey === "saleproduct") {
+            return false;
+        }
+
+        return currentUserTypeId === 1 || currentUserTypeId === 3;
+    }
 
     function applyMenuPermissions() {
-            document.querySelectorAll("[data-page]").forEach((el) => {
-                const pageKey = (el.dataset.page || "").trim();
-                if (!pageKey || pageKey.toLowerCase() === "home") return;
-                if (canAccessPage(pageKey)) {
-                    el.style.removeProperty("display");
-                } else {
-                    el.style.setProperty("display", "none", "important");
-                }
-            });
-        }
+        document.querySelectorAll("[data-page]").forEach((el) => {
+            const pageKey = (el.dataset.page || "").trim();
+            if (!pageKey || pageKey.toLowerCase() === "home") return;
+            if (canAccessPage(pageKey)) {
+                el.style.removeProperty("display");
+            } else {
+                el.style.setProperty("display", "none", "important");
+            }
+        });
+    }
 
-    // Populate extra report links
     const reportMenu = document.querySelector('[data-page="Supplier2"]')?.closest(".cmart-dropdown-menu, .dropdown-menu, ul, div");
     if (reportMenu && !reportMenu.dataset.cmartPopulated) {
         reportMenu.dataset.cmartPopulated = "true";
@@ -146,7 +172,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         extraReports.forEach((item) => {
             if (!reportMenu.querySelector(`[data-page="${item.page}"]`)) {
                 const a = document.createElement("a");
-                a.href = "#" + item.page;
+                a.href = "/welcome.html#" + item.page;
                 a.className = reportMenu.querySelector("a")?.className || "cmart-menu-item";
                 a.dataset.page = item.page;
                 a.textContent = item.label;
@@ -155,14 +181,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
     }
 
-    // Add "add screen" link inside Add dropdown menu
     const addMenuAnchor = document.querySelector(
         '[data-page="Supplier"], [data-page="Location"], [data-page="Category"], [data-page="Brand"], [data-page="Username"]'
     );
     const addMenu = addMenuAnchor?.closest(".cmart-dropdown-menu, .dropdown-menu, ul, div");
     if (addMenu && !addMenu.querySelector('[data-page="AddScreen"]')) {
         const addScreenLink = document.createElement("a");
-        addScreenLink.href = "#AddScreen";
+        addScreenLink.href = "/welcome.html#AddScreen";
         addScreenLink.className = addMenuAnchor.className || addMenu.querySelector("a")?.className || "cmart-menu-item";
         addScreenLink.dataset.page = "AddScreen";
         addScreenLink.textContent = "add screen";
@@ -184,6 +209,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     function showHomeView() {
+        if (isStandalonePage) {
+            window.location.href = "/welcome.html";
+            return;
+        }
         if (dynamicSectionWrap) dynamicSectionWrap.style.display = "none";
         if (dynamicViewPort) dynamicViewPort.innerHTML = "";
         if (welcomeDefaultCard) welcomeDefaultCard.style.display = "block";
@@ -195,7 +224,16 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     if (brandHomeLink) brandHomeLink.addEventListener("click", (e) => { e.preventDefault(); showHomeView(); });
     if (topHomeLink) topHomeLink.addEventListener("click", (e) => { e.preventDefault(); showHomeView(); });
-    if (logoutBtn) logoutBtn.addEventListener("click", () => window.CmartApi.logout());
+    if (logoutBtn) {
+        logoutBtn.addEventListener("click", async () => {
+            if (window.CmartApi && typeof window.CmartApi.logout === "function") {
+                window.CmartApi.logout();
+                return;
+            }
+            await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+            window.location.href = "/";
+        });
+    }
 
     function showBarcodeValidationPopup(title, message) {
         const existing = document.getElementById("cmartValidationModal");
@@ -330,31 +368,32 @@ document.addEventListener("DOMContentLoaded", async () => {
         const origFetch = window.fetch.bind(window);
         window.fetch = async (input, init = {}) => {
             const url = typeof input === "string" ? input : (input?.url || "");
-            if (init && typeof init.body === "string" &&
-                (url.includes("/api/products") || url.includes("/api/inventory-products") || url.includes("/api/barcode") || url.includes("/api/qrcode"))) {
-                try {
-                    const parsed = JSON.parse(init.body);
-                    const vals = typeof window.__cmartGetLatestBarcodeCalc === "function"
-                        ? window.__cmartGetLatestBarcodeCalc()
-                        : null;
-                    if (vals && parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-                        const mrpDisc = parsed.discountPercentage ?? parsed.discountPercent ?? vals.discountPercent;
-                        const saleVal = parsed.saleAmount ?? parsed.salePrice ?? vals.saleAmount;
+            if (init && typeof init.body === "string") {
+                if (url.includes("/api/products") || url.includes("/api/inventory-products") || url.includes("/api/barcode") || url.includes("/api/qrcode")) {
+                    try {
+                        const parsed = JSON.parse(init.body);
+                        const vals = typeof window.__cmartGetLatestBarcodeCalc === "function"
+                            ? window.__cmartGetLatestBarcodeCalc()
+                            : null;
+                        if (vals && parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                            const mrpDisc = parsed.discountPercentage ?? parsed.discountPercent ?? vals.discountPercent;
+                            const saleVal = parsed.saleAmount ?? parsed.salePrice ?? vals.saleAmount;
 
-                        parsed.mrp = parsed.mrp ?? vals.mrp;
-                        parsed.discountPercentage = mrpDisc;
-                        parsed.saleAmount = saleVal;
-                        parsed.discountPercentOnBatch = vals.discountPercentOnBatch;
-                        parsed.batchAmount = vals.batchAmount;
+                            parsed.mrp = parsed.mrp ?? vals.mrp;
+                            parsed.discountPercentage = mrpDisc;
+                            parsed.saleAmount = saleVal;
+                            parsed.discountPercentOnBatch = vals.discountPercentOnBatch;
+                            parsed.batchAmount = vals.batchAmount;
 
-                        delete parsed.discountPercent;
-                        delete parsed.salePrice;
-                        delete parsed.discount_percent_on_batch;
-                        delete parsed.batch_amount;
+                            delete parsed.discountPercent;
+                            delete parsed.salePrice;
+                            delete parsed.discount_percent_on_batch;
+                            delete parsed.batch_amount;
 
-                        init = { ...init, body: JSON.stringify(parsed) };
-                    }
-                } catch (_) {}
+                            init = { ...init, body: JSON.stringify(parsed) };
+                        }
+                    } catch (_) {}
+                }
             }
             return origFetch(input, init);
         };
@@ -546,6 +585,23 @@ document.addEventListener("DOMContentLoaded", async () => {
     async function openPage(pageKey) {
         if (!pageKey) return;
 
+        const normKey = normalizePageKey(pageKey);
+        const directUrl = DIRECT_PAGE_REDIRECTS[normKey];
+        if (directUrl) {
+            if (!canAccessPage(pageKey)) {
+                alert("Aapko is screen (" + pageKey + ") ka access nahi hai.");
+                showHomeView();
+                return;
+            }
+            window.location.href = directUrl;
+            return;
+        }
+
+        if (isStandalonePage) {
+            window.location.href = "/welcome.html#" + pageKey;
+            return;
+        }
+
         if (!canAccessPage(pageKey)) {
             alert("Aapko is screen (" + pageKey + ") ka access nahi hai.");
             showHomeView();
@@ -562,7 +618,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         setActiveNav(pageKey);
         history.replaceState(null, "", "#" + pageKey);
 
-        if (pageKey === "AddScreen" && window.CmartScreenAccessModule) {
+        if (pageKey === "ProductDetails" && window.ReportProductDetails) {
+            await window.ReportProductDetails.mount(dynamicViewPort);
+        } else if (pageKey === "AddScreen" && window.CmartScreenAccessModule) {
             window.CmartScreenAccessModule.mount(dynamicViewPort);
         } else if ((pageKey === "Barcode" || pageKey === "QRCode" || pageKey === "CreateQRCode") && window.CmartBarcodeModule) {
             window.CmartBarcodeModule.mount(dynamicViewPort);
@@ -775,6 +833,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             openPage("SaleProduct");
         }
     });
+
+    if (isStandalonePage) {
+        return;
+    }
 
     const pathName = (window.location.pathname || "").toLowerCase();
     const hashKey = (window.location.hash || "").replace(/^#/, "");

@@ -1,146 +1,127 @@
 package com.coe.service;
 
 import com.coe.entity.Supplier;
-import com.coe.repository.SupplierRepository;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 @Service
 public class SupplierService {
 
-    private final SupplierRepository supplierRepository;
+    private final JdbcTemplate jdbcTemplate;
 
-    public SupplierService(SupplierRepository supplierRepository) {
-        this.supplierRepository = supplierRepository;
+    public SupplierService(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    public List getSupplierRowsWithLocation() {
+        return Supplier.findSupplierRowsWithLocation(jdbcTemplate);
     }
 
     public List<Supplier> getAllActiveSuppliers() {
-        return supplierRepository.findByDeletedOrderBySupplierIdDesc(0);
+        return Supplier.findAllActiveSql(jdbcTemplate);
     }
 
-    public List<Supplier> getAllSupplier() {
-        return supplierRepository.findByDeletedOrderBySupplierIdDesc(0);
-    }
-
-    @Transactional
-    public ServiceResponse createSupplier(Map<String, Object> body) {
-        String cleanName = toStringOrNull(body.get("supplierName"));
-        if (cleanName == null) {
-            return new ServiceResponse(400, "Supplier Name is required.");
-        }
-
-        Optional<Supplier> existing = supplierRepository.findFirstBySupplierNameIgnoreCaseAndDeleted(cleanName, 0);
-        if (existing.isPresent()) {
-            return new ServiceResponse(200, existing.get());
-        }
+    public ServiceResponse createSupplier(Map<String, Object> body, Integer actorId) {
+        Map<String, Object> safeBody = body != null ? body : Map.of();
 
         Supplier supplier = new Supplier();
-        supplier.setSupplierName(cleanName);
+        supplier.setSupplierName(toStringOrNull(safeBody.get("supplierName")));
+        supplier.setSupplierCode(toStringOrNull(safeBody.get("supplierCode")));
+        supplier.setContactPerson(toStringOrNull(safeBody.get("contactPerson")));
+        supplier.setMobile(toStringOrNull(safeBody.get("mobile")));
+        supplier.setEmail(toStringOrNull(safeBody.get("email")));
+        supplier.setLocationId(parseLongOrNull(safeBody.get("locationId")));
+        supplier.setCreatedBy(actorId);
 
-        String code = toStringOrNull(body.get("supplierCode"));
-        supplier.setSupplierCode(code != null ? code.toUpperCase() : generateNextSupplierCode());
+        List<String> errors = supplier.validate(true);
+        if (!errors.isEmpty()) {
+            return new ServiceResponse(400, Map.of(
+                    "success", false,
+                    "message", String.join(" ", errors),
+                    "errors", errors
+            ));
+        }
 
-        supplier.setContactPerson(toStringOrNull(body.get("contactPerson")));
-        supplier.setMobile(toStringOrNull(body.get("mobile")));
-        supplier.setEmail(toStringOrNull(body.get("email")));
-        supplier.setAddress(toStringOrNull(body.get("address")));
-        supplier.setCity(toStringOrNull(body.get("city")));
-        supplier.setState(toStringOrNull(body.get("state")));
-        supplier.setPincode(toStringOrNull(body.get("pincode")));
-        supplier.setGstin(toStringOrNull(body.get("gstin")));
-        supplier.setActive(1);
-        supplier.setDeleted(0);
+        Supplier existing = Supplier.findActiveByNameIgnoreCaseSql(jdbcTemplate, supplier.getSupplierName());
+        if (existing != null) {
+            return new ServiceResponse(200, existing);
+        }
 
-        return new ServiceResponse(200, supplierRepository.save(supplier));
+        Supplier saved = supplier.insertSql(jdbcTemplate, actorId);
+        return new ServiceResponse(200, saved);
     }
 
-    @Transactional
-    public ServiceResponse updateSupplier(Long id, Map<String, Object> body) {
+    public ServiceResponse updateSupplier(Long id, Map<String, Object> body, Integer actorId) {
         if (id == null) {
             return new ServiceResponse(400, "Invalid supplier ID");
         }
-        return supplierRepository.findById(id)
-                .<ServiceResponse>map(existing -> {
-                    if (body.containsKey("supplierName")) {
-                        String name = toStringOrNull(body.get("supplierName"));
-                        if (name != null) {
-                            existing.setSupplierName(name);
-                        }
-                    }
-                    if (body.containsKey("supplierCode")) {
-                        String code = toStringOrNull(body.get("supplierCode"));
-                        if (code != null) {
-                            existing.setSupplierCode(code.toUpperCase());
-                        }
-                    }
-                    if (body.containsKey("contactPerson")) {
-                        existing.setContactPerson(toStringOrNull(body.get("contactPerson")));
-                    }
-                    if (body.containsKey("mobile")) {
-                        existing.setMobile(toStringOrNull(body.get("mobile")));
-                    }
-                    if (body.containsKey("email")) {
-                        existing.setEmail(toStringOrNull(body.get("email")));
-                    }
-                    if (body.containsKey("address")) {
-                        existing.setAddress(toStringOrNull(body.get("address")));
-                    }
-                    if (body.containsKey("city")) {
-                        existing.setCity(toStringOrNull(body.get("city")));
-                    }
-                    if (body.containsKey("state")) {
-                        existing.setState(toStringOrNull(body.get("state")));
-                    }
-                    if (body.containsKey("pincode")) {
-                        existing.setPincode(toStringOrNull(body.get("pincode")));
-                    }
-                    if (body.containsKey("gstin")) {
-                        existing.setGstin(toStringOrNull(body.get("gstin")));
-                    }
-                    return new ServiceResponse(200, supplierRepository.save(existing));
-                })
-                .orElseGet(() -> new ServiceResponse(404, "Supplier not found: " + id));
-    }
-
-    @Transactional
-    public ServiceResponse deleteSupplier(Long id) {
-        if (id == null) {
-            return new ServiceResponse(400, "Invalid supplier ID");
+        Supplier existing = Supplier.findByIdSql(jdbcTemplate, id);
+        if (existing == null) {
+            return new ServiceResponse(404, "Supplier not found: " + id);
         }
-        return supplierRepository.findById(id)
-                .<ServiceResponse>map(existing -> {
-                    existing.setDeleted(1);
-                    existing.setActive(0);
-                    supplierRepository.save(existing);
-                    return new ServiceResponse(200, "Deleted");
-                })
-                .orElseGet(() -> new ServiceResponse(404, "Supplier not found: " + id));
-    }
 
-    private synchronized String generateNextSupplierCode() {
-        List<String> codes = supplierRepository.findAllSupplierCodes();
-        long maxNum = 0;
+        Map<String, Object> safeBody = body != null ? body : Map.of();
 
-        for (String code : codes) {
-            if (code == null) continue;
-            String trimmed = code.trim().toUpperCase();
-            if (trimmed.startsWith("SUP-")) {
-                String suffix = trimmed.substring(4).trim();
-                try {
-                    long num = Long.parseLong(suffix);
-                    if (num > maxNum) {
-                        maxNum = num;
-                    }
-                } catch (NumberFormatException ignored) {
-                }
+        if (safeBody.containsKey("supplierName")) {
+            existing.setSupplierName(toStringOrNull(safeBody.get("supplierName")));
+        }
+        if (safeBody.containsKey("supplierCode")) {
+            String code = toStringOrNull(safeBody.get("supplierCode"));
+            if (code != null) {
+                existing.setSupplierCode(code.toUpperCase());
             }
         }
+        if (safeBody.containsKey("contactPerson")) {
+            existing.setContactPerson(toStringOrNull(safeBody.get("contactPerson")));
+        }
+        if (safeBody.containsKey("mobile")) {
+            existing.setMobile(toStringOrNull(safeBody.get("mobile")));
+        }
+        if (safeBody.containsKey("email")) {
+            existing.setEmail(toStringOrNull(safeBody.get("email")));
+        }
+        if (safeBody.containsKey("locationId")) {
+            existing.setLocationId(parseLongOrNull(safeBody.get("locationId")));
+        }
 
-        return String.format("SUP-%03d", maxNum + 1);
+        existing.setUpdatedBy(actorId);
+
+        List<String> errors = existing.validate(true);
+        if (!errors.isEmpty()) {
+            return new ServiceResponse(400, Map.of(
+                    "success", false,
+                    "message", String.join(" ", errors),
+                    "errors", errors
+            ));
+        }
+
+        return new ServiceResponse(200, existing.updateSql(jdbcTemplate, actorId));
+    }
+
+    public ServiceResponse deleteSupplier(Long id, Integer actorId) {
+        if (id == null) {
+            return new ServiceResponse(400, "Invalid supplier ID");
+        }
+        Supplier existing = Supplier.findByIdSql(jdbcTemplate, id);
+        if (existing == null) {
+            return new ServiceResponse(404, "Supplier not found: " + id);
+        }
+        boolean deleted = existing.softDeleteSql(jdbcTemplate, id, actorId);
+        return deleted
+                ? new ServiceResponse(200, "Deleted")
+                : new ServiceResponse(500, "Failed to delete supplier");
+    }
+
+    private Long parseLongOrNull(Object val) {
+        if (val == null) return null;
+        try {
+            return Long.valueOf(val.toString().trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     private String toStringOrNull(Object val) {

@@ -7,7 +7,7 @@ window.CmartSupplierModule = (() => {
 .sup-sub { font-size: 13px; color: #4b5563; margin: 0; }
 .sup-quick-search { min-width: 260px; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; background: #f8fafc; color: #111827; }
 .sup-quick-search:focus { outline: none; border-color: #2563eb; background: #ffffff; box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
-.sup-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.sup-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
 @media (max-width: 860px) { .sup-grid { grid-template-columns: 1fr; } }
 .sup-field { display: flex; flex-direction: column; gap: 6px; }
 .sup-field label { font-size: 13px; font-weight: 600; color: #374151; }
@@ -30,9 +30,9 @@ window.CmartSupplierModule = (() => {
     <div class="sup-top">
         <div>
             <h2>Add Supplier</h2>
-            <p class="sup-sub">Location dropdowns sirf Location table se load hote hain. Bina created location ke Supplier save nahi hoga.</p>
+            <p class="sup-sub">Location dropdown Location table se automatically load hota hai.</p>
         </div>
-        <input id="locFilterInput" class="sup-quick-search" type="text" placeholder="Filter location (state, city, pincode, area)...">
+        <input id="locFilterInput" class="sup-quick-search" type="text" placeholder="Search location...">
     </div>
     <form id="supForm">
         <div class="sup-grid">
@@ -53,32 +53,10 @@ window.CmartSupplierModule = (() => {
                 <input id="email" type="email">
             </div>
             <div class="sup-field">
-                <label for="countrySelect">Country *</label>
-                <select id="countrySelect"><option value="">-- Select Country --</option></select>
-            </div>
-            <div class="sup-field">
-                <label for="stateSelect">State *</label>
-                <select id="stateSelect"><option value="">-- Select State --</option></select>
-            </div>
-            <div class="sup-field">
-                <label for="districtSelect">District</label>
-                <select id="districtSelect"><option value="">-- Select District --</option></select>
-            </div>
-            <div class="sup-field">
-                <label for="citySelect">City *</label>
-                <select id="citySelect"><option value="">-- Select City --</option></select>
-            </div>
-            <div class="sup-field">
-                <label for="pincodeSelect">Pincode</label>
-                <select id="pincodeSelect"><option value="">-- Select Pincode --</option></select>
-            </div>
-            <div class="sup-field">
-                <label for="localAreaSelect">Local Area</label>
-                <select id="localAreaSelect"><option value="">-- Select Local Area --</option></select>
-            </div>
-            <div class="sup-field">
-                <label for="gstin">GSTIN</label>
-                <input id="gstin" type="text" maxlength="15" placeholder="Enter 15-digit GSTIN">
+                <label for="locationSelect">Location *</label>
+                <select id="locationSelect" name="locationId" required>
+                    <option value="">-- Select Location --</option>
+                </select>
             </div>
         </div>
         <div class="sup-actions">
@@ -96,7 +74,7 @@ window.CmartSupplierModule = (() => {
             <thead>
                 <tr>
                     <th>Code</th><th>Name</th><th>Contact</th><th>Mobile</th>
-                    <th>Address</th><th>City</th><th>State</th><th>Pincode</th><th>GSTIN</th>
+                    <th>Address</th><th>City</th><th>State</th><th>Pincode</th><th>Location ID</th>
                 </tr>
             </thead>
             <tbody id="supTableBody"></tbody>
@@ -107,20 +85,46 @@ window.CmartSupplierModule = (() => {
         const js = `
 (async () => {
     const locFilterInput = document.getElementById("locFilterInput");
-    const countrySelect = document.getElementById("countrySelect");
-    const stateSelect = document.getElementById("stateSelect");
-    const districtSelect = document.getElementById("districtSelect");
-    const citySelect = document.getElementById("citySelect");
-    const pincodeSelect = document.getElementById("pincodeSelect");
-    const localAreaSelect = document.getElementById("localAreaSelect");
+    const locationSelect = document.getElementById("locationSelect");
     const supForm = document.getElementById("supForm");
     const supClearBtn = document.getElementById("supClearBtn");
     const supMsg = document.getElementById("supMsg");
     const supTableBody = document.getElementById("supTableBody");
     const esc = window.CmartApi.escapeHtml;
 
-    let dbLocations = [];
+    let allLocations = [];
     const norm = (v) => String(v ?? "").trim().toLowerCase();
+
+    function formatLocationLabel(loc) {
+        if (!loc || typeof loc !== "object") return "";
+        if (loc.location && String(loc.location).trim()) {
+            return String(loc.location).trim();
+        }
+        const area = String(loc.localArea ?? loc.local_area ?? "").trim();
+        const city = String(loc.city ?? "").trim();
+        const district = String(loc.district ?? "").trim();
+        const state = String(loc.state ?? "").trim();
+        const country = String(loc.country ?? "").trim();
+        const pincode = String(loc.pincode ?? "").trim();
+        const mainPart = [area, city, district, state, country].filter(Boolean).join(" ");
+        return pincode ? (mainPart ? mainPart + "-" + pincode : pincode) : mainPart;
+    }
+
+    function getLocationId(loc) {
+        if (!loc || typeof loc !== "object") return "";
+        return String(loc.locationId ?? loc.location_id ?? loc.id ?? "").trim();
+    }
+
+    function syncLocationAttr() {
+        const v = String(locationSelect.value || "").trim();
+        if (v) {
+            locationSelect.setAttribute("locationId", v);
+            locationSelect.setAttribute("data-location-id", v);
+        } else {
+            locationSelect.removeAttribute("locationId");
+            locationSelect.removeAttribute("data-location-id");
+        }
+    }
 
     function showSupplierStatus(text, isErr = false) {
         supMsg.style.display = "block";
@@ -128,199 +132,57 @@ window.CmartSupplierModule = (() => {
         supMsg.textContent = text;
     }
 
-    function matchesSearch(loc) {
+    function renderLocationOptions(selectedId = "") {
         const q = norm(locFilterInput ? locFilterInput.value : "");
-        if (!q) return true;
-        const hay = [loc.country, loc.state, loc.stateCode, loc.district, loc.districtCode, loc.city, loc.pincode, loc.localArea]
-            .map(norm)
-            .join(" ");
-        return hay.includes(q);
-    }
+        const current = String(selectedId || locationSelect.value || "").trim();
 
-    function fillSelect(selectEl, rows, placeholder, currentVal) {
-        const map = new Map();
-        rows.forEach((r) => {
-            if (!r.value) return;
-            const k = norm(r.value);
-            if (!map.has(k)) {
-                map.set(k, { value: r.value, label: r.label || r.value, locationId: r.locationId || "" });
-            }
-        });
-
-        selectEl.innerHTML = "";
+        locationSelect.innerHTML = "";
         const defOpt = document.createElement("option");
         defOpt.value = "";
-        defOpt.textContent = placeholder;
-        selectEl.appendChild(defOpt);
+        defOpt.setAttribute("locationId", "");
+        defOpt.textContent = "-- Select Location --";
+        locationSelect.appendChild(defOpt);
 
-        let matched = false;
-        map.forEach((item) => {
+        allLocations.forEach((loc) => {
+            const id = getLocationId(loc);
+            const label = formatLocationLabel(loc);
+            if (!id || !label) return;
+            if (q && !norm(label).includes(q) && !norm(id).includes(q)) return;
+
             const opt = document.createElement("option");
-            opt.value = item.value;
-            opt.textContent = item.label;
-            if (item.locationId) opt.dataset.locationId = item.locationId;
-            if (currentVal && norm(item.value) === norm(currentVal)) {
+            opt.value = id;
+            opt.setAttribute("locationId", id);
+            opt.textContent = label;
+            if (current && norm(id) === norm(current)) {
                 opt.selected = true;
-                matched = true;
             }
-            selectEl.appendChild(opt);
+            locationSelect.appendChild(opt);
         });
-        if (!matched) selectEl.value = "";
-    }
 
-    function renderCascadingDropdowns(stateObj = {}) {
-        const filtered = dbLocations.filter(matchesSearch);
-        const cVal = stateObj.country ?? countrySelect.value;
-        const sVal = stateObj.state ?? stateSelect.value;
-        const dVal = stateObj.district ?? districtSelect.value;
-        const ciVal = stateObj.city ?? citySelect.value;
-        const pVal = stateObj.pincode ?? pincodeSelect.value;
-        const aVal = stateObj.localArea ?? localAreaSelect.value;
-
-        fillSelect(
-            countrySelect,
-            filtered.filter((l) => l.country).map((l) => ({ value: l.country, label: l.country, locationId: l.locationId })),
-            "-- Select Country --",
-            cVal
-        );
-
-        const byCountry = filtered.filter((l) => !cVal || norm(l.country) === norm(cVal));
-        fillSelect(
-            stateSelect,
-            byCountry.filter((l) => l.state).map((l) => ({
-                value: l.state,
-                label: l.stateCode ? \`\${l.state} (\${l.stateCode})\` : l.state,
-                locationId: l.locationId
-            })),
-            "-- Select State --",
-            sVal
-        );
-
-        const byState = byCountry.filter((l) => !sVal || norm(l.state) === norm(sVal));
-        fillSelect(
-            districtSelect,
-            byState.filter((l) => l.district).map((l) => ({
-                value: l.district,
-                label: l.districtCode ? \`\${l.district} (\${l.districtCode})\` : l.district,
-                locationId: l.locationId
-            })),
-            "-- Select District --",
-            dVal
-        );
-
-        const byDistrict = byState.filter((l) => !dVal || norm(l.district) === norm(dVal));
-        fillSelect(
-            citySelect,
-            byDistrict.filter((l) => l.city).map((l) => ({ value: l.city, label: l.city, locationId: l.locationId })),
-            "-- Select City --",
-            ciVal
-        );
-
-        const byCity = byDistrict.filter((l) => !ciVal || norm(l.city) === norm(ciVal));
-        fillSelect(
-            pincodeSelect,
-            byCity.filter((l) => l.pincode).map((l) => ({ value: l.pincode, label: l.pincode, locationId: l.locationId })),
-            "-- Select Pincode --",
-            pVal
-        );
-
-        const byPin = byCity.filter((l) => !pVal || norm(l.pincode) === norm(pVal));
-        fillSelect(
-            localAreaSelect,
-            byPin.filter((l) => l.localArea).map((l) => ({ value: l.localArea, label: l.localArea, locationId: l.locationId })),
-            "-- Select Local Area --",
-            aVal
-        );
-    }
-
-    async function onLocationFieldChange(selectEl, fieldName) {
-        const val = selectEl.value;
-        if (!val) {
-            const resetMap = {
-                country: { country: "", state: "", district: "", city: "", pincode: "", localArea: "" },
-                state: { state: "", district: "", city: "", pincode: "", localArea: "" },
-                district: { district: "", city: "", pincode: "", localArea: "" },
-                city: { city: "", pincode: "", localArea: "" },
-                pincode: { pincode: "", localArea: "" },
-                localArea: { localArea: "" }
-            };
-            renderCascadingDropdowns(resetMap[fieldName] || {});
-            return;
-        }
-
-        const opt = selectEl.options[selectEl.selectedIndex];
-        const locId = opt?.dataset?.locationId || "";
-        let detail = null;
-
-        if (locId) {
-            try {
-                const r = await fetch(\`/api/locations/\${locId}\`, { credentials: "same-origin" });
-                if (r.ok) detail = await r.json();
-            } catch (_) {}
-        }
-
-        if (!detail) {
-            try {
-                const rAll = await fetch("/api/locations", { credentials: "same-origin" });
-                if (rAll.ok) {
-                    const list = await rAll.json();
-                    if (Array.isArray(list)) {
-                        dbLocations = list;
-                        const candidates = list.filter((l) => norm(l[fieldName]) === norm(val));
-                        if (candidates.length === 1) detail = candidates[0];
-                    }
-                }
-            } catch (_) {}
-        }
-
-        if (detail) {
-            renderCascadingDropdowns({
-                country: detail.country || countrySelect.value || "",
-                state: detail.state || "",
-                district: detail.district || "",
-                city: detail.city || "",
-                pincode: detail.pincode || "",
-                localArea: detail.localArea || ""
-            });
-        } else {
-            const childReset = {
-                country: { country: val, state: "", district: "", city: "", pincode: "", localArea: "" },
-                state: { state: val, district: "", city: "", pincode: "", localArea: "" },
-                district: { district: val, city: "", pincode: "", localArea: "" },
-                city: { city: val, pincode: "", localArea: "" },
-                pincode: { pincode: val, localArea: "" },
-                localArea: { localArea: val }
-            };
-            renderCascadingDropdowns(childReset[fieldName] || {});
-        }
+        syncLocationAttr();
     }
 
     if (locFilterInput) {
-        locFilterInput.addEventListener("input", () => renderCascadingDropdowns());
+        locFilterInput.addEventListener("input", () => renderLocationOptions());
     }
-    countrySelect.addEventListener("change", () => onLocationFieldChange(countrySelect, "country"));
-    stateSelect.addEventListener("change", () => onLocationFieldChange(stateSelect, "state"));
-    districtSelect.addEventListener("change", () => onLocationFieldChange(districtSelect, "district"));
-    citySelect.addEventListener("change", () => onLocationFieldChange(citySelect, "city"));
-    pincodeSelect.addEventListener("change", () => onLocationFieldChange(pincodeSelect, "pincode"));
-    localAreaSelect.addEventListener("change", () => onLocationFieldChange(localAreaSelect, "localArea"));
+    locationSelect.addEventListener("change", syncLocationAttr);
 
     async function loadLocationsFromApi() {
         try {
             const res = await fetch("/api/locations", { credentials: "same-origin" });
             if (!res.ok) {
-                dbLocations = [];
-                renderCascadingDropdowns({ country: "", state: "", district: "", city: "", pincode: "", localArea: "" });
-                showSupplierStatus("Location table API error (" + res.status + "). Pehle Location create karein.", true);
+                allLocations = [];
+                renderLocationOptions("");
+                showSupplierStatus("Location load nahi ho paayi (" + res.status + ").", true);
                 return;
             }
-            const list = await res.json();
-            dbLocations = Array.isArray(list) ? list : [];
-            renderCascadingDropdowns({ country: "", state: "", district: "", city: "", pincode: "", localArea: "" });
+            const data = await res.json();
+            allLocations = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
+            renderLocationOptions("");
         } catch (err) {
-            dbLocations = [];
-            renderCascadingDropdowns({ country: "", state: "", district: "", city: "", pincode: "", localArea: "" });
-            showSupplierStatus("Location details load nahi ho paayi: " + err.message, true);
+            allLocations = [];
+            renderLocationOptions("");
+            showSupplierStatus("Location load error: " + err.message, true);
         }
     }
 
@@ -331,15 +193,17 @@ window.CmartSupplierModule = (() => {
                 supTableBody.innerHTML = '<tr><td colspan="9">Suppliers load nahi ho paaye (' + res.status + ').</td></tr>';
                 return;
             }
-            const list = await res.json();
+            const data = await res.json();
+            const list = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
             supTableBody.innerHTML = "";
-            if (!Array.isArray(list) || list.length === 0) {
+            if (list.length === 0) {
                 supTableBody.innerHTML = '<tr><td colspan="9">No suppliers found.</td></tr>';
                 return;
             }
             list.forEach((s) => {
                 const tr = document.createElement("tr");
-                tr.innerHTML = \`<td><strong>\${esc(s.supplierCode)}</strong></td><td>\${esc(s.supplierName)}</td><td>\${esc(s.contactPerson)}</td><td>\${esc(s.mobile)}</td><td>\${esc(s.address)}</td><td>\${esc(s.city)}</td><td>\${esc(s.state)}</td><td>\${esc(s.pincode)}</td><td>\${esc(s.gstin)}</td>\`;
+                const locIdVal = s.locationId ?? s.location_id ?? s.location?.locationId ?? s.location?.location_id ?? "";
+                tr.innerHTML = \`<td><strong>\${esc(s.supplierCode)}</strong></td><td>\${esc(s.supplierName)}</td><td>\${esc(s.contactPerson)}</td><td>\${esc(s.mobile)}</td><td>\${esc(s.address)}</td><td>\${esc(s.city)}</td><td>\${esc(s.state)}</td><td>\${esc(s.pincode)}</td><td>\${esc(locIdVal)}</td>\`;
                 supTableBody.appendChild(tr);
             });
         } catch (_) {
@@ -350,60 +214,60 @@ window.CmartSupplierModule = (() => {
     supClearBtn.addEventListener("click", () => {
         supForm.reset();
         if (locFilterInput) locFilterInput.value = "";
-        renderCascadingDropdowns({ country: "", state: "", district: "", city: "", pincode: "", localArea: "" });
+        renderLocationOptions("");
         supMsg.style.display = "none";
     });
 
     supForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const name = document.getElementById("supplierName").value.trim();
-        if (!name) return;
-
-        const country = countrySelect.value.trim();
-        const state = stateSelect.value.trim();
-        const district = districtSelect.value.trim();
-        const city = citySelect.value.trim();
-        const pincode = pincodeSelect.value.trim();
-        const localArea = localAreaSelect.value.trim();
-
-        const matchedLocation = dbLocations.find((l) => {
-            const cOk = !country || norm(l.country) === norm(country);
-            const sOk = !state || norm(l.state) === norm(state);
-            const dOk = !district || norm(l.district) === norm(district);
-            const ciOk = !city || norm(l.city) === norm(city);
-            const pOk = !pincode || norm(l.pincode) === norm(pincode);
-            const aOk = !localArea || norm(l.localArea) === norm(localArea);
-            return cOk && sOk && dOk && ciOk && pOk && aOk && (state || city || pincode);
-        });
-
-        if (!matchedLocation) {
-            showSupplierStatus("Location table mein yeh location created nahi hai. Pehle Add -> Location se location banayein, Supplier create nahi hoga.", true);
+        const locIdRaw = String(locationSelect.value || locationSelect.getAttribute("locationId") || "").trim();
+        if (!name || !locIdRaw) {
+            showSupplierStatus("Supplier Name aur Location dono select karna zaroori hai.", true);
             return;
         }
 
+        const locIdNum = Number(locIdRaw);
+        const locationIdVal = Number.isNaN(locIdNum) ? locIdRaw : locIdNum;
+
+        const payload = {
+            supplierName: name,
+            contactPerson: document.getElementById("contactPerson").value.trim() || null,
+            mobile: document.getElementById("mobile").value.trim() || null,
+            email: document.getElementById("email").value.trim() || null,
+            locationId: locationIdVal
+        };
+
         const res = await window.CmartApi.requestJson("/api/suppliers", {
             method: "POST",
-            body: JSON.stringify({
-                supplierName: name,
-                contactPerson: document.getElementById("contactPerson").value.trim() || null,
-                mobile: document.getElementById("mobile").value.trim() || null,
-                email: document.getElementById("email").value.trim() || null,
-                address: [localArea || matchedLocation.localArea, district || matchedLocation.district, country || matchedLocation.country].filter(Boolean).join(", ") || null,
-                country: country || matchedLocation.country || null,
-                state: state || matchedLocation.state || null,
-                district: district || matchedLocation.district || null,
-                city: city || matchedLocation.city || null,
-                pincode: pincode || matchedLocation.pincode || null,
-                localArea: localArea || matchedLocation.localArea || null,
-                gstin: document.getElementById("gstin").value.trim() || null
-            })
+            body: JSON.stringify(payload)
         });
         if (!res.ok) {
             showSupplierStatus("Save failed (" + res.status + "): " + (await res.text()), true);
             return;
         }
-        const saved = await res.json();
-        showSupplierStatus("Saved supplier: " + (saved.supplierCode || name), false);
+
+        const rawSaved = await res.json();
+        const savedObj = (rawSaved && typeof rawSaved === "object" && !Array.isArray(rawSaved))
+            ? rawSaved
+            : {};
+        const targetObj = (savedObj.data && typeof savedObj.data === "object" && !Array.isArray(savedObj.data))
+            ? savedObj.data
+            : savedObj;
+
+        if (targetObj.locationId === undefined && targetObj.location_id === undefined) {
+            targetObj.locationId = locationIdVal;
+            targetObj.location_id = locationIdVal;
+        }
+        if (savedObj !== targetObj && savedObj.locationId === undefined && savedObj.location_id === undefined) {
+            savedObj.locationId = locationIdVal;
+            savedObj.location_id = locationIdVal;
+        }
+
+        showSupplierStatus(
+            "Saved supplier: " + (targetObj.supplierCode || name) + " (Location ID: " + (targetObj.locationId ?? targetObj.location_id) + ")",
+            false
+        );
         supClearBtn.click();
         await loadLocationsFromApi();
         await loadSuppliersFromApi();

@@ -1,0 +1,182 @@
+.cmart-add-usr-wrap {
+    width: 100%;
+    max-width: 820px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.cmart-add-usr-card {
+    background: #ffffff;
+    border-radius: 14px;
+    padding: 30px 34px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    border: 1px solid #e5e7eb;
+}
+
+.cmart-add-usr-head {
+    padding-bottom: 16px;
+    margin-bottom: 22px;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.cmart-add-usr-head h2 {
+    font-size: 24px;
+    font-weight: 700;
+    margin: 0 0 6px 0;
+    color: #111827;
+}
+
+.cmart-add-usr-head p {
+    margin: 0;
+    font-size: 13.5px;
+    color: #6b7280;
+}
+
+.cmart-add-usr-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 18px 22px;
+}
+
+.cmart-add-usr-span-2 {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 760px) {
+    .cmart-add-usr-card {
+        padding: 22px 18px;
+    }
+
+    .cmart-add-usr-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .cmart-add-usr-span-2 {
+        grid-column: auto;
+    }
+}
+
+.cmart-add-usr-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.cmart-add-usr-field label {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #1f2937;
+}
+
+.cmart-add-usr-field input,
+.cmart-add-usr-field select,
+.cmart-add-usr-field .cmart-dd-trigger {
+    width: 100%;
+    min-height: 42px;
+    padding: 10px 14px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.4;
+    background: #ffffff;
+    color: #111827;
+    box-sizing: border-box;
+}
+
+.cmart-add-usr-field input::placeholder {
+    color: #9ca3af;
+}
+
+.cmart-add-usr-field input:focus,
+.cmart-add-usr-field select:focus,
+.cmart-add-usr-field .cmart-dd-trigger:focus {
+    outline: none;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.cmart-add-usr-field input.invalid,
+.cmart-add-usr-field select.invalid,
+.cmart-add-usr-field .cmart-dd-trigger.invalid {
+    border-color: #dc2626;
+    background: #fef2f2;
+}
+
+.cmart-add-usr-active-row {
+    margin-top: 18px;
+}
+
+.cmart-add-usr-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #111827;
+    cursor: pointer;
+    user-select: none;
+}
+
+.cmart-add-usr-check input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #2563eb;
+    cursor: pointer;
+}
+
+.cmart-add-usr-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 22px;
+}
+
+.cmart-add-usr-btn-save {
+    background: #2563eb;
+    color: #ffffff;
+    border: none;
+    padding: 11px 22px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cmart-add-usr-btn-save:hover {
+    background: #1d4ed8;
+}
+
+.cmart-add-usr-btn-clr {
+    background: #e5e7eb;
+    color: #111827;
+    border: none;
+    padding: 11px 18px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cmart-add-usr-btn-clr:hover {
+    background: #d1d5db;
+}
+
+.cmart-add-usr-msg {
+    margin-top: 16px;
+    padding: 11px 14px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    background: #ecfdf5;
+    color: #065f46;
+    border: 1px solid #a7f3d0;
+    word-break: break-word;
+    white-space: pre-line;
+}
+
+.cmart-add-usr-msg.err {
+    background: #fee2e2;
+    color: #991b1b;
+    border: 1px solid #fecaca;
+}

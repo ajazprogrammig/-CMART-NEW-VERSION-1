@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Add Supplier - C Mart</title>
+    <link rel="stylesheet" href="/css/welcome.css">
+    <link rel="stylesheet" href="/css/add_supplier.css">
+</head>
+<body>
+<header class="cmart-topbar">
+    <div class="cmart-left-nav">
+        <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
+
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Add ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/welcome.html#Barcode" class="cmart-menu-item" data-page="Barcode">QR code</a>
+                <a href="/suppliers/add" class="cmart-menu-item active" data-page="Supplier">Supplier</a>
+                <a href="/welcome.html#Location" class="cmart-menu-item" data-page="Location">Location</a>
+                <a href="/welcome.html#Category" class="cmart-menu-item" data-page="Category">Category</a>
+                <a href="/welcome.html#Brand" class="cmart-menu-item" data-page="Brand">Brand</a>
+                <a href="/welcome.html#Username" class="cmart-menu-item" data-page="Username">Username</a>
+            </div>
+        </div>
+
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Report ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/welcome.html#Barcode2" class="cmart-menu-item" data-page="Barcode2">QR Code</a>
+                <a href="/suppliers/report" class="cmart-menu-item" data-page="Supplier2">Supplier</a>
+                <a href="/welcome.html#Location2" class="cmart-menu-item" data-page="Location2">Location</a>
+                <a href="/welcome.html#Category2" class="cmart-menu-item" data-page="Category2">Category</a>
+                <a href="/welcome.html#Brand2" class="cmart-menu-item" data-page="Brand2">Brand</a>
+                <a href="/welcome.html#Username2" class="cmart-menu-item" data-page="Username2">Username</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="cmart-right-nav">
+        <a href="/welcome.html" id="topHomeLink" class="nav-pill">Home</a>
+        <a href="/welcome.html#Barcode" class="btn-blue" data-page="Barcode">Go to QR Code Generator</a>
+        <a href="/welcome.html#SaleProduct" class="btn-green" data-page="SaleProduct">Sale Product</a>
+        <button type="button" id="logoutBtn" class="logout-pill">Logout</button>
+    </div>
+</header>
+
+<main class="cmart-main">
+    <div class="cmart-add-sup-wrap">
+        <div class="cmart-add-sup-card">
+            <div class="cmart-add-sup-top">
+                <h2>Add Supplier</h2>
+            </div>
+
+            <form id="addSupplierForm" novalidate>
+                <div class="cmart-add-sup-grid">
+                    <div class="cmart-add-sup-field">
+                        <label for="addSupName">Supplier Name *</label>
+                        <input type="text" id="addSupName" name="supplierName" placeholder="Enter supplier name" required>
+                    </div>
+
+                    <div class="cmart-add-sup-field">
+                        <label for="addSupContact">Contact Person</label>
+                        <input type="text" id="addSupContact" name="contactPerson" placeholder="Enter contact person">
+                    </div>
+
+                    <div class="cmart-add-sup-field">
+                        <label for="addSupMobile">Mobile</label>
+                        <input type="text" id="addSupMobile" name="mobile" placeholder="10-digit mobile number">
+                    </div>
+
+                    <div class="cmart-add-sup-field">
+                        <label for="addSupEmail">Email</label>
+                        <input type="email" id="addSupEmail" name="email" placeholder="name@example.com">
+                    </div>
+
+                    <div class="cmart-add-sup-field cmart-add-sup-span-2">
+                        <label for="addSupLocationDd">Location *</label>
+                        <div id="addSupLocationDd"></div>
+                    </div>
+                </div>
+
+                <div class="cmart-add-sup-actions">
+                    <button type="submit" id="addSupSubmitBtn" class="cmart-add-sup-btn-save">Add</button>
+                    <button type="button" id="addSupClearBtn" class="cmart-add-sup-btn-clr">Clear</button>
+                </div>
+            </form>
+
+            <div id="addSupMsg" class="cmart-add-sup-msg" style="display:none;"></div>
+        </div>
+    </div>
+</main>
+
+<script src="/js/welcome.js"></script>
+<script src="/js/dropdown.js"></script>
+<script src="/js/add/add_supplier.js"></script>
+</body>
+</html>

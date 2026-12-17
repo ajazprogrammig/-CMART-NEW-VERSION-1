@@ -4,7 +4,8 @@ import java.util.Set;
 
 public final class ApiRoutes {
 
-    private ApiRoutes() {}
+    private ApiRoutes() {
+    }
 
     // Page URIs
     public static final String ROUTE_ROOT = "/";
@@ -51,4 +52,15 @@ public final class ApiRoutes {
     public static final String API_SCAN_RELAY_LATEST = "/api/scan-relay/latest";
     public static final String API_SCAN_RELAY_PENDING = "/api/scan-relay/pending";
     public static final String API_SCREEN_ACCESS = "/api/screen-access";
+
+    //    Add
+    public static final String ROUTE_SUPPLIERS_ADD = "/suppliers/add";
+    //    Report
+    public static final String ROUTE_SUPPLIERS_REPORT = "/suppliers/report";
+
+    // Add
+    public static final String ROUTE_USERNAME_ADD = "/username/add";
+    // Report
+    public static final String ROUTE_USERNAME_REPORT = "/username/report";
+
 }

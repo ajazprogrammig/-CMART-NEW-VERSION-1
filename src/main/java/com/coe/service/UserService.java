@@ -1,10 +1,8 @@
 package com.coe.service;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
-import jakarta.persistence.Query;
+import com.coe.entity.UserName;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -18,66 +16,130 @@ import java.util.Map;
 @Service
 public class UserService {
 
-    @PersistenceContext
-    private EntityManager entityManager;
+    private final JdbcTemplate jdbcTemplate;
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
+    public UserService(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
     public List getAll() {
-        String sql = "SELECT u.userid, u.username, u.email_id, u.user_type, ut.user_type AS user_type_name, " +
-                "u.is_active, u.created_by, u.created_datetime " +
-                "FROM user_name u " +
-                "LEFT JOIN usertype ut ON ut.id = u.user_type " +
-                "WHERE COALESCE(u.is_deleted, 0) = 0 ORDER BY u.userid DESC";
-        List<Object[]> rows = entityManager.createNativeQuery(sql).getResultList();
-        List result = new ArrayList<>();
-        for (Object[] r : rows) {
-            Map rowMap = new LinkedHashMap();
-            rowMap.put("userid", r[0]);
-            rowMap.put("username", r[1]);
-            rowMap.put("emailId", r[2]);
-            rowMap.put("userTypeId", r[3]);
-            rowMap.put("userType", r[4]);
-            rowMap.put("isActive", r[5]);
-            rowMap.put("createdBy", r[6]);
-            rowMap.put("createdDatetime", r[7]);
-            result.add(rowMap);
-        }
-        return result;
+        String sql = """
+                SELECT
+                    u.userid AS userid,
+                    u.username AS username,
+                    u.email_id AS emailId,
+                    u.user_type AS userTypeId,
+                    COALESCE(ut.user_type, CAST(u.user_type AS CHAR)) AS userType,
+                    u.location_id AS locationId,
+                    COALESCE(
+                        NULLIF(TRIM(CONCAT(
+                            COALESCE(l.local_area, ''), ' ',
+                            COALESCE(l.city, ''), ' ',
+                            COALESCE(l.district, ''), ' ',
+                            COALESCE(l.state, ''), ' ',
+                            COALESCE(l.country, ''),
+                            CASE
+                                WHEN COALESCE(l.pincode, '') <> '' THEN CONCAT('-', l.pincode)
+                                ELSE ''
+                            END
+                        )), ''),
+                        'N/A'
+                    ) AS location,
+                    CASE
+                        WHEN COALESCE(u.is_active, 0) = 1 THEN 'Active'
+                        ELSE 'Inactive'
+                    END AS status,
+                    u.is_active AS isActive,
+                    COALESCE(NULLIF(TRIM(u.created_by), ''), 'N/A') AS createdBy,
+                    COALESCE(DATE_FORMAT(u.created_datetime, '%Y-%m-%d %H:%i:%s'), 'N/A') AS createdTime,
+                    COALESCE(NULLIF(TRIM(u.updated_by), ''), 'N/A') AS updatedBy,
+                    COALESCE(DATE_FORMAT(u.updated_datetime, '%Y-%m-%d %H:%i:%s'), 'N/A') AS updatedTime
+                FROM user_name u
+                LEFT JOIN usertype ut ON ut.id = u.user_type
+                LEFT JOIN location l ON l.location_id = u.location_id
+                WHERE COALESCE(u.is_deleted, 0) = 0
+                ORDER BY u.userid DESC
+                """;
+
+        return jdbcTemplate.query(sql, (rs, rowNum) -> {
+            Map<String, Object> rowMap = new LinkedHashMap<>();
+            rowMap.put("userid", rs.getObject("userid"));
+            rowMap.put("username", rs.getString("username"));
+            rowMap.put("emailId", rs.getString("emailId"));
+            rowMap.put("userTypeId", rs.getObject("userTypeId"));
+            rowMap.put("userType", rs.getString("userType"));
+            rowMap.put("locationId", rs.getObject("locationId"));
+            rowMap.put("location", rs.getString("location"));
+            rowMap.put("status", rs.getString("status"));
+            rowMap.put("isActive", rs.getObject("isActive"));
+            rowMap.put("createdBy", rs.getString("createdBy"));
+            rowMap.put("createdTime", rs.getString("createdTime"));
+            rowMap.put("updatedBy", rs.getString("updatedBy"));
+            rowMap.put("updatedTime", rs.getString("updatedTime"));
+            return rowMap;
+        });
     }
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
+    public List getUsernameReportRows() {
+        return UserName.findUsernameReportRowsSql(jdbcTemplate);
+    }
+
+    public List getAdminUsernames() {
+        String sql = """
+                SELECT username
+                FROM user_name
+                WHERE user_type = 1
+                  AND COALESCE(is_active, 1) = 1
+                  AND COALESCE(is_deleted, 0) = 0
+                ORDER BY username ASC
+                """;
+        return jdbcTemplate.query(sql, (rs, rowNum) -> {
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("username", rs.getString("username"));
+            return map;
+        });
+    }
+
     public List getScreenAccessList() {
-        String sql = "SELECT sa.id, sa.user_type, COALESCE(ut.user_type, CAST(sa.user_type AS CHAR)) AS role_name, " +
-                "sa.screen_key, sa.screen_name, sa.screen_uri, sa.api_prefix, sa.is_allowed, sa.created_datetime " +
-                "FROM screen_access sa " +
-                "LEFT JOIN usertype ut ON ut.id = sa.user_type " +
-                "ORDER BY sa.user_type ASC, sa.id ASC";
-        List<Object[]> rows = entityManager.createNativeQuery(sql).getResultList();
-        List result = new ArrayList();
-        for (Object[] r : rows) {
+        String sql = """
+                SELECT
+                    sa.id AS id,
+                    sa.user_type AS userType,
+                    COALESCE(ut.user_type, CAST(sa.user_type AS CHAR)) AS roleName,
+                    sa.screen_key AS screenKey,
+                    sa.screen_name AS screenName,
+                    sa.screen_uri AS screenUri,
+                    sa.api_prefix AS apiPrefix,
+                    sa.is_allowed AS isAllowed,
+                    sa.created_datetime AS createdDatetime
+                FROM screen_access sa
+                LEFT JOIN usertype ut ON ut.id = sa.user_type
+                ORDER BY sa.user_type ASC, sa.id ASC
+                """;
+
+        return jdbcTemplate.query(sql, (rs, rowNum) -> {
             Map<String, Object> m = new LinkedHashMap<>();
-            m.put("id", r[0]);
-            m.put("userType", r[1]);
-            m.put("roleName", r[2]);
-            m.put("screenKey", r[3]);
-            m.put("screenName", r[4]);
-            m.put("screenUri", r[5]);
-            m.put("apiPrefix", r[6]);
-            m.put("isAllowed", r[7]);
-            m.put("createdDatetime", r[8]);
-            result.add(m);
-        }
-        return result;
+            m.put("id", rs.getObject("id"));
+            m.put("userType", rs.getObject("userType"));
+            m.put("roleName", rs.getString("roleName"));
+            m.put("screenKey", rs.getString("screenKey"));
+            m.put("screenName", rs.getString("screenName"));
+            m.put("screenUri", rs.getString("screenUri"));
+            m.put("apiPrefix", rs.getString("apiPrefix"));
+            m.put("isAllowed", rs.getObject("isAllowed"));
+            m.put("createdDatetime", rs.getObject("createdDatetime"));
+            return m;
+        });
     }
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    @Transactional
+    @SuppressWarnings("rawtypes")
     public ServiceResponse saveScreenAccess(Map body) {
-        Object rawUt = body.get("userType") != null ? body.get("userType") : body.get("user_type");
-        String screenKey = toStringOrNull(body.get("screenKey") != null ? body.get("screenKey") : body.get("screen_key"));
-        String screenName = toStringOrNull(body.get("screenName") != null ? body.get("screenName") : body.get("screen_name"));
-        String screenUri = toStringOrNull(body.get("screenUri") != null ? body.get("screenUri") : body.get("screen_uri"));
-        String apiPrefix = toStringOrNull(body.get("apiPrefix") != null ? body.get("apiPrefix") : body.get("api_prefix"));
+        Map safe = body != null ? body : Map.of();
+        Object rawUt = safe.get("userType") != null ? safe.get("userType") : safe.get("user_type");
+        String screenKey = toStringOrNull(safe.get("screenKey") != null ? safe.get("screenKey") : safe.get("screen_key"));
+        String screenName = toStringOrNull(safe.get("screenName") != null ? safe.get("screenName") : safe.get("screen_name"));
+        String screenUri = toStringOrNull(safe.get("screenUri") != null ? safe.get("screenUri") : safe.get("screen_uri"));
+        String apiPrefix = toStringOrNull(safe.get("apiPrefix") != null ? safe.get("apiPrefix") : safe.get("api_prefix"));
 
         if (rawUt == null || screenKey == null || screenName == null || screenUri == null) {
             return new ServiceResponse(400, "User Type, Screen Key, Screen Name, and Screen URI are required.");
@@ -90,37 +152,33 @@ public class UserService {
             return new ServiceResponse(400, "Invalid User Type ID.");
         }
 
-        List<?> validType = entityManager.createNativeQuery(
-                        "SELECT id FROM usertype WHERE id = :id LIMIT 1")
-                .setParameter("id", userTypeId)
-                .getResultList();
+        List<Long> validType = jdbcTemplate.queryForList(
+                "SELECT id FROM usertype WHERE id = ? LIMIT 1",
+                Long.class,
+                userTypeId
+        );
         if (validType.isEmpty()) {
             return new ServiceResponse(400, "User type does not exist: " + userTypeId);
         }
 
         int isAllowed = 1;
-        Object rawAllowed = body.get("isAllowed") != null ? body.get("isAllowed") : body.get("is_allowed");
+        Object rawAllowed = safe.get("isAllowed") != null ? safe.get("isAllowed") : safe.get("is_allowed");
         if (rawAllowed != null) {
             String s = rawAllowed.toString().trim().toLowerCase();
             isAllowed = ("0".equals(s) || "false".equals(s)) ? 0 : 1;
         }
 
-        String upsertSql = "INSERT INTO screen_access (user_type, screen_key, screen_name, screen_uri, api_prefix, is_allowed) " +
-                "VALUES (:ut, :sKey, :sName, :sUri, :apiPre, :allowed) " +
-                "ON DUPLICATE KEY UPDATE " +
-                "screen_name = VALUES(screen_name), " +
-                "screen_uri = VALUES(screen_uri), " +
-                "api_prefix = VALUES(api_prefix), " +
-                "is_allowed = VALUES(is_allowed)";
+        String upsertSql = """
+                INSERT INTO screen_access (user_type, screen_key, screen_name, screen_uri, api_prefix, is_allowed)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                    screen_name = VALUES(screen_name),
+                    screen_uri = VALUES(screen_uri),
+                    api_prefix = VALUES(api_prefix),
+                    is_allowed = VALUES(is_allowed)
+                """;
 
-        entityManager.createNativeQuery(upsertSql)
-                .setParameter("ut", userTypeId)
-                .setParameter("sKey", screenKey)
-                .setParameter("sName", screenName)
-                .setParameter("sUri", screenUri)
-                .setParameter("apiPre", apiPrefix)
-                .setParameter("allowed", isAllowed)
-                .executeUpdate();
+        jdbcTemplate.update(upsertSql, userTypeId, screenKey, screenName, screenUri, apiPrefix, isAllowed);
 
         return new ServiceResponse(200, Map.of(
                 "saved", true,
@@ -130,82 +188,90 @@ public class UserService {
         ));
     }
 
-    @Transactional
     public ServiceResponse deleteScreenAccess(Long id) {
-        int deleted = entityManager.createNativeQuery("DELETE FROM screen_access WHERE id = :id")
-                .setParameter("id", id)
-                .executeUpdate();
+        int deleted = jdbcTemplate.update("DELETE FROM screen_access WHERE id = ?", id);
         if (deleted == 0) {
             return new ServiceResponse(404, "Screen access rule not found: " + id);
         }
         return new ServiceResponse(200, Map.of("deleted", true, "id", id));
     }
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    @Transactional
+    @SuppressWarnings("rawtypes")
     public ServiceResponse create(Map body, Integer actor) {
-        Integer safeActor = actor;
-        String username = toStringOrNull(body.get("username"));
-        String emailId = toStringOrNull(body.get("emailId") != null ? body.get("emailId") : body.get("email_id"));
-        String rawPassword = body.get("password") != null ? body.get("password").toString()
-                : (body.get("passwordHash") != null ? body.get("passwordHash").toString() : "");
+        Map safe = body != null ? body : Map.of();
+        String username = toStringOrNull(safe.get("username"));
+        String emailId = toStringOrNull(safe.get("emailId") != null ? safe.get("emailId") : safe.get("email_id"));
+        String rawPassword = safe.get("password") != null ? safe.get("password").toString()
+                : (safe.get("passwordHash") != null ? safe.get("passwordHash").toString() : "");
 
         if (username == null || emailId == null || rawPassword.isBlank()) {
             return new ServiceResponse(400, "Username, Email ID, and Password are required.");
         }
 
-        Object rawTypeId = body.get("user_type") != null ? body.get("user_type") : body.get("userTypeId");
-        if (rawTypeId == null || rawTypeId.toString().trim().isEmpty()) {
-            return new ServiceResponse(400, "User type is required.");
+        Object rawTypeId = safe.get("user_type") != null ? safe.get("user_type") : safe.get("userTypeId");
+        long userTypeId = 1L;
+        if (rawTypeId != null && !rawTypeId.toString().trim().isEmpty()) {
+            try {
+                userTypeId = Long.parseLong(rawTypeId.toString().trim());
+            } catch (NumberFormatException ex) {
+                return new ServiceResponse(400, "Invalid user type id.");
+            }
+            List<Long> validType = jdbcTemplate.queryForList(
+                    "SELECT id FROM usertype WHERE id = ? AND status = 1 LIMIT 1",
+                    Long.class,
+                    userTypeId
+            );
+            if (validType.isEmpty()) {
+                return new ServiceResponse(400, "User type ID not found in usertype table: " + userTypeId);
+            }
         }
 
-        long userTypeId;
-        try {
-            userTypeId = Long.parseLong(rawTypeId.toString().trim());
-        } catch (NumberFormatException ex) {
-            return new ServiceResponse(400, "Invalid user type id.");
-        }
-
-        List<?> validType = entityManager.createNativeQuery(
-                        "SELECT id FROM usertype WHERE id = :id AND status = 1 LIMIT 1")
-                .setParameter("id", userTypeId)
-                .getResultList();
-        if (validType.isEmpty()) {
-            return new ServiceResponse(400, "User type ID not found in usertype table: " + userTypeId);
+        Long locationId = parseLongOrNull(safe.get("locationId") != null ? safe.get("locationId") : safe.get("location_id"));
+        if (locationId == null || locationId <= 0) {
+            return new ServiceResponse(400, "Location is required.");
         }
 
         int isActive = 1;
-        if (body.get("isActive") != null) {
+        if (safe.get("isActive") != null) {
             try {
-                isActive = Integer.parseInt(body.get("isActive").toString().trim()) == 0 ? 0 : 1;
+                isActive = Integer.parseInt(safe.get("isActive").toString().trim()) == 0 ? 0 : 1;
             } catch (Exception ignored) {
             }
         }
 
         String passwordHash = sha256(rawPassword);
+        String actorName = resolveActorName(actor);
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
 
         try {
-            Query insertQuery = entityManager.createNativeQuery(
-                    "INSERT INTO user_name (username, email_id, password_hash, created_by, created_datetime, is_active, is_deleted, user_type) " +
-                            "VALUES (:username, :emailId, :passwordHash, :createdBy, :createdDatetime, :isActive, 0, :userType)");
-            insertQuery.setParameter("username", username);
-            insertQuery.setParameter("emailId", emailId);
-            insertQuery.setParameter("passwordHash", passwordHash);
-            insertQuery.setParameter("createdBy", safeActor);
-            insertQuery.setParameter("createdDatetime", now);
-            insertQuery.setParameter("isActive", isActive);
-            insertQuery.setParameter("userType", userTypeId);
-            insertQuery.executeUpdate();
+            String insertSql = """
+                    INSERT INTO user_name (
+                        username, email_id, password_hash, location_id,
+                        created_by, created_datetime, is_active, is_deleted, user_type
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """;
+            jdbcTemplate.update(
+                    insertSql,
+                    username,
+                    emailId,
+                    passwordHash,
+                    locationId,
+                    actorName,
+                    now,
+                    isActive,
+                    0,
+                    userTypeId
+            );
 
-            Object idObj = entityManager.createNativeQuery("SELECT LAST_INSERT_ID()").getSingleResult();
-            Map response = new LinkedHashMap();
+            Long idObj = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+            Map<String, Object> response = new LinkedHashMap<>();
             response.put("userid", idObj);
             response.put("username", username);
             response.put("emailId", emailId);
             response.put("userTypeId", userTypeId);
+            response.put("locationId", locationId);
             response.put("isActive", isActive);
-            response.put("createdBy", safeActor);
+            response.put("createdBy", actorName);
             return new ServiceResponse(200, response);
         } catch (Exception ex) {
             String msg = ex.getMessage() != null ? ex.getMessage() : "Could not save user";
@@ -217,24 +283,31 @@ public class UserService {
     }
 
     @SuppressWarnings("rawtypes")
-    @Transactional
     public ServiceResponse update(Long id, Map body, Integer actor) {
-        Integer safeActor = actor;
+        if (id == null) {
+            return new ServiceResponse(400, "Invalid user ID.");
+        }
+        Map safe = body != null ? body : Map.of();
+        String actorName = resolveActorName(actor);
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
 
-        String username = toStringOrNull(body.get("username"));
-        String emailId = toStringOrNull(body.get("emailId") != null ? body.get("emailId") : body.get("email_id"));
-        String rawPassword = body.get("password") != null ? body.get("password").toString() : "";
-        Object rawTypeId = body.get("user_type") != null ? body.get("user_type") : body.get("userTypeId");
+        String username = toStringOrNull(safe.get("username"));
+        String emailId = toStringOrNull(safe.get("emailId") != null ? safe.get("emailId") : safe.get("email_id"));
+        String rawPassword = safe.get("password") != null ? safe.get("password").toString() : "";
+        Object rawTypeId = safe.get("user_type") != null ? safe.get("user_type") : safe.get("userTypeId");
+        Long locationId = safe.containsKey("locationId") || safe.containsKey("location_id")
+                ? parseLongOrNull(safe.get("locationId") != null ? safe.get("locationId") : safe.get("location_id"))
+                : null;
 
         Long userTypeId = null;
         if (rawTypeId != null && !rawTypeId.toString().trim().isEmpty()) {
             try {
                 userTypeId = Long.parseLong(rawTypeId.toString().trim());
-                List<?> validType = entityManager.createNativeQuery(
-                                "SELECT id FROM usertype WHERE id = :id AND status = 1 LIMIT 1")
-                        .setParameter("id", userTypeId)
-                        .getResultList();
+                List<Long> validType = jdbcTemplate.queryForList(
+                        "SELECT id FROM usertype WHERE id = ? AND status = 1 LIMIT 1",
+                        Long.class,
+                        userTypeId
+                );
                 if (validType.isEmpty()) {
                     return new ServiceResponse(400, "User type ID not found in usertype table: " + userTypeId);
                 }
@@ -243,87 +316,131 @@ public class UserService {
             }
         }
 
-        StringBuilder sql = new StringBuilder("UPDATE user_name SET updated_by = :updatedBy, updated_datetime = :updatedDatetime");
-        if (username != null) sql.append(", username = :username");
-        if (emailId != null) sql.append(", email_id = :emailId");
-        if (!rawPassword.isBlank()) sql.append(", password_hash = :passwordHash");
-        if (userTypeId != null) sql.append(", user_type = :userType");
-        if (body.get("isActive") != null) sql.append(", is_active = :isActive");
-        sql.append(" WHERE userid = :id");
+        StringBuilder sql = new StringBuilder("UPDATE user_name SET updated_by = ?, updated_datetime = ?");
+        List<Object> params = new ArrayList<>();
+        params.add(actorName);
+        params.add(now);
 
-        Query q = entityManager.createNativeQuery(sql.toString());
-        q.setParameter("updatedBy", safeActor);
-        q.setParameter("updatedDatetime", now);
-        q.setParameter("id", id);
-        if (username != null) q.setParameter("username", username);
-        if (emailId != null) q.setParameter("emailId", emailId);
-        if (!rawPassword.isBlank()) q.setParameter("passwordHash", sha256(rawPassword));
-        if (userTypeId != null) q.setParameter("userType", userTypeId);
-        if (body.get("isActive") != null) {
+        if (username != null) {
+            sql.append(", username = ?");
+            params.add(username);
+        }
+        if (emailId != null) {
+            sql.append(", email_id = ?");
+            params.add(emailId);
+        }
+        if (!rawPassword.isBlank()) {
+            sql.append(", password_hash = ?");
+            params.add(sha256(rawPassword));
+        }
+        if (userTypeId != null) {
+            sql.append(", user_type = ?");
+            params.add(userTypeId);
+        }
+        if (safe.containsKey("locationId") || safe.containsKey("location_id")) {
+            sql.append(", location_id = ?");
+            params.add(locationId);
+        }
+        if (safe.get("isActive") != null) {
             int act = 1;
             try {
-                act = Integer.parseInt(body.get("isActive").toString().trim()) == 0 ? 0 : 1;
+                act = Integer.parseInt(safe.get("isActive").toString().trim()) == 0 ? 0 : 1;
             } catch (Exception ignored) {
             }
-            q.setParameter("isActive", act);
+            sql.append(", is_active = ?");
+            params.add(act);
         }
 
-        int updated = q.executeUpdate();
+        sql.append(" WHERE userid = ?");
+        params.add(id);
+
+        int updated = jdbcTemplate.update(sql.toString(), params.toArray());
         if (updated == 0) {
             return new ServiceResponse(404, "User not found: " + id);
         }
         return new ServiceResponse(200, Map.of("userid", id, "status", "updated"));
     }
 
-    @Transactional
     public ServiceResponse delete(Long id, Integer actor) {
-        Integer safeActor = actor;
-        Query q = entityManager.createNativeQuery(
-                "UPDATE user_name SET is_deleted = 1, is_active = 0, updated_by = :updatedBy, updated_datetime = :updatedDatetime WHERE userid = :id");
-        q.setParameter("updatedBy", safeActor);
-        q.setParameter("updatedDatetime", Timestamp.valueOf(LocalDateTime.now()));
-        q.setParameter("id", id);
-        int updated = q.executeUpdate();
+        if (id == null) {
+            return new ServiceResponse(400, "Invalid user ID.");
+        }
+        String actorName = resolveActorName(actor);
+        int updated = jdbcTemplate.update(
+                "UPDATE user_name SET is_deleted = 1, is_active = 0, updated_by = ?, updated_datetime = ? WHERE userid = ?",
+                actorName,
+                Timestamp.valueOf(LocalDateTime.now()),
+                id
+        );
         if (updated == 0) {
             return new ServiceResponse(404, "User not found: " + id);
         }
         return new ServiceResponse(200, "Deleted");
     }
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
     public List getUserTypes() {
         List result = new ArrayList<>();
         try {
-            List<Object[]> rows = entityManager.createNativeQuery(
-                            "SELECT id, user_type, COALESCE(status, 1) FROM usertype WHERE COALESCE(status, 1) = 1 ORDER BY id ASC")
-                    .getResultList();
-            for (Object[] r : rows) {
-                if (r == null || r[0] == null) continue;
+            String sql = """
+                    SELECT id, user_type, COALESCE(status, 1) AS st
+                    FROM usertype
+                    WHERE COALESCE(status, 1) = 1
+                    ORDER BY id ASC
+                    """;
+            jdbcTemplate.query(sql, (rs) -> {
+                Object idObj = rs.getObject("id");
+                if (idObj == null) return;
+                Object stObj = rs.getObject("st");
                 int st = 1;
-                if (r.length > 2 && r[2] != null) {
-                    if (r[2] instanceof Boolean b) st = b ? 1 : 0;
-                    else if (r[2] instanceof Number n) st = n.intValue();
-                    else
-                        st = "1".equals(r[2].toString().trim()) || "true".equalsIgnoreCase(r[2].toString().trim()) ? 1 : 0;
+                if (stObj != null) {
+                    if (stObj instanceof Boolean b) st = b ? 1 : 0;
+                    else if (stObj instanceof Number n) st = n.intValue();
+                    else st = ("1".equals(stObj.toString().trim()) || "true".equalsIgnoreCase(stObj.toString().trim())) ? 1 : 0;
                 }
                 Map<String, Object> map = new LinkedHashMap<>();
-                map.put("id", ((Number) r[0]).longValue());
-                map.put("userType", r[1] != null ? String.valueOf(r[1]).trim() : "");
+                map.put("id", ((Number) idObj).longValue());
+                map.put("userType", rs.getString("user_type") != null ? rs.getString("user_type").trim() : "");
                 map.put("status", st);
                 result.add(map);
-            }
+            });
         } catch (Exception ex) {
             ex.printStackTrace();
         }
         return result;
     }
 
+    private String resolveActorName(Integer actorId) {
+        if (actorId == null) return null;
+        try {
+            List<String> names = jdbcTemplate.queryForList(
+                    "SELECT username FROM user_name WHERE userid = ? LIMIT 1",
+                    String.class,
+                    actorId
+            );
+            if (!names.isEmpty() && names.get(0) != null && !names.get(0).isBlank()) {
+                return names.get(0).trim();
+            }
+        } catch (Exception ignored) {
+        }
+        return String.valueOf(actorId);
+    }
+
+    private Long parseLongOrNull(Object val) {
+        if (val == null) return null;
+        try {
+            String s = val.toString().trim();
+            return s.isEmpty() ? null : Long.valueOf(s);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
     private String sha256(String input) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] hash = md.digest(input.getBytes(StandardCharsets.UTF_8));
+            byte[] digest = md.digest(input.getBytes(StandardCharsets.UTF_8));
             StringBuilder sb = new StringBuilder();
-            for (byte b : hash) sb.append(String.format("%02x", b));
+            for (byte b : digest) sb.append(String.format("%02x", b));
             return sb.toString();
         } catch (Exception e) {
             return input;

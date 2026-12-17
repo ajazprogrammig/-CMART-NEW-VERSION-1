@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Username Report - C Mart</title>
+    <link rel="stylesheet" href="/css/welcome.css">
+    <link rel="stylesheet" href="/css/report_username.css">
+</head>
+<body>
+<header class="cmart-topbar">
+    <div class="cmart-left-nav">
+        <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
+
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Add ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/welcome.html#Barcode" class="cmart-menu-item" data-page="Barcode">QR code</a>
+                <a href="/suppliers/add" class="cmart-menu-item" data-page="Supplier">Supplier</a>
+                <a href="/welcome.html#Location" class="cmart-menu-item" data-page="Location">Location</a>
+                <a href="/welcome.html#Category" class="cmart-menu-item" data-page="Category">Category</a>
+                <a href="/welcome.html#Brand" class="cmart-menu-item" data-page="Brand">Brand</a>
+                <a href="/username/add" class="cmart-menu-item" data-page="Username">Username</a>
+            </div>
+        </div>
+
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Report ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/welcome.html#Barcode2" class="cmart-menu-item" data-page="Barcode2">QR Code</a>
+                <a href="/suppliers/report" class="cmart-menu-item" data-page="Supplier2">Supplier</a>
+                <a href="/welcome.html#Location2" class="cmart-menu-item" data-page="Location2">Location</a>
+                <a href="/welcome.html#Category2" class="cmart-menu-item" data-page="Category2">Category</a>
+                <a href="/welcome.html#Brand2" class="cmart-menu-item" data-page="Brand2">Brand</a>
+                <a href="/username/report" class="cmart-menu-item active" data-page="Username2">Username</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="cmart-right-nav">
+        <a href="/welcome.html" id="topHomeLink" class="nav-pill">Home</a>
+        <a href="/welcome.html#Barcode" class="btn-blue" data-page="Barcode">Go to QR Code Generator</a>
+        <a href="/welcome.html#SaleProduct" class="btn-green" data-page="SaleProduct">Sale Product</a>
+        <button type="button" id="logoutBtn" class="logout-pill">Logout</button>
+    </div>
+</header>
+
+<main class="cmart-main">
+    <div id="reportUsernameRoot" class="cmart-rep-usr-wrap">
+        <div class="cmart-rep-usr-card">
+            <div class="cmart-rep-usr-head">
+                <h2>Saved Usernames Report</h2>
+                <div id="repUsrFilterDd" style="min-width: 240px;"></div>
+            </div>
+
+            <div class="cmart-rep-usr-tbl-wrap">
+                <table class="cmart-rep-usr-tbl">
+                    <thead>
+                    <tr>
+                        <th>Username</th>
+                        <th>Email ID</th>
+                        <th>Location</th>
+                        <th>Status</th>
+                        <th>Created By</th>
+                        <th>Created Time</th>
+                        <th>Updated By</th>
+                        <th>Updated Time</th>
+                    </tr>
+                    </thead>
+                    <tbody id="repUsrTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</main>
+
+<script src="/js/dropdown.js"></script>
+<script src="/js/report/report_username.js"></script>
+</body>
+</html>

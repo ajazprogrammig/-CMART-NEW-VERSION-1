@@ -1,0 +1,132 @@
+.cmart-rep-sup-wrap {
+    max-width: 1180px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.cmart-rep-sup-card {
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 22px 26px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.06);
+    border: 1px solid #e5e7eb;
+}
+
+.cmart-rep-sup-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+
+.cmart-rep-sup-card h2 {
+    font-size: 21px;
+    margin: 0 0 4px;
+    color: #111827;
+}
+
+.cmart-rep-sup-sub {
+    font-size: 13px;
+    color: #4b5563;
+    margin: 0;
+}
+
+.cmart-rep-sup-controls {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.cmart-rep-sup-search {
+    min-width: 240px;
+    padding: 9px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 13px;
+    background: #f8fafc;
+    color: #111827;
+}
+
+.cmart-rep-sup-search:focus {
+    outline: none;
+    border-color: #2563eb;
+    background: #ffffff;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.cmart-rep-sup-btn {
+    background: #2563eb;
+    color: #ffffff;
+    border: none;
+    padding: 9px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cmart-rep-sup-btn:hover {
+    background: #1d4ed8;
+}
+
+.cmart-rep-sup-tbl-wrap {
+    overflow-x: auto;
+    margin-top: 8px;
+}
+
+.cmart-rep-sup-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.cmart-rep-sup-tbl th,
+.cmart-rep-sup-tbl td {
+    padding: 10px 12px;
+    border-bottom: 1px solid #e5e7eb;
+    text-align: left;
+    color: #111827;
+}
+
+.cmart-rep-sup-tbl th {
+    background: #f9fafb;
+    font-weight: 700;
+    color: #374151;
+}
+
+.cmart-rep-sup-tbl tbody tr:hover {
+    background: #f8fafc;
+}
+
+.cmart-rep-sup-io-box {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-top: 14px;
+}
+
+.cmart-rep-sup-io-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #93c5fd;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.cmart-rep-sup-io-pre {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: Consolas, Monaco, "Courier New", monospace;
+    max-height: 200px;
+    overflow-y: auto;
+}

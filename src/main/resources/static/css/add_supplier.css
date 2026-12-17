@@ -1,0 +1,129 @@
+.cmart-add-sup-wrap {
+    max-width: 1120px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.cmart-add-sup-card {
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 24px 28px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.06);
+    border: 1px solid #e5e7eb;
+}
+
+.cmart-add-sup-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+}
+
+.cmart-add-sup-card h2 {
+    font-size: 22px;
+    margin: 0;
+    color: #111827;
+}
+
+.cmart-add-sup-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+}
+
+@media (max-width: 860px) {
+    .cmart-add-sup-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.cmart-add-sup-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.cmart-add-sup-field label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #374151;
+}
+
+.cmart-add-sup-field input,
+.cmart-add-sup-field select {
+    padding: 10px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    font-size: 14px;
+    background: #ffffff;
+    color: #111827;
+}
+
+.cmart-add-sup-field input:focus,
+.cmart-add-sup-field select:focus {
+    outline: none;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.cmart-add-sup-field input.invalid,
+.cmart-add-sup-field select.invalid {
+    border-color: #dc2626;
+    background: #fef2f2;
+}
+
+.cmart-add-sup-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.cmart-add-sup-btn-save {
+    background: #2563eb;
+    color: #ffffff;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cmart-add-sup-btn-save:hover {
+    background: #1d4ed8;
+}
+
+.cmart-add-sup-btn-clr {
+    background: #e5e7eb;
+    color: #111827;
+    border: none;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cmart-add-sup-btn-clr:hover {
+    background: #d1d5db;
+}
+
+.cmart-add-sup-msg {
+    margin-top: 14px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    background: #ecfdf5;
+    color: #065f46;
+    word-break: break-word;
+    white-space: pre-line;
+}
+
+.cmart-add-sup-msg.err {
+    background: #fee2e2;
+    color: #991b1b;
+}

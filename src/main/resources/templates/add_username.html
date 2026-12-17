@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Add Login User - C-Mart</title>
+    <link rel="stylesheet" href="/css/welcome.css">
+    <link rel="stylesheet" href="/css/add_username.css">
+</head>
+<body>
+<header class="cmart-topbar">
+    <div class="cmart-left-nav">
+        <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
+
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Add ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/welcome.html#Barcode" class="cmart-menu-item" data-page="Barcode">QR code</a>
+                <a href="/suppliers/add" class="cmart-menu-item" data-page="Supplier">Supplier</a>
+                <a href="/welcome.html#Location" class="cmart-menu-item" data-page="Location">Location</a>
+                <a href="/welcome.html#Category" class="cmart-menu-item" data-page="Category">Category</a>
+                <a href="/welcome.html#Brand" class="cmart-menu-item" data-page="Brand">Brand</a>
+                <a href="/username/add" class="cmart-menu-item active" data-page="Username">Username</a>
+            </div>
+        </div>
+
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Report ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/welcome.html#Barcode2" class="cmart-menu-item" data-page="Barcode2">QR Code</a>
+                <a href="/suppliers/report" class="cmart-menu-item" data-page="Supplier2">Supplier</a>
+                <a href="/welcome.html#Location2" class="cmart-menu-item" data-page="Location2">Location</a>
+                <a href="/welcome.html#Category2" class="cmart-menu-item" data-page="Category2">Category</a>
+                <a href="/welcome.html#Brand2" class="cmart-menu-item" data-page="Brand2">Brand</a>
+                <a href="/username/report" class="cmart-menu-item" data-page="Username2">Username</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="cmart-right-nav">
+        <a href="/welcome.html" id="topHomeLink" class="nav-pill">Home</a>
+        <a href="/welcome.html#Barcode" class="btn-blue" data-page="Barcode">Go to QR Code Generator</a>
+        <a href="/welcome.html#SaleProduct" class="btn-green" data-page="SaleProduct">Sale Product</a>
+        <button type="button" id="logoutBtn" class="logout-pill">Logout</button>
+    </div>
+</header>
+
+<main class="cmart-main">
+    <div class="cmart-add-usr-wrap">
+        <div class="cmart-add-usr-card">
+            <div class="cmart-add-usr-head">
+                <h2>Add Login User</h2>
+                <p>Create login credentials for C-Mart</p>
+            </div>
+
+            <form id="addUsernameForm" novalidate>
+                <div class="cmart-add-usr-grid">
+                    <div class="cmart-add-usr-field">
+                        <label for="addUsrName">Username *</label>
+                        <input type="text" id="addUsrName" name="username" placeholder="Enter username" required>
+                    </div>
+
+                    <div class="cmart-add-usr-field">
+                        <label for="addUsrEmail">Email ID *</label>
+                        <input type="email" id="addUsrEmail" name="emailId" placeholder="name@example.com" required>
+                    </div>
+
+                    <div class="cmart-add-usr-field">
+                        <label for="addUsrPassword">Password *</label>
+                        <input type="password" id="addUsrPassword" name="password" placeholder="Enter password" required>
+                    </div>
+
+                    <div class="cmart-add-usr-field">
+                        <label for="addUsrType">User Type *</label>
+                        <select id="addUsrType" name="userTypeId" required>
+                            <option value="">-- Select User Type --</option>
+                        </select>
+                    </div>
+
+                    <div class="cmart-add-usr-field cmart-add-usr-span-2">
+                        <label for="addUsrLocationDd">Location *</label>
+                        <div id="addUsrLocationDd"></div>
+                    </div>
+                </div>
+
+                <div class="cmart-add-usr-active-row">
+                    <label class="cmart-add-usr-check">
+                        <input type="checkbox" id="addUsrActive" name="isActive" checked>
+                        <span>Active</span>
+                    </label>
+                </div>
+
+                <div class="cmart-add-usr-actions">
+                    <button type="submit" id="addUsrSubmitBtn" class="cmart-add-usr-btn-save">Save User</button>
+                    <button type="button" id="addUsrClearBtn" class="cmart-add-usr-btn-clr">Clear</button>
+                </div>
+            </form>
+
+            <div id="addUsrMsg" class="cmart-add-usr-msg" style="display:none;"></div>
+        </div>
+    </div>
+</main>
+
+<script src="/js/dropdown.js"></script>
+<script src="/js/add/add_username.js"></script>
+</body>
+</html>
