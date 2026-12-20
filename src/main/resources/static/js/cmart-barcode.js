@@ -1,3 +1,4 @@
+/*
 window.CmartBarcodeModule = (() => {
     function mount(viewPort) {
         const css = `
@@ -609,4 +610,4 @@ window.CmartBarcodeModule = (() => {
     }
 
     return { mount };
-})();
+})();*/

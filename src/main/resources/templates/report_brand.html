@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Brand Report - C-Mart</title>
+    <link rel="stylesheet" href="/css/welcome.css">
+    <link rel="stylesheet" href="/css/report_brand.css">
+</head>
+<body>
+<header class="cmart-topbar">
+    <div class="cmart-left-nav">
+        <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
+
+        <!-- Hover Dropdown 1: Add -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Add ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/add" class="cmart-menu-item" data-page="Barcode">Product</a>
+                <a href="/suppliers/add" class="cmart-menu-item" data-page="Supplier">Supplier</a>
+                <a href="/location/add" class="cmart-menu-item" data-page="Location">Location</a>
+                <a href="/category/add" class="cmart-menu-item" data-page="Category">Category</a>
+                <a href="/brand/add" class="cmart-menu-item" data-page="Brand">Brand</a>
+                <a href="/username/add" class="cmart-menu-item" data-page="Username">Username</a>
+            </div>
+        </div>
+
+        <!-- Hover Dropdown 2: Report -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Report ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/sale" class="cmart-menu-item">Product</a>
+                <a href="/username/sale" class="cmart-menu-item">Username</a>
+                <a href="/supplier/sale" class="cmart-menu-item">Supplier</a>
+                <a href="/category/sale" class="cmart-menu-item">Category</a>
+                <a href="/brand/sale" class="cmart-menu-item">Brand</a>
+                <a href="/location/sale" class="cmart-menu-item">Location</a>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="cmart-right-nav">
+        <a href="/welcome.html" id="topHomeLink" class="nav-pill active">Home</a>
+        <a href="/welcome.html#Barcode" class="btn-blue" data-page="Barcode">Add Product</a>
+        <a href="/welcome.html#SaleProduct" class="btn-green" data-page="SaleProduct">Sale Product</a>
+        <button type="button" id="logoutBtn" class="logout-pill">Logout</button>
+    </div>
+</header>
+
+<main class="cmart-main">
+    <div class="brd-rep-wrap">
+        <div class="prd-report-card">
+            <div class="brd-rep-head">
+                <h2 class="prd-report-title">Brand Report</h2>
+                <a href="/brand/add" class="btn-blue">+ Add / Update Brand</a>
+            </div>
+
+            <div class="brd-rep-filters">
+                <input type="text" id="repBrandName" placeholder="Brand name...">
+                <input type="text" id="repBrandCode" placeholder="Brand code...">
+                <select id="repBrandStatus">
+                    <option value="">All Status</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                </select>
+                <input type="date" id="repFromDate">
+                <input type="date" id="repToDate">
+                <button type="button" id="repSearchBtn" class="prd-search-btn">Search</button>
+                <button type="button" id="repResetBtn" class="brd-rep-reset">Reset</button>
+                <button type="button" id="repPrintBtn" class="brd-rep-reset">Print</button>
+            </div>
+
+            <div class="prd-table-scroll">
+                <table class="cmart-report-table brd-rep-table" id="brdReportTable">
+                    <thead>
+                    <tr>
+                        <th>SR.NO.</th>
+                        <th>Brand ID</th>
+                        <th>Code</th>
+                        <th>Brand Name</th>
+                        <th>Status</th>
+                        <th>Created By</th>
+                        <th>Created At</th>
+                        <th>Updated By</th>
+                        <th>Updated At</th>
+                    </tr>
+                    </thead>
+                    <tbody id="brdReportTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</main>
+
+<script src="/js/report/report_brand.js"></script>
+</body>
+</html>

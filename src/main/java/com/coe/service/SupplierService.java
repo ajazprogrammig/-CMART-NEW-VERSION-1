@@ -1,9 +1,11 @@
 package com.coe.service;
 
 import com.coe.entity.Supplier;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -16,117 +18,152 @@ public class SupplierService {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    @SuppressWarnings("rawtypes")
     public List getSupplierRowsWithLocation() {
-        return Supplier.findSupplierRowsWithLocation(jdbcTemplate);
+        return getSupplierRowsWithLocation(null, null, null, null, null, null, null);
     }
 
-    public List<Supplier> getAllActiveSuppliers() {
-        return Supplier.findAllActiveSql(jdbcTemplate);
+    @SuppressWarnings("rawtypes")
+    public List getSupplierRowsWithLocation(String supplierName,
+                                            String supplierCode,
+                                            String mobile,
+                                            String email,
+                                            String status,
+                                            String fromDate,
+                                            String toDate) {
+        return Supplier.findAllSuppliersJdbc(
+                jdbcTemplate, supplierName, supplierCode, mobile, email, status, fromDate, toDate
+        );
     }
 
-    public ServiceResponse createSupplier(Map<String, Object> body, Integer actorId) {
-        Map<String, Object> safeBody = body != null ? body : Map.of();
-
-        Supplier supplier = new Supplier();
-        supplier.setSupplierName(toStringOrNull(safeBody.get("supplierName")));
-        supplier.setSupplierCode(toStringOrNull(safeBody.get("supplierCode")));
-        supplier.setContactPerson(toStringOrNull(safeBody.get("contactPerson")));
-        supplier.setMobile(toStringOrNull(safeBody.get("mobile")));
-        supplier.setEmail(toStringOrNull(safeBody.get("email")));
-        supplier.setLocationId(parseLongOrNull(safeBody.get("locationId")));
-        supplier.setCreatedBy(actorId);
-
-        List<String> errors = supplier.validate(true);
-        if (!errors.isEmpty()) {
-            return new ServiceResponse(400, Map.of(
-                    "success", false,
-                    "message", String.join(" ", errors),
-                    "errors", errors
-            ));
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public ServiceResponse createSupplier(Map body, Integer actorId) {
+        String name = str(body, "supplierName", "supplier_name", "name");
+        if (name.isEmpty()) {
+            return new ServiceResponse(400, Map.of("message", "Supplier name is required."));
         }
 
-        Supplier existing = Supplier.findActiveByNameIgnoreCaseSql(jdbcTemplate, supplier.getSupplierName());
-        if (existing != null) {
-            return new ServiceResponse(200, existing);
+        String code = str(body, "supplierCode", "supplier_code");
+        if (code.isEmpty()) {
+            code = Supplier.nextSupplierCode(jdbcTemplate);
         }
 
-        Supplier saved = supplier.insertSql(jdbcTemplate, actorId);
-        return new ServiceResponse(200, saved);
+        String contactPerson = str(body, "contactPerson", "contact_person");
+        String mobile = str(body, "mobile");
+        String email = str(body, "email");
+        long locationId = parseLong(body, 1L, "locationId", "location_id");
+        int isActive = parseActive(body, 1);
+        long actor = (actorId != null && actorId > 0) ? actorId : 1L;
+
+        try {
+            Supplier.insertSupplierJdbc(
+                    jdbcTemplate, name, code, contactPerson, mobile, email, locationId, isActive, actor
+            );
+        } catch (DuplicateKeyException ex) {
+            return new ServiceResponse(409, Map.of("message", "Supplier code already exists."));
+        }
+
+        Long id = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        Map out = new LinkedHashMap();
+        out.put("supplierId", id);
+        out.put("supplierCode", code);
+        out.put("supplierName", name);
+        out.put("contactPerson", contactPerson);
+        out.put("mobile", mobile);
+        out.put("email", email);
+        out.put("locationId", locationId);
+        out.put("isActive", isActive);
+        out.put("message", "Supplier saved.");
+        return new ServiceResponse(200, out);
     }
 
-    public ServiceResponse updateSupplier(Long id, Map<String, Object> body, Integer actorId) {
-        if (id == null) {
-            return new ServiceResponse(400, "Invalid supplier ID");
-        }
-        Supplier existing = Supplier.findByIdSql(jdbcTemplate, id);
-        if (existing == null) {
-            return new ServiceResponse(404, "Supplier not found: " + id);
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public ServiceResponse updateSupplier(long id, Map body, Integer actorId) {
+        String name = str(body, "supplierName", "supplier_name", "name");
+        if (name.isEmpty()) {
+            return new ServiceResponse(400, Map.of("message", "Supplier name is required."));
         }
 
-        Map<String, Object> safeBody = body != null ? body : Map.of();
+        String code = str(body, "supplierCode", "supplier_code");
+        String contactPerson = str(body, "contactPerson", "contact_person");
+        String mobile = str(body, "mobile");
+        String email = str(body, "email");
+        long locationId = parseLong(body, 1L, "locationId", "location_id");
+        int isActive = parseActive(body, 1);
+        long actor = (actorId != null && actorId > 0) ? actorId : 1L;
 
-        if (safeBody.containsKey("supplierName")) {
-            existing.setSupplierName(toStringOrNull(safeBody.get("supplierName")));
+        int updated;
+        try {
+            updated = Supplier.updateSupplierJdbc(
+                    jdbcTemplate, id, name, code, contactPerson, mobile, email, locationId, isActive, actor
+            );
+        } catch (DuplicateKeyException ex) {
+            return new ServiceResponse(409, Map.of("message", "Supplier code already exists."));
         }
-        if (safeBody.containsKey("supplierCode")) {
-            String code = toStringOrNull(safeBody.get("supplierCode"));
-            if (code != null) {
-                existing.setSupplierCode(code.toUpperCase());
+
+        if (updated == 0) {
+            return new ServiceResponse(404, Map.of("message", "Supplier not found: " + id));
+        }
+
+        Map out = new LinkedHashMap();
+        out.put("supplierId", id);
+        out.put("supplierCode", code);
+        out.put("supplierName", name);
+        out.put("contactPerson", contactPerson);
+        out.put("mobile", mobile);
+        out.put("email", email);
+        out.put("locationId", locationId);
+        out.put("isActive", isActive);
+        out.put("message", "Supplier updated.");
+        return new ServiceResponse(200, out);
+    }
+
+    public ServiceResponse deleteSupplier(long id, Integer actorId) {
+        long actor = (actorId != null && actorId > 0) ? actorId : 1L;
+        int deleted = Supplier.softDeleteSupplierJdbc(jdbcTemplate, id, actor);
+        if (deleted == 0) {
+            return new ServiceResponse(404, Map.of("message", "Supplier not found: " + id));
+        }
+        return new ServiceResponse(200, Map.of("deleted", true, "supplierId", id));
+    }
+
+    @SuppressWarnings("rawtypes")
+    private String str(Map body, String... keys) {
+        if (body == null) return "";
+        for (String k : keys) {
+            Object v = body.get(k);
+            if (v != null && !v.toString().trim().isEmpty()) {
+                return v.toString().trim();
             }
         }
-        if (safeBody.containsKey("contactPerson")) {
-            existing.setContactPerson(toStringOrNull(safeBody.get("contactPerson")));
-        }
-        if (safeBody.containsKey("mobile")) {
-            existing.setMobile(toStringOrNull(safeBody.get("mobile")));
-        }
-        if (safeBody.containsKey("email")) {
-            existing.setEmail(toStringOrNull(safeBody.get("email")));
-        }
-        if (safeBody.containsKey("locationId")) {
-            existing.setLocationId(parseLongOrNull(safeBody.get("locationId")));
-        }
-
-        existing.setUpdatedBy(actorId);
-
-        List<String> errors = existing.validate(true);
-        if (!errors.isEmpty()) {
-            return new ServiceResponse(400, Map.of(
-                    "success", false,
-                    "message", String.join(" ", errors),
-                    "errors", errors
-            ));
-        }
-
-        return new ServiceResponse(200, existing.updateSql(jdbcTemplate, actorId));
+        return "";
     }
 
-    public ServiceResponse deleteSupplier(Long id, Integer actorId) {
-        if (id == null) {
-            return new ServiceResponse(400, "Invalid supplier ID");
+    @SuppressWarnings("rawtypes")
+    private long parseLong(Map body, long fallback, String... keys) {
+        if (body == null) return fallback;
+        for (String k : keys) {
+            Object v = body.get(k);
+            if (v != null && !v.toString().trim().isEmpty()) {
+                try {
+                    return Long.parseLong(v.toString().trim());
+                } catch (NumberFormatException ignored) {
+                }
+            }
         }
-        Supplier existing = Supplier.findByIdSql(jdbcTemplate, id);
-        if (existing == null) {
-            return new ServiceResponse(404, "Supplier not found: " + id);
-        }
-        boolean deleted = existing.softDeleteSql(jdbcTemplate, id, actorId);
-        return deleted
-                ? new ServiceResponse(200, "Deleted")
-                : new ServiceResponse(500, "Failed to delete supplier");
+        return fallback;
     }
 
-    private Long parseLongOrNull(Object val) {
-        if (val == null) return null;
-        try {
-            return Long.valueOf(val.toString().trim());
-        } catch (NumberFormatException ex) {
-            return null;
-        }
-    }
-
-    private String toStringOrNull(Object val) {
-        if (val == null) return null;
-        String s = val.toString().trim();
-        return s.isEmpty() ? null : s;
+    @SuppressWarnings("rawtypes")
+    private int parseActive(Map body, int fallback) {
+        if (body == null) return fallback;
+        Object raw = body.containsKey("isActive") ? body.get("isActive")
+                : (body.containsKey("is_active") ? body.get("is_active") : body.get("active"));
+        if (raw == null) return fallback;
+        if (raw instanceof Boolean b) return b ? 1 : 0;
+        if (raw instanceof Number n) return n.intValue() == 0 ? 0 : 1;
+        String s = raw.toString().trim().toLowerCase();
+        if ("0".equals(s) || "false".equals(s) || "inactive".equals(s)) return 0;
+        return 1;
     }
 }

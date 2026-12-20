@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Add / Update Category - C-Mart</title>
+    <link rel="stylesheet" href="/css/welcome.css">
+    <link rel="stylesheet" href="/css/add_category.css">
+</head>
+<body>
+<header class="cmart-topbar">
+    <div class="cmart-left-nav">
+        <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
+
+        <!-- Hover Dropdown 1: Add -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Add ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/add" class="cmart-menu-item" data-page="Barcode">Product</a>
+                <a href="/suppliers/add" class="cmart-menu-item" data-page="Supplier">Supplier</a>
+                <a href="/location/add" class="cmart-menu-item" data-page="Location">Location</a>
+                <a href="/category/add" class="cmart-menu-item" data-page="Category">Category</a>
+                <a href="/brand/add" class="cmart-menu-item" data-page="Brand">Brand</a>
+                <a href="/username/add" class="cmart-menu-item" data-page="Username">Username</a>
+            </div>
+        </div>
+
+        <!-- Hover Dropdown 2: Report -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Report ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/sale" class="cmart-menu-item">Product</a>
+                <a href="/username/sale" class="cmart-menu-item">Username</a>
+                <a href="/supplier/sale" class="cmart-menu-item">Supplier</a>
+                <a href="/category/sale" class="cmart-menu-item">Category</a>
+                <a href="/brand/sale" class="cmart-menu-item">Brand</a>
+                <a href="/location/sale" class="cmart-menu-item">Location</a>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="cmart-right-nav">
+        <a href="/welcome.html" id="topHomeLink" class="nav-pill active">Home</a>
+        <a href="/welcome.html#Barcode" class="btn-blue" data-page="Barcode">Add Product</a>
+        <a href="/welcome.html#SaleProduct" class="btn-green" data-page="SaleProduct">Sale Product</a>
+        <button type="button" id="logoutBtn" class="logout-pill">Logout</button>
+    </div>
+</header>
+
+<div class="cat-subbar">
+    <div class="cat-subbar-inner">
+        <div class="cat-mode-switch" role="group" aria-label="Category Mode">
+            <button type="button" id="catModeAddBtn" class="cat-mode-btn active" aria-pressed="true">Add</button>
+            <button type="button" id="catModeUpdateBtn" class="cat-mode-btn" aria-pressed="false">Update</button>
+        </div>
+    </div>
+</div>
+
+<main class="cmart-main">
+    <div class="cat-wrap">
+        <!-- ADD MODE CARD -->
+        <div id="catAddCard" class="cat-card">
+            <div class="cat-header">
+                <h2>Add Category</h2>
+            </div>
+
+            <form id="catAddForm" novalidate>
+                <div class="cat-row">
+                    <label for="catNameInput">Category Name *</label>
+                    <input type="text" id="catNameInput" placeholder="Enter category name" required>
+                </div>
+                <div class="cat-row">
+                    <label for="catCodeInput">Category Code</label>
+                    <input type="text" id="catCodeInput" placeholder="Auto-generated if blank (e.g. CAT-001)">
+                </div>
+                <div class="cat-row">
+                    <label for="catStatusSelect">Status</label>
+                    <select id="catStatusSelect">
+                        <option value="1" selected>Active</option>
+                        <option value="0">Inactive</option>
+                    </select>
+                </div>
+                <div class="cat-actions">
+                    <button type="submit" id="catSubmitBtn" class="btn-blue">Save Category</button>
+                    <button type="button" id="catClearBtn" class="cat-secondary-btn">Clear</button>
+                    <a href="/category/report" class="cat-link-btn" onclick="window.location.href='/category/report'; return false;">View Report</a>
+                </div>
+            </form>
+            <div id="catMsg" class="cat-msg" style="display:none;"></div>
+        </div>
+
+        <!-- UPDATE MODE SECTION -->
+        <div id="catUpdateSection" class="cat-card cat-update-card" style="display:none;">
+            <div class="cat-header">
+                <h2>Update Category</h2>
+            </div>
+
+            <div class="cat-filter-bar">
+                <input type="text" id="catSearchName" placeholder="Search category name...">
+                <input type="text" id="catSearchCode" placeholder="Search code...">
+                <select id="catSearchStatus">
+                    <option value="">All Status</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                </select>
+                <button type="button" id="catReloadBtn" class="btn-blue">Search</button>
+                <button type="button" id="catResetFilterBtn" class="cat-secondary-btn">Reset</button>
+            </div>
+
+            <div class="prd-table-scroll">
+                <table class="cmart-report-table cat-table" id="catUpdateTable">
+                    <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Code</th>
+                        <th>Category Name</th>
+                        <th>Status</th>
+                        <th>Created By</th>
+                        <th>Created At</th>
+                        <th>Action</th>
+                    </tr>
+                    </thead>
+                    <tbody id="catUpdateTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</main>
+
+<!-- EDIT MODAL -->
+<div id="catEditModal" class="cat-modal" style="display:none;">
+    <div class="cat-modal-card">
+        <div class="cat-modal-head">
+            <h3>Update Category</h3>
+            <button type="button" id="catCloseModalBtn" class="cat-close-btn">✕</button>
+        </div>
+        <form id="catEditForm" novalidate>
+            <div class="cat-row">
+                <label for="mCategoryId">Category ID</label>
+                <input type="text" id="mCategoryId" readonly>
+            </div>
+            <div class="cat-row">
+                <label for="mCategoryCode">Category Code</label>
+                <input type="text" id="mCategoryCode">
+            </div>
+            <div class="cat-row">
+                <label for="mCategoryName">Category Name *</label>
+                <input type="text" id="mCategoryName" required>
+            </div>
+            <div class="cat-row">
+                <label for="mCategoryStatus">Status</label>
+                <select id="mCategoryStatus">
+                    <option value="1">Active</option>
+                    <option value="0">Inactive</option>
+                </select>
+            </div>
+            <div class="cat-actions">
+                <button type="submit" id="mCategorySaveBtn" class="btn-blue">Update</button>
+                <button type="button" id="mCategoryCancelBtn" class="cat-secondary-btn">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="/js/add/add_category.js" defer></script>
+</body>
+</html>

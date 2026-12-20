@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Add Login User - C-Mart</title>
+    <title>Add / Update Username - C-Mart</title>
     <link rel="stylesheet" href="/css/welcome.css">
     <link rel="stylesheet" href="/css/add_username.css">
 </head>
@@ -12,96 +12,182 @@
     <div class="cmart-left-nav">
         <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
 
+        <!-- Hover Dropdown 1: Add -->
         <div class="cmart-dropdown">
             <button type="button" class="cmart-dropbtn">Add ▾</button>
             <div class="cmart-dropdown-menu">
-                <a href="/welcome.html#Barcode" class="cmart-menu-item" data-page="Barcode">QR code</a>
+                <a href="/product/add" class="cmart-menu-item" data-page="Barcode">Product</a>
                 <a href="/suppliers/add" class="cmart-menu-item" data-page="Supplier">Supplier</a>
-                <a href="/welcome.html#Location" class="cmart-menu-item" data-page="Location">Location</a>
-                <a href="/welcome.html#Category" class="cmart-menu-item" data-page="Category">Category</a>
-                <a href="/welcome.html#Brand" class="cmart-menu-item" data-page="Brand">Brand</a>
-                <a href="/username/add" class="cmart-menu-item active" data-page="Username">Username</a>
+                <a href="/location/add" class="cmart-menu-item" data-page="Location">Location</a>
+                <a href="/category/add" class="cmart-menu-item" data-page="Category">Category</a>
+                <a href="/brand/add" class="cmart-menu-item" data-page="Brand">Brand</a>
+                <a href="/username/add" class="cmart-menu-item" data-page="Username">Username</a>
             </div>
         </div>
 
+        <!-- Hover Dropdown 2: Report -->
         <div class="cmart-dropdown">
             <button type="button" class="cmart-dropbtn">Report ▾</button>
             <div class="cmart-dropdown-menu">
-                <a href="/welcome.html#Barcode2" class="cmart-menu-item" data-page="Barcode2">QR Code</a>
-                <a href="/suppliers/report" class="cmart-menu-item" data-page="Supplier2">Supplier</a>
-                <a href="/welcome.html#Location2" class="cmart-menu-item" data-page="Location2">Location</a>
-                <a href="/welcome.html#Category2" class="cmart-menu-item" data-page="Category2">Category</a>
-                <a href="/welcome.html#Brand2" class="cmart-menu-item" data-page="Brand2">Brand</a>
-                <a href="/username/report" class="cmart-menu-item" data-page="Username2">Username</a>
+                <a href="/product/sale" class="cmart-menu-item">Product</a>
+                <a href="/username/sale" class="cmart-menu-item">Username</a>
+                <a href="/supplier/sale" class="cmart-menu-item">Supplier</a>
+                <a href="/category/sale" class="cmart-menu-item">Category</a>
+                <a href="/brand/sale" class="cmart-menu-item">Brand</a>
+                <a href="/location/sale" class="cmart-menu-item">Location</a>
             </div>
         </div>
+
     </div>
 
     <div class="cmart-right-nav">
-        <a href="/welcome.html" id="topHomeLink" class="nav-pill">Home</a>
-        <a href="/welcome.html#Barcode" class="btn-blue" data-page="Barcode">Go to QR Code Generator</a>
+        <a href="/welcome.html" id="topHomeLink" class="nav-pill active">Home</a>
+        <a href="/welcome.html#Barcode" class="btn-blue" data-page="Barcode">Add Product</a>
         <a href="/welcome.html#SaleProduct" class="btn-green" data-page="SaleProduct">Sale Product</a>
         <button type="button" id="logoutBtn" class="logout-pill">Logout</button>
     </div>
 </header>
 
+<div class="usr-subbar">
+    <div class="usr-subbar-inner">
+        <div class="usr-mode-switch" role="group" aria-label="Username Mode">
+            <button type="button" id="usrModeAddBtn" class="usr-mode-btn active" aria-pressed="true">Add</button>
+            <button type="button" id="usrModeUpdateBtn" class="usr-mode-btn" aria-pressed="false">Update</button>
+        </div>
+    </div>
+</div>
+
 <main class="cmart-main">
-    <div class="cmart-add-usr-wrap">
-        <div class="cmart-add-usr-card">
-            <div class="cmart-add-usr-head">
-                <h2>Add Login User</h2>
-                <p>Create login credentials for C-Mart</p>
+    <div class="usr-wrap">
+        <!-- ADD MODE CARD -->
+        <div id="usrAddCard" class="usr-card">
+            <div class="usr-header">
+                <h2>Add Username</h2>
             </div>
 
-            <form id="addUsernameForm" novalidate>
-                <div class="cmart-add-usr-grid">
-                    <div class="cmart-add-usr-field">
-                        <label for="addUsrName">Username *</label>
-                        <input type="text" id="addUsrName" name="username" placeholder="Enter username" required>
-                    </div>
-
-                    <div class="cmart-add-usr-field">
-                        <label for="addUsrEmail">Email ID *</label>
-                        <input type="email" id="addUsrEmail" name="emailId" placeholder="name@example.com" required>
-                    </div>
-
-                    <div class="cmart-add-usr-field">
-                        <label for="addUsrPassword">Password *</label>
-                        <input type="password" id="addUsrPassword" name="password" placeholder="Enter password" required>
-                    </div>
-
-                    <div class="cmart-add-usr-field">
-                        <label for="addUsrType">User Type *</label>
-                        <select id="addUsrType" name="userTypeId" required>
-                            <option value="">-- Select User Type --</option>
-                        </select>
-                    </div>
-
-                    <div class="cmart-add-usr-field cmart-add-usr-span-2">
-                        <label for="addUsrLocationDd">Location *</label>
-                        <div id="addUsrLocationDd"></div>
-                    </div>
+            <form id="usrAddForm" novalidate>
+                <div class="usr-row">
+                    <label for="usrNameInput">Username *</label>
+                    <input type="text" id="usrNameInput" placeholder="Enter username" required>
                 </div>
-
-                <div class="cmart-add-usr-active-row">
-                    <label class="cmart-add-usr-check">
-                        <input type="checkbox" id="addUsrActive" name="isActive" checked>
-                        <span>Active</span>
-                    </label>
+                <div class="usr-row">
+                    <label for="usrEmailInput">Email ID *</label>
+                    <input type="email" id="usrEmailInput" placeholder="Enter email address" required>
                 </div>
-
-                <div class="cmart-add-usr-actions">
-                    <button type="submit" id="addUsrSubmitBtn" class="cmart-add-usr-btn-save">Save User</button>
-                    <button type="button" id="addUsrClearBtn" class="cmart-add-usr-btn-clr">Clear</button>
+                <div class="usr-row">
+                    <label for="usrPasswordInput">Password *</label>
+                    <input type="password" id="usrPasswordInput" placeholder="Enter password" required>
+                </div>
+                <div class="usr-row">
+                    <label for="usrTypeSelect">User Type *</label>
+                    <select id="usrTypeSelect"></select>
+                </div>
+                <div class="usr-row">
+                    <label for="usrLocationSelect">Location *</label>
+                    <select id="usrLocationSelect"></select>
+                </div>
+                <div class="usr-row">
+                    <label for="usrStatusSelect">Status</label>
+                    <select id="usrStatusSelect">
+                        <option value="1" selected>Active</option>
+                        <option value="0">Inactive</option>
+                    </select>
+                </div>
+                <div class="usr-actions">
+                    <button type="submit" id="usrSubmitBtn" class="btn-blue">Save User</button>
+                    <button type="button" id="usrClearBtn" class="usr-secondary-btn">Clear</button>
+                    <a href="/username/report" class="usr-link-btn" onclick="window.location.href='/username/report'; return false;">View Report</a>
                 </div>
             </form>
+            <div id="usrMsg" class="usr-msg" style="display:none;"></div>
+        </div>
 
-            <div id="addUsrMsg" class="cmart-add-usr-msg" style="display:none;"></div>
+        <!-- UPDATE MODE SECTION -->
+        <div id="usrUpdateSection" class="usr-card usr-update-card" style="display:none;">
+            <div class="usr-header">
+                <h2>Update Username</h2>
+            </div>
+
+            <div class="usr-filter-bar">
+                <input type="text" id="usrSearchName" placeholder="Search username...">
+                <input type="text" id="usrSearchEmail" placeholder="Search email...">
+                <select id="usrSearchStatus">
+                    <option value="">All Status</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                </select>
+                <button type="button" id="usrReloadBtn" class="btn-blue">Search</button>
+                <button type="button" id="usrResetFilterBtn" class="usr-secondary-btn">Reset</button>
+            </div>
+
+            <div class="prd-table-scroll">
+                <table class="cmart-report-table usr-table" id="usrUpdateTable">
+                    <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Username</th>
+                        <th>Email ID</th>
+                        <th>User Type</th>
+                        <th>Location</th>
+                        <th>Status</th>
+                        <th>Created At</th>
+                        <th>Action</th>
+                    </tr>
+                    </thead>
+                    <tbody id="usrUpdateTableBody"></tbody>
+                </table>
+            </div>
         </div>
     </div>
 </main>
 
-<script src="/js/dropdown.js"></script>
-<script src="/js/add/add_username.js"></script>
+<!-- EDIT MODAL -->
+<div id="usrEditModal" class="usr-modal" style="display:none;">
+    <div class="usr-modal-card">
+        <div class="usr-modal-head">
+            <h3>Update User</h3>
+            <button type="button" id="usrCloseModalBtn" class="usr-close-btn">✕</button>
+        </div>
+        <form id="usrEditForm" novalidate>
+            <div class="usr-row">
+                <label for="mUserId">User ID</label>
+                <input type="text" id="mUserId" readonly>
+            </div>
+            <div class="usr-row">
+                <label for="mUsername">Username *</label>
+                <input type="text" id="mUsername" required>
+            </div>
+            <div class="usr-row">
+                <label for="mEmailId">Email ID *</label>
+                <input type="email" id="mEmailId" required>
+            </div>
+            <div class="usr-row">
+                <label for="mPassword">New Password</label>
+                <input type="password" id="mPassword" placeholder="Leave blank to keep existing">
+            </div>
+            <div class="usr-row">
+                <label for="mUserType">User Type *</label>
+                <select id="mUserType"></select>
+            </div>
+            <div class="usr-row">
+                <label for="mLocation">Location *</label>
+                <select id="mLocation"></select>
+            </div>
+            <div class="usr-row">
+                <label for="mUserStatus">Status</label>
+                <select id="mUserStatus">
+                    <option value="1">Active</option>
+                    <option value="0">Inactive</option>
+                </select>
+            </div>
+            <div class="usr-actions">
+                <button type="submit" id="mUserSaveBtn" class="btn-blue">Update</button>
+                <button type="button" id="mUserCancelBtn" class="usr-secondary-btn">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="/js/add/add_username.js" defer></script>
 </body>
 </html>

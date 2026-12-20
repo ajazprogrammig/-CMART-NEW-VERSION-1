@@ -332,10 +332,11 @@ public class RequestGateService {
 
     private Set<String> allowedRequestKeysForUri(String uri) {
         if (ApiRoutes.API_CATEGORIES.equals(uri)) {
-            return Set.of("categoryName");
+            return Set.of("categoryName", "categoryCode", "isActive");
         }
         if (ApiRoutes.API_LOCATIONS.equals(uri)) {
-            return Set.of("country", "state", "district", "city", "pincode", "localArea");
+            return Set.of("country", "state", "district", "city", "pincode", "localArea",
+                    "districtCode", "stateCode", "isActive");
         }
         if (ApiRoutes.API_INVENTORY_PRODUCTS_BATCH.equals(uri)) {
             return Set.of("productName", "categoryName", "categoryCode", "brandName", "brandCode", "supplierName", "invoiceNo",
@@ -343,11 +344,15 @@ public class RequestGateService {
                     "profitPercentage", "mrp", "discountPercentage", "saleAmount", "discountPercentOnBatch", "batchAmount");
         }
         if (ApiRoutes.API_SUPPLIERS.equals(uri)) {
-            return Set.of("supplierName", "contactPerson", "mobile", "email", "locationId");
+            return Set.of("supplierName", "supplierCode", "contactPerson", "mobile", "email", "locationId","isActive");
         }
         if (ApiRoutes.API_SALES.equals(uri)) {
             return Set.of("items");
         }
+        if (ApiRoutes.API_BRANDS.equals(uri)) {
+            return Set.of("brandName", "brandCode", "isActive");
+        }
+
         return null;
     }
 

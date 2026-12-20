@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Add / Update Product - C-Mart</title>
+    <link rel="stylesheet" href="/css/welcome.css">
+    <link rel="stylesheet" href="/css/add_product.css">
+</head>
+<body>
+<header class="cmart-topbar">
+    <div class="cmart-left-nav">
+        <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
+
+        <!-- Hover Dropdown 1: Add -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Add ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/add" class="cmart-menu-item" data-page="Barcode">Product</a>
+                <a href="/suppliers/add" class="cmart-menu-item" data-page="Supplier">Supplier</a>
+                <a href="/location/add" class="cmart-menu-item" data-page="Location">Location</a>
+                <a href="/category/add" class="cmart-menu-item" data-page="Category">Category</a>
+                <a href="/brand/add" class="cmart-menu-item" data-page="Brand">Brand</a>
+                <a href="/username/add" class="cmart-menu-item" data-page="Username">Username</a>
+            </div>
+        </div>
+
+        <!-- Hover Dropdown 2: Report -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Report ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/sale" class="cmart-menu-item">Product</a>
+                <a href="/username/sale" class="cmart-menu-item">Username</a>
+                <a href="/supplier/sale" class="cmart-menu-item">Supplier</a>
+                <a href="/category/sale" class="cmart-menu-item">Category</a>
+                <a href="/brand/sale" class="cmart-menu-item">Brand</a>
+                <a href="/location/sale" class="cmart-menu-item">Location</a>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="cmart-right-nav">
+        <a href="/welcome.html" id="topHomeLink" class="nav-pill active">Home</a>
+        <a href="/welcome.html#Barcode" class="btn-blue" data-page="Barcode">Add Product</a>
+        <a href="/welcome.html#SaleProduct" class="btn-green" data-page="SaleProduct">Sale Product</a>
+        <button type="button" id="logoutBtn" class="logout-pill">Logout</button>
+    </div>
+</header>
+
+<div class="qr-subbar">
+    <div class="qr-subbar-inner">
+        <div class="qr-mode-switch" role="group" aria-label="QR Code Mode">
+            <button type="button" id="qrModeAddBtn" class="qr-mode-btn active" aria-pressed="true">Add</button>
+            <button type="button" id="qrModeUpdateBtn" class="qr-mode-btn" aria-pressed="false">Update</button>
+        </div>
+    </div>
+</div>
+
+<main class="cmart-main">
+    <div class="qr-wrap">
+        <div id="qrAddCard" class="qr-card">
+            <div class="qr-header">
+                <h2>Add Product</h2>
+            </div>
+
+            <form id="qrAddForm" novalidate>
+                <div class="qr-grid">
+                    <div class="qr-row">
+                        <label for="qrProductName">Product Name *</label>
+                        <input type="text" id="qrProductName" placeholder="Enter product name" required>
+                    </div>
+                    <div class="qr-row">
+                        <label for="qrInvoiceNo">Invoice No</label>
+                        <input type="text" id="qrInvoiceNo" placeholder="e.g. INV-001">
+                    </div>
+                    <div class="qr-row">
+                        <label for="qrCategorySelect">Category *</label>
+                        <select id="qrCategorySelect"></select>
+                    </div>
+                    <div class="qr-row">
+                        <label for="qrBrandSelect">Brand *</label>
+                        <select id="qrBrandSelect"></select>
+                    </div>
+                    <div class="qr-row">
+                        <label for="qrSupplierSelect">Supplier *</label>
+                        <select id="qrSupplierSelect"></select>
+                    </div>
+                    <div class="qr-row">
+                        <label for="qrQtyInput">Quantity (NOP) *</label>
+                        <input type="number" id="qrQtyInput" min="1" value="1" required>
+                    </div>
+                    <div class="qr-row">
+                        <label for="qrPurchaseAmount">Purchase Amount *</label>
+                        <input type="number" step="0.01" id="qrPurchaseAmount" placeholder="0.00" required>
+                    </div>
+                    <div class="qr-row">
+                        <label for="qrProfitPercent">Profit (%)</label>
+                        <input type="number" step="0.01" id="qrProfitPercent" value="0.00">
+                    </div>
+                    <div class="qr-row">
+                        <label for="qrMrpLabel">MRP</label>
+                        <span id="qrMrpLabel" class="qr-calc-val">0.00</span>
+                    </div>
+                    <div class="qr-row">
+                        <label for="qrDiscountMrp">Discount(%) On MRP</label>
+                        <input type="number" step="0.01" id="qrDiscountMrp" value="0.00">
+                    </div>
+                    <div class="qr-row">
+                        <label for="qrSaleAmountLabel">Sale Amount</label>
+                        <span id="qrSaleAmountLabel" class="qr-calc-val">0.00</span>
+                    </div>
+                    <div class="qr-row">
+                        <label for="qrDiscountBatch">Discount(%) On Batch</label>
+                        <input type="number" step="0.01" id="qrDiscountBatch" value="0.00">
+                    </div>
+                    <div class="qr-row">
+                        <label for="qrBatchAmountLabel">Batch Amount ( Per Item )</label>
+                        <span id="qrBatchAmountLabel" class="qr-calc-val">0.00</span>
+                    </div>
+                    <div class="qr-row">
+                        <label for="qrPurchaseDate">Purchase Date</label>
+                        <input type="datetime-local" id="qrPurchaseDate">
+                    </div>
+                    <div class="qr-row">
+                        <label for="qrMfgDate">Manufacturing Date</label>
+                        <input type="datetime-local" id="qrMfgDate">
+                    </div>
+                    <div class="qr-row">
+                        <label for="qrExpDate">Expiry Date</label>
+                        <input type="datetime-local" id="qrExpDate">
+                    </div>
+                </div>
+
+                <div class="qr-actions">
+                    <button type="submit" id="qrGenerateSaveBtn" class="btn-blue">Save</button>
+                    <button type="button" id="qrClearBtn" class="qr-secondary-btn">Clear</button>
+                    <a href="/product/report" class="qr-link-btn" onclick="window.location.href='/product/report'; return false;">View Report</a>
+                    <button type="button" id="qrPrintBtn" class="qr-secondary-btn">Print QR Image</button>
+                </div>
+            </form>
+            <div id="qrMsg" class="qr-msg" style="display:none;"></div>
+        </div>
+
+        <div id="qrUpdateSection" class="qr-card qr-update-card" style="display:none;">
+            <div class="qr-header">
+                <h2>Update QR Batch</h2>
+            </div>
+
+            <div class="qr-filter-bar">
+                <input type="text" id="qrSearchBatch" placeholder="Batch ID...">
+                <input type="text" id="qrSearchProduct" placeholder="Product name...">
+                <button type="button" id="qrReloadBtn" class="btn-blue">Search</button>
+                <button type="button" id="qrResetBtn" class="qr-secondary-btn">Reset</button>
+            </div>
+
+            <div class="prd-table-scroll">
+                <table class="cmart-report-table qr-table" id="qrUpdateTable">
+                    <thead>
+                    <tr>
+                        <th>Batch ID</th>
+                        <th>Product</th>
+                        <th>Category</th>
+                        <th>Brand</th>
+                        <th>Supplier</th>
+                        <th>Invoice</th>
+                        <th>Qty</th>
+                        <th>Purchase Amount</th>
+                        <th>Profit (%)</th>
+                        <th>MRP</th>
+                        <th>Discount(%) On MRP</th>
+                        <th>Sale Amount</th>
+                        <th>Discount(%) On Batch</th>
+                        <th>Batch Amount(Per iteam)</th>
+                        <th>Purchase Date</th>
+                        <th>Manufacturing Date</th>
+                        <th>Expiry Date</th>
+                        <th>status</th>
+                        <th>Created By</th>
+                        <th>Created At</th>
+                        <th>updated_by</th>
+                        <th>updated_at</th>
+                        <th>Action</th>
+                    </tr>
+                    </thead>
+
+                    <tbody id="qrUpdateTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</main>
+
+<div id="qrEditModal" class="qr-modal" style="display:none;">
+    <div class="qr-modal-card">
+        <div class="qr-modal-head">
+            <h3>Update QR Batch</h3>
+            <button type="button" id="qrCloseModalBtn" class="qr-close-btn">✕</button>
+        </div>
+        <form id="qrEditForm" novalidate>
+            <div class="qr-row">
+                <label for="mBatchId">Batch ID</label>
+                <input type="text" id="mBatchId" readonly>
+            </div>
+            <div class="qr-row">
+                <label for="mProductName">Product Name</label>
+                <input type="text" id="mProductName" readonly>
+            </div>
+            <div class="qr-row">
+                <label for="mSupplierName">Supplier</label>
+                <input type="text" id="mSupplierName">
+            </div>
+            <div class="qr-row">
+                <label for="mInvoiceNo">Invoice No</label>
+                <input type="text" id="mInvoiceNo">
+            </div>
+            <div class="qr-row">
+                <label for="mQty">Quantity</label>
+                <input type="number" step="0.01" id="mQty">
+            </div>
+            <div class="qr-row">
+                <label for="mPurchaseAmount">Purchase Amount *</label>
+                <input type="number" step="0.01" id="mPurchaseAmount" required>
+            </div>
+            <div class="qr-row">
+                <label for="mProfitPercent">Profit (%)</label>
+                <input type="number" step="0.01" id="mProfitPercent">
+            </div>
+            <div class="qr-row">
+                <label for="mMrp">MRP *</label>
+                <input type="number" step="0.01" id="mMrp" required>
+            </div>
+            <div class="qr-row">
+                <label for="mDiscMrp">Discount(%) On MRP</label>
+                <input type="number" step="0.01" id="mDiscMrp">
+            </div>
+            <div class="qr-row">
+                <label for="mSaleAmount">Sale Amount *</label>
+                <input type="number" step="0.01" id="mSaleAmount" required>
+            </div>
+            <div class="qr-row">
+                <label for="mDiscBatch">Discount(%) On Batch</label>
+                <input type="number" step="0.01" id="mDiscBatch">
+            </div>
+            <div class="qr-row">
+                <label for="mBatchAmount">Batch Amount ( Per Item ) *</label>
+                <input type="number" step="0.01" id="mBatchAmount" required>
+            </div>
+            <div class="qr-actions">
+                <button type="submit" id="mQrSaveBtn" class="btn-blue">Update</button>
+                <button type="button" id="mQrCancelBtn" class="qr-secondary-btn">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="/js/add/Add_validation.js?v=2" defer></script>
+<script src="/js/add/add_product.js?v=2" defer></script>
+</body>
+</html>

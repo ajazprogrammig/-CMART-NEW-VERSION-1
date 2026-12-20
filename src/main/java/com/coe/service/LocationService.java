@@ -1,221 +1,162 @@
 package com.coe.service;
 
 import com.coe.entity.Location;
-import com.coe.repository.LocationRepository;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import java.util.Map;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class LocationService {
 
-    private final LocationRepository locationRepository;
+    private final JdbcTemplate jdbcTemplate;
 
-    public LocationService(LocationRepository locationRepository) {
-        this.locationRepository = locationRepository;
+    public LocationService(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
     }
 
-    @Transactional
-    public Location saveLocation(Location incoming) {
-        String country = cleanOrDefault(incoming.getCountry(), "India");
-        String state = cleanOrNull(incoming.getState());
-        String district = cleanOrNull(incoming.getDistrict());
-        String city = cleanOrNull(incoming.getCity());
-        String pincode = cleanOrNull(incoming.getPincode());
-        String localArea = cleanOrNull(incoming.getLocalArea());
+    @SuppressWarnings("rawtypes")
+    public List getAllLocations() {
+        return getAllLocations(null, null, null, null, null, null, null);
+    }
 
-        String existingStateCode = findExistingCodeForName(state, true);
-        String existingDistrictCode = findExistingCodeForName(district, false);
+    @SuppressWarnings("rawtypes")
+    public List getAllLocations(String city,
+                                String state,
+                                String district,
+                                String pincode,
+                                String status,
+                                String fromDate,
+                                String toDate) {
+        return Location.findAllLocationsJdbc(jdbcTemplate, city, state, district, pincode, status, fromDate, toDate);
+    }
 
-        String stateCode = null;
-        if (state != null) {
-            stateCode = (existingStateCode != null)
-                    ? existingStateCode
-                    : generateNextCode("ST-", locationRepository.findAllStateCodes());
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public ServiceResponse getLocationById(long id) {
+        Map row = Location.findByIdJdbc(jdbcTemplate, id);
+        if (row == null) {
+            return new ServiceResponse(404, Map.of("message", "Location not found: " + id));
+        }
+        return new ServiceResponse(200, row);
+    }
+
+    @SuppressWarnings("rawtypes")
+    public ServiceResponse create(Map body) {
+        return create(body, 1);
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public ServiceResponse create(Map body, Integer actorId) {
+        String country = str(body, "country");
+        if (country.isEmpty()) country = "India";
+        String state = str(body, "state");
+        String district = str(body, "district");
+        String city = str(body, "city");
+        String pincode = str(body, "pincode");
+        String localArea = str(body, "localArea", "local_area");
+        String districtCode = str(body, "districtCode", "district_code");
+        String stateCode = str(body, "stateCode", "state_code");
+
+        if (city.isEmpty() && state.isEmpty() && localArea.isEmpty()) {
+            return new ServiceResponse(400, Map.of("message", "At least City, State, or Local Area is required."));
         }
 
-        String districtCode = null;
-        if (district != null) {
-            districtCode = (existingDistrictCode != null)
-                    ? existingDistrictCode
-                    : generateNextCode("DST-", locationRepository.findAllDistrictCodes());
+        int isActive = parseActive(body, 1);
+        int actor = (actorId != null && actorId > 0) ? actorId : 1;
+
+        Location.insertLocationJdbc(jdbcTemplate, country, state, district, city, pincode,
+                localArea, districtCode, stateCode, isActive, actor);
+
+        Long id = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        Map out = new LinkedHashMap();
+        out.put("locationId", id);
+        out.put("country", country);
+        out.put("state", state);
+        out.put("district", district);
+        out.put("city", city);
+        out.put("pincode", pincode);
+        out.put("localArea", localArea);
+        out.put("isActive", isActive);
+        out.put("message", "Location saved.");
+        return new ServiceResponse(200, out);
+    }
+
+    @SuppressWarnings("rawtypes")
+    public ServiceResponse update(long id, Map body) {
+        return update(id, body, 1);
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public ServiceResponse update(long id, Map body, Integer actorId) {
+        String country = str(body, "country");
+        if (country.isEmpty()) country = "India";
+        String state = str(body, "state");
+        String district = str(body, "district");
+        String city = str(body, "city");
+        String pincode = str(body, "pincode");
+        String localArea = str(body, "localArea", "local_area");
+        String districtCode = str(body, "districtCode", "district_code");
+        String stateCode = str(body, "stateCode", "state_code");
+
+        int isActive = parseActive(body, 1);
+        int actor = (actorId != null && actorId > 0) ? actorId : 1;
+
+        int updated = Location.updateLocationJdbc(jdbcTemplate, id, country, state, district, city, pincode,
+                localArea, districtCode, stateCode, isActive, actor);
+        if (updated == 0) {
+            return new ServiceResponse(404, Map.of("message", "Location not found: " + id));
         }
 
-        List<Location> existingList = locationRepository.findByDeletedAndActiveOrderByLocationIdDesc(0, 1);
-        for (Location loc : existingList) {
-            if (equalsIgnoreCaseSafe(loc.getCountry(), country)
-                    && equalsIgnoreCaseSafe(loc.getState(), state)
-                    && equalsIgnoreCaseSafe(loc.getDistrict(), district)
-                    && equalsIgnoreCaseSafe(loc.getCity(), city)
-                    && equalsIgnoreCaseSafe(loc.getPincode(), pincode)
-                    && equalsIgnoreCaseSafe(loc.getLocalArea(), localArea)) {
-                if (loc.getStateCode() == null && stateCode != null) {
-                    loc.setStateCode(stateCode);
-                }
-                if (loc.getDistrictCode() == null && districtCode != null) {
-                    loc.setDistrictCode(districtCode);
-                }
-                return locationRepository.save(loc);
+        Map out = new LinkedHashMap();
+        out.put("locationId", id);
+        out.put("country", country);
+        out.put("state", state);
+        out.put("district", district);
+        out.put("city", city);
+        out.put("pincode", pincode);
+        out.put("localArea", localArea);
+        out.put("isActive", isActive);
+        out.put("message", "Location updated.");
+        return new ServiceResponse(200, out);
+    }
+
+    public ServiceResponse delete(long id) {
+        return delete(id, 1);
+    }
+
+    public ServiceResponse delete(long id, Integer actorId) {
+        int actor = (actorId != null && actorId > 0) ? actorId : 1;
+        int deleted = Location.softDeleteLocationJdbc(jdbcTemplate, id, actor);
+        if (deleted == 0) {
+            return new ServiceResponse(404, Map.of("message", "Location not found: " + id));
+        }
+        return new ServiceResponse(200, Map.of("deleted", true, "locationId", id));
+    }
+
+    @SuppressWarnings("rawtypes")
+    private String str(Map body, String... keys) {
+        if (body == null) return "";
+        for (String k : keys) {
+            Object v = body.get(k);
+            if (v != null && !v.toString().trim().isEmpty()) {
+                return v.toString().trim();
             }
         }
-
-        Location loc = new Location();
-        loc.setCountry(country);
-        loc.setState(state);
-        loc.setStateCode(stateCode);
-        loc.setDistrict(district);
-        loc.setDistrictCode(districtCode);
-        loc.setCity(city);
-        loc.setPincode(pincode);
-        loc.setLocalArea(localArea);
-        loc.setActive(1);
-        loc.setDeleted(0);
-        return locationRepository.save(loc);
+        return "";
     }
 
-    public List<Location> getAllLocations() {
-        return locationRepository.findByDeletedAndActiveOrderByLocationIdDesc(0, 1);
-    }
-
-    private String findExistingCodeForName(String targetName, boolean isState) {
-        if (targetName == null) return null;
-        List<Location> list = locationRepository.findByDeletedAndActiveOrderByLocationIdDesc(0, 1);
-        for (Location loc : list) {
-            if (isState) {
-                if (equalsIgnoreCaseSafe(loc.getState(), targetName)
-                        && loc.getStateCode() != null
-                        && !loc.getStateCode().isBlank()) {
-                    return loc.getStateCode().trim();
-                }
-            } else {
-                if (equalsIgnoreCaseSafe(loc.getDistrict(), targetName)
-                        && loc.getDistrictCode() != null
-                        && !loc.getDistrictCode().isBlank()) {
-                    return loc.getDistrictCode().trim();
-                }
-            }
-        }
-        return null;
-    }
-
-    private synchronized String generateNextCode(String prefix, List<String> existingCodes) {
-        long maxNum = 0;
-        if (existingCodes != null) {
-            for (String code : existingCodes) {
-                if (code == null) continue;
-                String trimmed = code.trim().toUpperCase();
-                if (trimmed.startsWith(prefix)) {
-                    String suffix = trimmed.substring(prefix.length()).trim();
-                    try {
-                        long num = Long.parseLong(suffix);
-                        if (num > maxNum) {
-                            maxNum = num;
-                        }
-                    } catch (NumberFormatException ignored) {
-                    }
-                }
-            }
-        }
-        return String.format("%s%03d", prefix, maxNum + 1);
-    }
-
-    private String cleanOrNull(String val) {
-        if (val == null) return null;
-        String trimmed = val.trim();
-        return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private String cleanOrDefault(String val, String def) {
-        String c = cleanOrNull(val);
-        return c != null ? c : def;
-    }
-
-    private boolean equalsIgnoreCaseSafe(String a, String b) {
-        if (a == null && b == null) return true;
-        if (a == null || b == null) return false;
-        return a.trim().equalsIgnoreCase(b.trim());
-    }
-
-    public ServiceResponse getLocationById(Long id) {
-        if (id == null) {
-            return new ServiceResponse(400, "Invalid location ID");
-        }
-        return locationRepository.findById(id)
-                .<ServiceResponse>map(loc -> new ServiceResponse(200, loc))
-                .orElseGet(() -> new ServiceResponse(404, "Location not found: " + id));
-    }
-
-    @Transactional
-    public ServiceResponse create(Map<String, Object> body) {
-        Location incoming = new Location();
-        incoming.setCountry(cleanOrDefault(body.get("country") != null ? body.get("country").toString() : null, "India"));
-        incoming.setState(cleanOrNull(body.get("state") != null ? body.get("state").toString() : null));
-        incoming.setDistrict(cleanOrNull(body.get("district") != null ? body.get("district").toString() : null));
-        incoming.setCity(cleanOrNull(body.get("city") != null ? body.get("city").toString() : null));
-        incoming.setPincode(cleanOrNull(body.get("pincode") != null ? body.get("pincode").toString() : null));
-        incoming.setLocalArea(cleanOrNull(body.get("localArea") != null ? body.get("localArea").toString() : null));
-
-        Location saved = saveLocation(incoming);
-        return new ServiceResponse(200, saved);
-    }
-
-    @Transactional
-    public ServiceResponse update(Long id, Map<String, Object> body) {
-        if (id == null) {
-            return new ServiceResponse(400, "Invalid location ID");
-        }
-        return locationRepository.findById(id)
-                .<ServiceResponse>map(existing -> {
-                    if (body.containsKey("country")) {
-                        String c = body.get("country") != null ? body.get("country").toString() : null;
-                        existing.setCountry(cleanOrDefault(c, "India"));
-                    }
-                    if (body.containsKey("state")) {
-                        String st = cleanOrNull(body.get("state") != null ? body.get("state").toString() : null);
-                        existing.setState(st);
-                        existing.setStateCode(st != null
-                                ? (findExistingCodeForName(st, true) != null
-                                ? findExistingCodeForName(st, true)
-                                : generateNextCode("ST-", locationRepository.findAllStateCodes()))
-                                : null);
-                    }
-                    if (body.containsKey("district")) {
-                        String dt = cleanOrNull(body.get("district") != null ? body.get("district").toString() : null);
-                        existing.setDistrict(dt);
-                        existing.setDistrictCode(dt != null
-                                ? (findExistingCodeForName(dt, false) != null
-                                ? findExistingCodeForName(dt, false)
-                                : generateNextCode("DST-", locationRepository.findAllDistrictCodes()))
-                                : null);
-                    }
-                    if (body.containsKey("city")) {
-                        existing.setCity(cleanOrNull(body.get("city") != null ? body.get("city").toString() : null));
-                    }
-                    if (body.containsKey("pincode")) {
-                        existing.setPincode(cleanOrNull(body.get("pincode") != null ? body.get("pincode").toString() : null));
-                    }
-                    if (body.containsKey("localArea")) {
-                        existing.setLocalArea(cleanOrNull(body.get("localArea") != null ? body.get("localArea").toString() : null));
-                    }
-                    return new ServiceResponse(200, locationRepository.save(existing));
-                })
-                .orElseGet(() -> new ServiceResponse(404, "Location not found: " + id));
-    }
-
-    @Transactional
-    public ServiceResponse delete(Long id) {
-        if (id == null) {
-            return new ServiceResponse(400, "Invalid location ID");
-        }
-        return locationRepository.findById(id)
-                .<ServiceResponse>map(existing -> {
-                    existing.setDeleted(1);
-                    existing.setActive(0);
-                    locationRepository.save(existing);
-                    return new ServiceResponse(200, "Deleted");
-                })
-                .orElseGet(() -> new ServiceResponse(404, "Location not found: " + id));
+    @SuppressWarnings("rawtypes")
+    private int parseActive(Map body, int fallback) {
+        if (body == null) return fallback;
+        Object raw = body.containsKey("isActive") ? body.get("isActive")
+                : (body.containsKey("is_active") ? body.get("is_active") : body.get("active"));
+        if (raw == null) return fallback;
+        if (raw instanceof Boolean b) return b ? 1 : 0;
+        if (raw instanceof Number n) return n.intValue() == 0 ? 0 : 1;
+        String s = raw.toString().trim().toLowerCase();
+        if ("0".equals(s) || "false".equals(s) || "inactive".equals(s)) return 0;
+        return 1;
     }
 }

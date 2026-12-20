@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Code Report - C-Mart</title>
+    <link rel="stylesheet" href="/css/welcome.css">
+    <link rel="stylesheet" href="/css/report_product.css">
+</head>
+<body>
+<header class="cmart-topbar">
+    <div class="cmart-left-nav">
+        <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
+
+        <!-- Hover Dropdown 1: Add -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Add ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/add" class="cmart-menu-item" data-page="Barcode">Product</a>
+                <a href="/suppliers/add" class="cmart-menu-item" data-page="Supplier">Supplier</a>
+                <a href="/location/add" class="cmart-menu-item" data-page="Location">Location</a>
+                <a href="/category/add" class="cmart-menu-item" data-page="Category">Category</a>
+                <a href="/brand/add" class="cmart-menu-item" data-page="Brand">Brand</a>
+                <a href="/username/add" class="cmart-menu-item" data-page="Username">Username</a>
+            </div>
+        </div>
+
+        <!-- Hover Dropdown 2: Report -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Report ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/sale" class="cmart-menu-item">Product</a>
+                <a href="/username/sale" class="cmart-menu-item">Username</a>
+                <a href="/supplier/sale" class="cmart-menu-item">Supplier</a>
+                <a href="/category/sale" class="cmart-menu-item">Category</a>
+                <a href="/brand/sale" class="cmart-menu-item">Brand</a>
+                <a href="/location/sale" class="cmart-menu-item">Location</a>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="cmart-right-nav">
+        <a href="/welcome.html" id="topHomeLink" class="nav-pill active">Home</a>
+        <a href="/welcome.html#Barcode" class="btn-blue" data-page="Barcode">Add Product</a>
+        <a href="/welcome.html#SaleProduct" class="btn-green" data-page="SaleProduct">Sale Product</a>
+        <button type="button" id="logoutBtn" class="logout-pill">Logout</button>
+    </div>
+</header>
+
+<main class="cmart-main">
+    <div class="qr-rep-wrap">
+        <div class="prd-report-card">
+            <div class="qr-rep-head">
+                <h2 class="prd-report-title">QR Code Report</h2>
+                <a href="/product/add" class="btn-blue" onclick="window.location.href='/product/add'; return false;">+ Add / Update QR Code</a>
+            </div>
+
+            <div class="qr-rep-filters">
+                <input type="text" id="repBatchId" placeholder="Batch ID...">
+                <input type="text" id="repProductName" placeholder="Product name...">
+                <input type="text" id="repCreatedBy" placeholder="Created by...">
+                <input type="date" id="repFromDate">
+                <input type="date" id="repToDate">
+                <button type="button" id="repSearchBtn" class="prd-search-btn">Search</button>
+                <button type="button" id="repResetBtn" class="qr-rep-reset">Reset</button>
+                <button type="button" id="repPrintBtn" class="qr-rep-reset">Print</button>
+            </div>
+
+            <div class="prd-table-scroll">
+                <table class="cmart-report-table qr-rep-table" id="qrReportTable">
+                    <thead>
+                    <tr>
+                        <th>SR.NO.</th>
+                        <th>Batch ID</th>
+                        <th>Product</th>
+                        <th>Category</th>
+                        <th>Brand</th>
+                        <th>Supplier</th>
+                        <th>Invoice</th>
+                        <th>Qty</th>
+                        <th>Purchase Amount</th>
+                        <th>Profit (%)</th>
+                        <th>MRP</th>
+                        <th>Discount(%) On MRP</th>
+                        <th>Sale Amount</th>
+                        <th>Discount(%) On Batch</th>
+                        <th>Batch Amount(Per iteam)</th>
+                        <th>Purchase Date</th>
+                        <th>Manufacturing Date</th>
+                        <th>Expiry Date</th>
+                        <th>status</th>
+                        <th>Created By</th>
+                        <th>Created At</th>
+                        <th>updated_by</th>
+                        <th>updated_at</th>
+                    </tr>
+                    </thead>
+                    <tbody id="qrReportTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</main>
+
+<!-- BATCH PRODUCTS MODAL -->
+<div id="batchProductsModal" class="qr-modal" style="display:none;">
+    <div class="qr-modal-card">
+        <div class="qr-modal-head">
+            <h3 id="batchModalTitle">Batch Products</h3>
+            <div class="qr-modal-btns">
+                <button type="button" id="printQrImagesBtn" class="btn-blue">Print QR Images</button>
+                <button type="button" id="printDetailsHtmlBtn" class="btn-green">Print Details</button>
+                <button type="button" id="closeBatchModalBtn" class="qr-close-btn">✕</button>
+            </div>
+        </div>
+        <div class="prd-table-scroll">
+            <table class="cmart-report-table" id="batchProductsTable">
+                <thead>
+                <tr>
+                    <th>SR.NO.</th>
+                    <th>QR Image</th>
+                    <th>QR Code</th>
+                    <th>Product Name</th>
+                    <th>Category</th>
+                    <th>Brand</th>
+                    <th>Supplier</th>
+                    <th>Invoice</th>
+                    <th>Purchase Amount</th>
+                    <th>Profit (%)</th>
+                    <th>MRP</th>
+                    <th>Discount(%) On MRP</th>
+                    <th>Sale Amount</th>
+                    <th>Discount(%) On Batch</th>
+                    <th>Batch Amount(Per iteam)</th>
+                    <th>Purchase Date</th>
+                    <th>Manufacturing Date</th>
+                    <th>Expiry Date</th>
+                    <th>status</th>
+                    <th>Created By</th>
+                    <th>Created At</th>
+                    <th>updated_by</th>
+                    <th>updated_at</th>
+                </tr>
+                </thead>
+                <tbody id="batchProductsBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- SINGLE QR PREVIEW & PRINT MODAL -->
+<div id="singleQrModal" class="qr-modal" style="display:none;">
+    <div class="qr-single-card">
+        <div class="qr-modal-head">
+            <h3 id="singleQrTitle">QR Preview</h3>
+            <div class="qr-modal-btns">
+                <button type="button" id="printSingleQrBtn" class="btn-blue">Print QR</button>
+                <button type="button" id="closeSingleQrBtn" class="qr-close-btn">✕</button>
+            </div>
+        </div>
+        <div class="qr-single-body">
+            <img id="singleQrImg" src="" alt="QR Code" class="qr-single-img">
+            <div id="singleQrMeta" class="qr-single-meta"></div>
+        </div>
+    </div>
+</div>
+
+
+<script src="/js/report/report_product.js" defer></script>
+</body>
+</html>

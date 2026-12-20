@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Product Wise Sale Report - C-Mart</title>
+    <link rel="stylesheet" href="/css/sale_product_report.css">
+</head>
+<body>
+<header class="cmart-topbar">
+    <div class="cmart-left-nav">
+        <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
+
+        <!-- Hover Dropdown 1: Add -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Add ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/add" class="cmart-menu-item" data-page="Barcode">Product</a>
+                <a href="/suppliers/add" class="cmart-menu-item" data-page="Supplier">Supplier</a>
+                <a href="/location/add" class="cmart-menu-item" data-page="Location">Location</a>
+                <a href="/category/add" class="cmart-menu-item" data-page="Category">Category</a>
+                <a href="/brand/add" class="cmart-menu-item" data-page="Brand">Brand</a>
+                <a href="/username/add" class="cmart-menu-item" data-page="Username">Username</a>
+            </div>
+        </div>
+
+        <!-- Hover Dropdown 2: Report -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Report ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/sale" class="cmart-menu-item">Product</a>
+                <a href="/username/sale" class="cmart-menu-item">Username</a>
+                <a href="/supplier/sale" class="cmart-menu-item">Supplier</a>
+                <a href="/category/sale" class="cmart-menu-item">Category</a>
+                <a href="/brand/sale" class="cmart-menu-item">Brand</a>
+                <a href="/location/sale" class="cmart-menu-item">Location</a>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="cmart-right-nav">
+        <a href="/welcome.html" id="topHomeLink" class="nav-pill active">Home</a>
+        <a href="/welcome.html#Barcode" class="btn-blue" data-page="Barcode">Add Product</a>
+        <a href="/welcome.html#SaleProduct" class="btn-green" data-page="SaleProduct">Sale Product</a>
+        <button type="button" id="logoutBtn" class="logout-pill">Logout</button>
+    </div>
+</header>
+
+<main class="sp-main">
+    <div class="sp-card">
+        <div class="sp-head">
+            <h2>Product Wise Sale Report</h2>
+            <span id="spLoadHint" class="sp-hint">Loading filters...</span>
+        </div>
+
+        <div class="sp-filters">
+            <div class="sp-field">
+                <label for="spProduct">1. Product</label>
+                <select id="spProduct">
+                    <option value="">-- Select Product --</option>
+                </select>
+            </div>
+            <div class="sp-field">
+                <label for="spUsername">2. Username</label>
+                <select id="spUsername" disabled>
+                    <option value="">-- Select Username --</option>
+                </select>
+            </div>
+            <div class="sp-field">
+                <label for="spSupplier">3. Supplier</label>
+                <select id="spSupplier" disabled>
+                    <option value="">-- Select Supplier --</option>
+                </select>
+            </div>
+            <div class="sp-field">
+                <label for="spCategory">4. Category</label>
+                <select id="spCategory" disabled>
+                    <option value="">-- Select Category --</option>
+                </select>
+            </div>
+            <div class="sp-field">
+                <label for="spBrand">5. Brand</label>
+                <select id="spBrand" disabled>
+                    <option value="">-- Select Brand --</option>
+                </select>
+            </div>
+            <div class="sp-field">
+                <label for="spLocation">6. Location</label>
+                <select id="spLocation" disabled>
+                    <option value="">-- Select Location --</option>
+                </select>
+            </div>
+            <div class="sp-field">
+                <label for="spDate">7. Date</label>
+                <select id="spDate">
+                    <option value="">-- All Dates --</option>
+                </select>
+            </div>
+            <div class="sp-field">
+                <label for="spStatus">8. Status</label>
+                <select id="spStatus">
+                    <option value="">-- All Status --</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="sp-actions">
+            <button type="button" id="spSearchBtn" class="sp-btn-blue">Search</button>
+            <button type="button" id="spResetBtn" class="sp-btn-light">Reset</button>
+        </div>
+
+        <div class="sp-table-wrap">
+            <table class="sp-table" id="spMainTable">
+                <thead>
+                <tr>
+                    <th style="width:52px;"></th>
+                    <th>Product Name</th>
+                    <th>Sale</th>
+                    <th>Status</th>
+                </tr>
+                </thead>
+                <tbody id="spMainBody">
+                <tr>
+                    <td colspan="4" class="sp-empty">Select filters and click Search.</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</main>
+
+<!-- PRODUCT DETAILS POPUP MODAL -->
+<div id="spProductModal" class="sp-modal" style="display:none;">
+    <div class="sp-modal-card">
+        <div class="sp-modal-head">
+            <h3 id="spModalTitle">Batch Product Details</h3>
+            <button type="button" id="spCloseModalBtn" class="sp-close-btn">✕</button>
+        </div>
+        <div class="sp-table-wrap">
+            <table class="sp-table sp-popup-table">
+                <thead>
+                <tr>
+                    <th>SR.NO.</th>
+                    <th>QR Image</th>
+                    <th>QR Code</th>
+                    <th>Product Name</th>
+                    <th>Category</th>
+                    <th>Brand</th>
+                    <th>Purchase Amt</th>
+                    <th>Profit (%)</th>
+                    <th>MRP</th>
+                    <th>Discount (%)</th>
+                    <th>Sale Amount</th>
+                    <th>Batch Disc (%)</th>
+                    <th>Batch Amount</th>
+                    <th>Status</th>
+                </tr>
+                </thead>
+                <tbody id="spModalBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script src="/js/sale/sale_product_report.js" defer></script>
+</body>
+</html>

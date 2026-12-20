@@ -9,10 +9,18 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const currentPath = (window.location.pathname || "").toLowerCase();
     const isStandalonePage = [
-        "/suppliers/add",
-        "/suppliers/report",
-        "/username/add",
-        "/username/report"
+            "/suppliers/add",
+            "/suppliers/report",
+            "/brand/add",
+            "/brand/report",
+            "/category/add",
+            "/category/report",
+            "/username/add",
+            "/username/report",
+            "/product/add",
+            "/product/report",
+            "/location/add",
+            "/location/report"
     ].includes(currentPath);
 
     let currentUserTypeId = null;
@@ -38,9 +46,21 @@ document.addEventListener("DOMContentLoaded", async () => {
         supplier: "/suppliers/add",
         supplier2: "/suppliers/report",
         supplierreport: "/suppliers/report",
+        brand: "/brand/add",
+        brand2: "/brand/report",
+        brandreport: "/brand/report",
+        category: "/category/add",
+        category2: "/category/report",
+        categoryreport: "/category/report",
         username: "/username/add",
         username2: "/username/report",
-        usernamereport: "/username/report"
+        usernamereport: "/username/report",
+        barcode: "/product/add",
+        qrcode: "/product/add",
+        barcode2: "/product/report",
+        location: "/location/add",
+        location2: "/location/report",
+        locationreport: "/location/report"
     };
 
     function normalizePageKey(key) {
@@ -95,17 +115,17 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     }
 
-    await loadScriptOnce("/js/cmart-api.js");
+//    await loadScriptOnce("/js/cmart-api.js");
 
     if (!isStandalonePage) {
         await loadScriptOnce("/js/renderreporttable.js");
-        await loadScriptOnce("/js/report/report-product-details.js");
+//        await loadScriptOnce("/js/report/report-product-details.js");
         await Promise.all([
-            loadScriptOnce("/js/cmart-barcode.js"),
-            loadScriptOnce("/js/cmart-supplier.js"),
-            loadScriptOnce("/js/cmart-crud.js"),
-            loadScriptOnce("/js/cmart-billing.js"),
-            loadScriptOnce("/js/cmart-report.js"),
+//            loadScriptOnce("/js/cmart-barcode.js"),
+//            loadScriptOnce("/js/cmart-supplier.js"),
+//            loadScriptOnce("/js/cmart-crud.js"),
+//            loadScriptOnce("/js/cmart-billing.js"),
+//            loadScriptOnce("/js/cmart-report.js"),
             loadScriptOnce("/js/cmart-screen-access.js")
         ]);
     }
@@ -160,26 +180,26 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     const reportMenu = document.querySelector('[data-page="Supplier2"]')?.closest(".cmart-dropdown-menu, .dropdown-menu, ul, div");
-    if (reportMenu && !reportMenu.dataset.cmartPopulated) {
-        reportMenu.dataset.cmartPopulated = "true";
-        const extraReports = [
-            { page: "SaleDetails", label: "Sale Details" },
-            { page: "ProfitLoss", label: "Profit & Loss" },
-            { page: "StockReport", label: "Stock Report" },
-            { page: "ProductDetails", label: "Product Details" },
-            { page: "BatchDetails", label: "Batch Details" }
-        ];
-        extraReports.forEach((item) => {
-            if (!reportMenu.querySelector(`[data-page="${item.page}"]`)) {
-                const a = document.createElement("a");
-                a.href = "/welcome.html#" + item.page;
-                a.className = reportMenu.querySelector("a")?.className || "cmart-menu-item";
-                a.dataset.page = item.page;
-                a.textContent = item.label;
-                reportMenu.prepend(a);
-            }
-        });
-    }
+//    if (reportMenu && !reportMenu.dataset.cmartPopulated) {
+//        reportMenu.dataset.cmartPopulated = "true";
+//        const extraReports = [
+////            { page: "SaleDetails", label: "Sale Details" },
+////            { page: "ProfitLoss", label: "Profit & Loss" },
+////            { page: "StockReport", label: "Stock Report" },
+////            { page: "ProductDetails", label: "Product Details" },
+////            { page: "BatchDetails", label: "Batch Details" }
+//        ];
+//        extraReports.forEach((item) => {
+//            if (!reportMenu.querySelector(`[data-page="${item.page}"]`)) {
+//                const a = document.createElement("a");
+//                a.href = "/welcome.html#" + item.page;
+//                a.className = reportMenu.querySelector("a")?.className || "cmart-menu-item";
+//                a.dataset.page = item.page;
+//                a.textContent = item.label;
+//                reportMenu.prepend(a);
+//            }
+//        });
+//    }
 
     const addMenuAnchor = document.querySelector(
         '[data-page="Supplier"], [data-page="Location"], [data-page="Category"], [data-page="Brand"], [data-page="Username"]'

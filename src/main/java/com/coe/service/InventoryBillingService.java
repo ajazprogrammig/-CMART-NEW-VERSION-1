@@ -4,6 +4,7 @@ import com.coe.util.QrCodeGenerator;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,10 +16,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+
 import static com.coe.util.Common.*;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 
 @Service
 public class InventoryBillingService {
@@ -28,40 +27,6 @@ public class InventoryBillingService {
 
     private volatile Map<String, Object> latestScannedWebItem = null;
 
-    //@SuppressWarnings({"rawtypes", "unchecked"})
-   /* public List getProducts() {
-        String sql = "SELECT p.product_id, p.qr_code, p.product_name, p.category, p.brand, " +
-                "b.supplier_name, b.invoice_no, p.batch_id, b.purchase_price, p.mrp, p.sale_amount, " +
-                "COALESCE(b.quantity_available, 0) AS qty_avail, p.created_datetime, p.qr_image " +
-                "FROM product p " +
-                "LEFT JOIN product_batch b ON b.batch_id = p.batch_id " +
-                "LEFT JOIN scaned_qrcod s ON s.q_rcode = p.qr_code " +
-                "WHERE COALESCE(p.is_deleted, 0) = 0 " +
-                "AND s.q_rcode is null " +
-                "ORDER BY p.created_datetime DESC, p.qr_code DESC";
-        List<Object[]> rows = em.createNativeQuery(sql).getResultList();
-        List list = new ArrayList();
-        for (Object[] r : rows) {
-            Map m = new LinkedHashMap();
-            m.put("productId", r[0]);
-            m.put("qrCode", r[1]);
-            m.put("productName", r[2]);
-            m.put("categoryName", r[3]);
-            m.put("brandName", r[4]);
-            m.put("supplierName", r[5]);
-            m.put("invoiceNo", r[6]);
-            m.put("batchId", r[7]);
-            m.put("purchaseAmount", r[8]);
-            m.put("mrp", r[9]);
-            m.put("saleAmount", r[10]);
-            m.put("stockQty", r[11]);
-            m.put("createdDatetime", r[12]);
-            m.put("qrImageBase64", toDataUriBase64(r[13]));
-            list.add(m);
-        }
-        return list;
-    }
-*/
     @SuppressWarnings({"rawtypes", "unchecked"})
     public List getProductMaster(HttpServletRequest request) {
         String username = request.getParameter("username");
@@ -74,18 +39,20 @@ public class InventoryBillingService {
         String dateMode = request.getParameter("dateMode");
         String startDate = request.getParameter("startDate");
         String endDate = request.getParameter("endDate");
-        printLog("username: "+username);
-        printLog("location: "+location);
-        printLog("supplier: "+supplier);
-        printLog("category: "+category);
-        printLog("brand: "+brand);
-        printLog("product: "+product);
-        printLog("status: "+status);
-        printLog("dateMode: "+dateMode);
-        printLog("startDate: "+startDate);
-        printLog("endDate: "+endDate);
-        String sql = "SELECT product_id, product_name, IF(active = 1, 'ACTIVE', 'INACTIVE') AS status " +
+        printLog("username: " + username);
+        printLog("location: " + location);
+        printLog("supplier: " + supplier);
+        printLog("category: " + category);
+        printLog("brand: " + brand);
+        printLog("product: " + product);
+        printLog("status: " + status);
+        printLog("dateMode: " + dateMode);
+        printLog("startDate: " + startDate);
+        printLog("endDate: " + endDate);
+
+        String sql = "SELECT product_id, product_name, IF(is_active = 1, 'ACTIVE', 'INACTIVE') AS status " +
                 "FROM product_master " +
+                "WHERE COALESCE(is_deleted, 0) = 0 " +
                 "ORDER BY product_id DESC";
         List<Object[]> rows = em.createNativeQuery(sql).getResultList();
         List list = new ArrayList();
@@ -98,17 +65,18 @@ public class InventoryBillingService {
         }
         return list;
     }
+
     @SuppressWarnings({"rawtypes", "unchecked"})
     @Transactional
     public ServiceResponse createProductsBatch(Map body, Integer actor) {
         printLog("8888888888888888");
-        printLog(actor+"");
+        printLog(actor + "");
         String name = toStr(body.get("productName"));
         if (name == null) {
             return new ServiceResponse(400, "Product Name is required.");
         }
 
-        Integer safeActor =  actor;
+        int safeActor = (actor != null && actor > 0) ? actor : 1;
         int qty = Math.max(1, (int) Math.round(toDouble(body.get("numberOfProduct"), toDouble(body.get("stockQty"), 1.0))));
         BigDecimal purchaseAmt = bd(toDouble(body.get("purchaseAmount"), 0.0));
         BigDecimal profitPct = bd(toDouble(body.get("profitPercentage"), 0.0));
@@ -185,7 +153,9 @@ public class InventoryBillingService {
         }
 
         String categoryName = toStr(body.get("categoryName"));
+        String categoryCode = toStr(body.get("categoryCode"));
         String brandName = toStr(body.get("brandName"));
+        String brandCode = toStr(body.get("brandCode"));
         String supplierName = toStr(body.get("supplierName"));
         String invoiceNo = toStr(body.get("invoiceNo"));
         Date purchaseDate = parseDate(body.get("purchaseDateTime"));
@@ -193,11 +163,34 @@ public class InventoryBillingService {
         Date expDate = parseDate(body.get("expiryDateTime"));
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
         String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
-        Long supplierId = findSupplierId(supplierName);
 
-        em.createNativeQuery("INSERT INTO product_master (product_name, active) VALUES (:pName, 1) ON DUPLICATE KEY UPDATE active = 1")
-                .setParameter("pName", name).executeUpdate();
-        long productId = ((Number) em.createNativeQuery("SELECT product_id FROM product_master WHERE product_name = :pName LIMIT 1")
+        Long supplierId = findSupplierId(supplierName);
+        long categoryId = resolveCategoryId(categoryName, categoryCode, safeActor);
+        long brandId = resolveBrandId(brandName, brandCode, safeActor);
+
+        List<Object[]> existingMaster = em.createNativeQuery(
+                        "SELECT product_id FROM product_master WHERE product_name = :pName AND COALESCE(is_deleted, 0) = 0 LIMIT 1")
+                .setParameter("pName", name).getResultList();
+        if (existingMaster.isEmpty()) {
+            em.createNativeQuery(
+                            "INSERT INTO product_master (product_name, is_active, is_deleted, created_by, created_at) " +
+                                    "VALUES (:pName, 1, 0, :actor, :nowTs)")
+                    .setParameter("pName", name)
+                    .setParameter("actor", safeActor)
+                    .setParameter("nowTs", now)
+                    .executeUpdate();
+        } else {
+            em.createNativeQuery(
+                            "UPDATE product_master SET is_active = 1, updated_by = :actor, updated_at = :nowTs " +
+                                    "WHERE product_name = :pName AND COALESCE(is_deleted, 0) = 0")
+                    .setParameter("pName", name)
+                    .setParameter("actor", safeActor)
+                    .setParameter("nowTs", now)
+                    .executeUpdate();
+        }
+
+        long productId = ((Number) em.createNativeQuery(
+                        "SELECT product_id FROM product_master WHERE product_name = :pName AND COALESCE(is_deleted, 0) = 0 LIMIT 1")
                 .setParameter("pName", name).getSingleResult()).longValue();
         BigDecimal qtyDec = BigDecimal.valueOf(qty).setScale(3, RoundingMode.HALF_UP);
 
@@ -206,6 +199,7 @@ public class InventoryBillingService {
                                 "WHERE b.product_id = :pid AND COALESCE(b.supplier_name, '') = COALESCE(:supName, '') " +
                                 "AND COALESCE(b.invoice_no, '') = COALESCE(:invNo, '') AND b.purchase_price = :purchPrice " +
                                 "AND b.selling_price = :sellPrice AND b.quantity_received = :qtyRec " +
+                                "AND COALESCE(b.is_deleted, 0) = 0 " +
                                 "AND b.created_at >= (NOW() - INTERVAL 10 SECOND) ORDER BY b.created_at DESC LIMIT 1")
                 .setParameter("pid", productId).setParameter("supName", supplierName).setParameter("invNo", invoiceNo)
                 .setParameter("purchPrice", purchaseAmt).setParameter("sellPrice", saleAmt).setParameter("qtyRec", qtyDec)
@@ -215,7 +209,7 @@ public class InventoryBillingService {
             String existingBatchId = String.valueOf(recentBatchRows.get(0)[0]);
             List<Object[]> existingProds = em.createNativeQuery(
                             "SELECT product_id, batch_id, qr_code, product_name, mrp, sale_amount, discount_percent_on_batch, batch_amount, qr_image " +
-                                    "FROM product WHERE batch_id = :bid ORDER BY qr_code ASC")
+                                    "FROM product WHERE batch_id = :bid AND COALESCE(is_deleted, 0) = 0 ORDER BY qr_code ASC")
                     .setParameter("bid", existingBatchId).getResultList();
             List reused = new ArrayList();
             for (Object[] pr : existingProds) {
@@ -240,8 +234,10 @@ public class InventoryBillingService {
         String batchId = "BATCH-" + stamp + "-" + productId;
         Query insBatch = em.createNativeQuery(
                 "INSERT INTO product_batch (batch_id, product_id, supplier_id, supplier_name, purchase_date, manufacturing_date, expiry_date, " +
-                        "purchase_price, mrp, selling_price, quantity_received, quantity_available, quantity_damaged, invoice_no, batch_status, created_by, created_at, updated_at) " +
-                        "VALUES (:bid, :pid, :supId, :supName, :pDate, :mDate, :eDate, :purchPrice, :mrp, :sellPrice, :qtyRec, :qtyAvail, 0.000, :invNo, 'ACTIVE', :actor, :nowTs, :nowTs)");
+                        "purchase_price, mrp, selling_price, quantity_received, quantity_available, quantity_damaged, invoice_no, batch_status, " +
+                        "is_active, is_deleted, created_by, created_at, updated_at) " +
+                        "VALUES (:bid, :pid, :supId, :supName, :pDate, :mDate, :eDate, :purchPrice, :mrp, :sellPrice, :qtyRec, :qtyAvail, 0.000, :invNo, 'ACTIVE', " +
+                        "1, 0, :actor, :nowTs, :nowTs)");
         insBatch.setParameter("bid", batchId).setParameter("pid", productId).setParameter("supId", supplierId)
                 .setParameter("supName", supplierName).setParameter("pDate", purchaseDate).setParameter("mDate", mfgDate)
                 .setParameter("eDate", expDate).setParameter("purchPrice", purchaseAmt).setParameter("mrp", mrp)
@@ -259,18 +255,19 @@ public class InventoryBillingService {
                     saleAmt.stripTrailingZeros().toPlainString(), 300);
 
             Query insProd = em.createNativeQuery(
-                    "INSERT INTO product (product_id, batch_id, created_by, created_datetime, is_active, is_deleted, price_1, price_2, " +
-                            "product_name, qr_code, qr_image, discount_percent, mrp, nop, profit_percent, purchase_amount, sale_amount, " +
-                            "discount_percent_on_batch, batch_amount, category, brand) " +
-                            "VALUES (:pid, :bid, :createdBy, :createdDt, 1, 0, :price1, :price2, :pName, :qrCode, :qrImg, :discPct, :mrp, :nop, " +
-                            ":profPct, :purchAmt, :saleAmt, :discBatchPct, :batchAmt, :cat, :brand)");
+                    "INSERT INTO product (product_id, batch_id, created_by, created_datetime, created_at, updated_by, updated_at, is_active, is_deleted, " +
+                            "price_1, price_2, product_name, qr_code, qr_image, discount_percent, mrp, nop, profit_percent, purchase_amount, sale_amount, " +
+                            "discount_percent_on_batch, batch_amount, category_id, brand_id) " +
+                            "VALUES (:pid, :bid, :createdBy, :createdDt, :createdDt, :createdBy, :createdDt, 1, 0, " +
+                            ":price1, :price2, :pName, :qrCode, :qrImg, :discPct, :mrp, :nop, :profPct, :purchAmt, :saleAmt, " +
+                            ":discBatchPct, :batchAmt, :catId, :brandId)");
             insProd.setParameter("pid", productId).setParameter("bid", batchId).setParameter("createdBy", safeActor)
                     .setParameter("createdDt", now).setParameter("price1", purchaseAmt).setParameter("price2", saleAmt)
                     .setParameter("pName", name).setParameter("qrCode", uniqueQr).setParameter("qrImg", qrBytes)
                     .setParameter("discPct", discountPct).setParameter("mrp", mrp).setParameter("nop", 1)
                     .setParameter("profPct", profitPct).setParameter("purchAmt", purchaseAmt).setParameter("saleAmt", saleAmt)
                     .setParameter("discBatchPct", discountBatchPct).setParameter("batchAmt", batchAmt)
-                    .setParameter("cat", categoryName).setParameter("brand", brandName).executeUpdate();
+                    .setParameter("catId", categoryId).setParameter("brandId", brandId).executeUpdate();
 
             Map row = new LinkedHashMap();
             row.put("productId", productId);
@@ -343,7 +340,7 @@ public class InventoryBillingService {
 
             if (qr != null) {
                 List<Object[]> pRows = em.createNativeQuery(
-                                "SELECT product_id, product_name, mrp, sale_amount FROM product WHERE TRIM(qr_code) = :qr LIMIT 1")
+                                "SELECT product_id, product_name, mrp, sale_amount FROM product WHERE TRIM(qr_code) = :qr AND COALESCE(is_deleted, 0) = 0 LIMIT 1")
                         .setParameter("qr", qr).getResultList();
                 if (!pRows.isEmpty()) {
                     pid = ((Number) pRows.get(0)[0]).longValue();
@@ -352,7 +349,8 @@ public class InventoryBillingService {
                     defaultSale = bd(toDouble(pRows.get(0)[3], 0.0));
                 }
             }
-            List<Object[]> mRows = em.createNativeQuery("SELECT product_name FROM product_master WHERE product_id = :pid")
+            List<Object[]> mRows = em.createNativeQuery(
+                            "SELECT product_name FROM product_master WHERE product_id = :pid AND COALESCE(is_deleted, 0) = 0")
                     .setParameter("pid", pid).getResultList();
             if (mRows.isEmpty()) {
                 return new ServiceResponse(400, "Product not found in product_master: " + pid);
@@ -364,7 +362,9 @@ public class InventoryBillingService {
             BigDecimal purchPrice = BigDecimal.ZERO;
 
             List<Object[]> bRows = em.createNativeQuery(
-                            "SELECT batch_id, purchase_price, quantity_available FROM product_batch WHERE product_id = :pid AND quantity_available > 0 ORDER BY created_at ASC LIMIT 1")
+                            "SELECT batch_id, purchase_price, quantity_available FROM product_batch " +
+                                    "WHERE product_id = :pid AND quantity_available > 0 AND COALESCE(is_deleted, 0) = 0 " +
+                                    "ORDER BY created_at ASC LIMIT 1")
                     .setParameter("pid", pid).getResultList();
             if (!bRows.isEmpty()) {
                 String bid = String.valueOf(bRows.get(0)[0]);
@@ -372,7 +372,7 @@ public class InventoryBillingService {
                 double avail = toDouble(bRows.get(0)[2], 0.0);
                 double nextAvail = Math.max(0.0, avail - qty);
                 String nextStatus = nextAvail <= 0 ? "EMPTY" : "ACTIVE";
-                em.createNativeQuery("UPDATE product_batch SET quantity_available = :avail, batch_status = :st WHERE batch_id = :bid")
+                em.createNativeQuery("UPDATE product_batch SET quantity_available = :avail, batch_status = :st, updated_at = NOW() WHERE batch_id = :bid")
                         .setParameter("avail", nextAvail).setParameter("st", nextStatus).setParameter("bid", bid).executeUpdate();
             }
             if (qr != null && !qr.isBlank()) {
@@ -488,8 +488,10 @@ public class InventoryBillingService {
                 "COALESCE(SUM(b.quantity_available), 0) AS available_qty, " +
                 "COALESCE(SUM(b.quantity_damaged), 0) AS damaged_qty, " +
                 "COALESCE(SUM(b.quantity_available * b.purchase_price), 0) AS stock_value " +
-                "FROM product_master pm LEFT JOIN product p ON p.product_id = pm.product_id " +
-                "LEFT JOIN product_batch b ON b.product_id = pm.product_id " +
+                "FROM product_master pm " +
+                "LEFT JOIN product p ON p.product_id = pm.product_id AND COALESCE(p.is_deleted, 0) = 0 " +
+                "LEFT JOIN product_batch b ON b.product_id = pm.product_id AND COALESCE(b.is_deleted, 0) = 0 " +
+                "WHERE COALESCE(pm.is_deleted, 0) = 0 " +
                 "GROUP BY pm.product_id, pm.product_name ORDER BY pm.product_id DESC";
         List<Object[]> rows = em.createNativeQuery(sql).getResultList();
         List list = new ArrayList();
@@ -513,7 +515,8 @@ public class InventoryBillingService {
         String sql = "SELECT b.batch_id, b.product_id, pm.product_name, b.supplier_name, b.invoice_no, " +
                 "b.purchase_date, b.manufacturing_date, b.expiry_date, b.purchase_price, b.selling_price, " +
                 "b.quantity_received, b.quantity_available, b.batch_status " +
-                "FROM product_batch b LEFT JOIN product_master pm ON pm.product_id = b.product_id ORDER BY b.created_at DESC";
+                "FROM product_batch b LEFT JOIN product_master pm ON pm.product_id = b.product_id " +
+                "WHERE COALESCE(b.is_deleted, 0) = 0 ORDER BY b.created_at DESC";
         List<Object[]> rows = em.createNativeQuery(sql).getResultList();
         List list = new ArrayList();
         for (Object[] r : rows) {
@@ -604,7 +607,7 @@ public class InventoryBillingService {
                 "FROM scaned_qrcod s " +
                 "LEFT JOIN product p ON TRIM(p.qr_code) = TRIM(s.q_rcode) AND COALESCE(p.is_deleted, 0) <> 1 " +
                 "WHERE s.userid = :uid AND s.status = :st ORDER BY s.id ASC";
-        printLog("fetchPendingScannedQrcodes for userId: "+userid);
+        printLog("fetchPendingScannedQrcodes for userId: " + userid);
         List<Object[]> rows = em.createNativeQuery(sql)
                 .setParameter("uid", userid)
                 .setParameter("st", status != null ? status : 0)
@@ -651,11 +654,44 @@ public class InventoryBillingService {
         return out;
     }
 
+    private long resolveCategoryId(String categoryName, String categoryCode, int actorId) {
+        String name = (categoryName == null || categoryName.isBlank()) ? "General" : categoryName.trim();
+        List rows = em.createNativeQuery(
+                        "SELECT category_id FROM categories WHERE LOWER(category_name) = LOWER(:n) AND COALESCE(is_deleted, 0) = 0 LIMIT 1")
+                .setParameter("n", name).getResultList();
+        if (!rows.isEmpty() && rows.get(0) != null) {
+            return ((Number) rows.get(0)).longValue();
+        }
+        String code = (categoryCode == null || categoryCode.isBlank()) ? "CAT-GEN" : categoryCode.trim();
+        em.createNativeQuery(
+                        "INSERT INTO categories (category_code, category_name, is_active, is_deleted, created_by, created_at) " +
+                                "VALUES (:code, :name, 1, 0, :actor, NOW())")
+                .setParameter("code", code).setParameter("name", name).setParameter("actor", actorId).executeUpdate();
+        return ((Number) em.createNativeQuery("SELECT LAST_INSERT_ID()").getSingleResult()).longValue();
+    }
+
+    private long resolveBrandId(String brandName, String brandCode, int actorId) {
+        String name = (brandName == null || brandName.isBlank()) ? "Generic" : brandName.trim();
+        List rows = em.createNativeQuery(
+                        "SELECT brand_id FROM brand WHERE LOWER(brand_name) = LOWER(:n) AND COALESCE(is_deleted, 0) = 0 LIMIT 1")
+                .setParameter("n", name).getResultList();
+        if (!rows.isEmpty() && rows.get(0) != null) {
+            return ((Number) rows.get(0)).longValue();
+        }
+        String code = (brandCode == null || brandCode.isBlank()) ? "BRD-GEN" : brandCode.trim();
+        em.createNativeQuery(
+                        "INSERT INTO brand (brand_code, brand_name, is_active, is_deleted, created_by, created_at) " +
+                                "VALUES (:code, :name, 1, 0, :actor, NOW())")
+                .setParameter("code", code).setParameter("name", name).setParameter("actor", actorId).executeUpdate();
+        return ((Number) em.createNativeQuery("SELECT LAST_INSERT_ID()").getSingleResult()).longValue();
+    }
+
     @SuppressWarnings("rawtypes")
     private Long findSupplierId(String supplierName) {
         if (supplierName == null || supplierName.isBlank()) return null;
         try {
-            List rows = em.createNativeQuery("SELECT supplier_id FROM cmart_suppliers WHERE LOWER(supplier_name) = LOWER(:s) LIMIT 1")
+            List rows = em.createNativeQuery(
+                            "SELECT supplier_id FROM supplier WHERE LOWER(supplier_name) = LOWER(:s) AND COALESCE(is_deleted, 0) = 0 LIMIT 1")
                     .setParameter("s", supplierName).getResultList();
             if (!rows.isEmpty() && rows.get(0) != null) {
                 return ((Number) rows.get(0)).longValue();

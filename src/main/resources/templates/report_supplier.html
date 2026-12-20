@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Supplier Report - C Mart</title>
+    <title>Supplier Report - C-Mart</title>
     <link rel="stylesheet" href="/css/welcome.css">
     <link rel="stylesheet" href="/css/report_supplier.css">
 </head>
@@ -12,51 +12,74 @@
     <div class="cmart-left-nav">
         <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
 
+        <!-- Hover Dropdown 1: Add -->
         <div class="cmart-dropdown">
             <button type="button" class="cmart-dropbtn">Add ▾</button>
             <div class="cmart-dropdown-menu">
-                <a href="/welcome.html#Barcode" class="cmart-menu-item" data-page="Barcode">QR code</a>
+                <a href="/product/add" class="cmart-menu-item" data-page="Barcode">Product</a>
                 <a href="/suppliers/add" class="cmart-menu-item" data-page="Supplier">Supplier</a>
-                <a href="/welcome.html#Location" class="cmart-menu-item" data-page="Location">Location</a>
-                <a href="/welcome.html#Category" class="cmart-menu-item" data-page="Category">Category</a>
-                <a href="/welcome.html#Brand" class="cmart-menu-item" data-page="Brand">Brand</a>
-                <a href="/welcome.html#Username" class="cmart-menu-item" data-page="Username">Username</a>
+                <a href="/location/add" class="cmart-menu-item" data-page="Location">Location</a>
+                <a href="/category/add" class="cmart-menu-item" data-page="Category">Category</a>
+                <a href="/brand/add" class="cmart-menu-item" data-page="Brand">Brand</a>
+                <a href="/username/add" class="cmart-menu-item" data-page="Username">Username</a>
             </div>
         </div>
 
+        <!-- Hover Dropdown 2: Report -->
         <div class="cmart-dropdown">
             <button type="button" class="cmart-dropbtn">Report ▾</button>
             <div class="cmart-dropdown-menu">
-                <a href="/welcome.html#Barcode2" class="cmart-menu-item" data-page="Barcode2">QR Code</a>
-                <a href="/suppliers/report" class="cmart-menu-item active" data-page="Supplier2">Supplier</a>
-                <a href="/welcome.html#Location2" class="cmart-menu-item" data-page="Location2">Location</a>
-                <a href="/welcome.html#Category2" class="cmart-menu-item" data-page="Category2">Category</a>
-                <a href="/welcome.html#Brand2" class="cmart-menu-item" data-page="Brand2">Brand</a>
-                <a href="/welcome.html#Username2" class="cmart-menu-item" data-page="Username2">Username</a>
+                <a href="/product/sale" class="cmart-menu-item">Product</a>
+                <a href="/username/sale" class="cmart-menu-item">Username</a>
+                <a href="/supplier/sale" class="cmart-menu-item">Supplier</a>
+                <a href="/category/sale" class="cmart-menu-item">Category</a>
+                <a href="/brand/sale" class="cmart-menu-item">Brand</a>
+                <a href="/location/sale" class="cmart-menu-item">Location</a>
             </div>
         </div>
+
     </div>
 
     <div class="cmart-right-nav">
-        <a href="/welcome.html" id="topHomeLink" class="nav-pill">Home</a>
-        <a href="/welcome.html#Barcode" class="btn-blue" data-page="Barcode">Go to QR Code Generator</a>
+        <a href="/welcome.html" id="topHomeLink" class="nav-pill active">Home</a>
+        <a href="/welcome.html#Barcode" class="btn-blue" data-page="Barcode">Add Product</a>
         <a href="/welcome.html#SaleProduct" class="btn-green" data-page="SaleProduct">Sale Product</a>
         <button type="button" id="logoutBtn" class="logout-pill">Logout</button>
     </div>
 </header>
 
 <main class="cmart-main">
-    <div id="reportSupplierRoot" class="cmart-rep-sup-wrap">
-        <div class="cmart-rep-sup-card">
-            <div class="cmart-rep-sup-head">
-                <h2>Saved Suppliers Report</h2>
-                <div id="repSupFilterDd" style="min-width: 240px;"></div>
+    <div class="sup-rep-wrap">
+        <div class="prd-report-card">
+            <div class="sup-rep-head">
+                <h2 class="prd-report-title">Supplier Report</h2>
+                <a href="/suppliers/add" class="btn-blue" onclick="window.location.href='/suppliers/add'; return false;">+ Add / Update Supplier</a>
             </div>
 
-            <div class="cmart-rep-sup-tbl-wrap">
-                <table class="cmart-rep-sup-tbl">
+            <div class="sup-rep-filters">
+                <input type="text" id="repSupplierName" placeholder="Supplier name...">
+                <input type="text" id="repSupplierCode" placeholder="Supplier code...">
+                <input type="text" id="repMobile" placeholder="Mobile...">
+                <input type="text" id="repEmail" placeholder="Email...">
+                <select id="repStatus">
+                    <option value="">All Status</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                </select>
+                <input type="date" id="repFromDate">
+                <input type="date" id="repToDate">
+                <button type="button" id="repSearchBtn" class="prd-search-btn">Search</button>
+                <button type="button" id="repResetBtn" class="sup-rep-reset">Reset</button>
+                <button type="button" id="repPrintBtn" class="sup-rep-reset">Print</button>
+            </div>
+
+            <div class="prd-table-scroll">
+                <table class="cmart-report-table sup-rep-table" id="supReportTable">
                     <thead>
                     <tr>
+                        <th>SR.NO.</th>
+                        <th>Supplier ID</th>
+                        <th>Code</th>
                         <th>Supplier Name</th>
                         <th>Contact Person</th>
                         <th>Mobile</th>
@@ -64,21 +87,16 @@
                         <th>Location</th>
                         <th>Status</th>
                         <th>Created By</th>
-                        <th>Created Time</th>
-                        <th>Updated By</th>
-                        <th>Updated Time</th>
+                        <th>Created At</th>
                     </tr>
                     </thead>
-                    <tbody id="repSupTableBody"></tbody>
+                    <tbody id="supReportTableBody"></tbody>
                 </table>
             </div>
         </div>
     </div>
 </main>
 
-<script src="/js/welcome.js"></script>
-<script src="/js/dropdown.js"></script>
-<script src="/js/add/report_supplier.js"></script>
-
+<script src="/js/report/report_supplier.js" defer></script>
 </body>
 </html>

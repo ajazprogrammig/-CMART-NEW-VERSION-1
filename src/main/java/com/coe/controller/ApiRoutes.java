@@ -52,15 +52,30 @@ public final class ApiRoutes {
     public static final String API_SCAN_RELAY_LATEST = "/api/scan-relay/latest";
     public static final String API_SCAN_RELAY_PENDING = "/api/scan-relay/pending";
     public static final String API_SCREEN_ACCESS = "/api/screen-access";
+    public static final String ROUTE_BATCHES_LAST = "/api/batches/last";
+    public static final String ROUTE_BATCHES_SEARCH = "/api/batches/search";
 
-    //    Add
+    //    Add/update
+    public static final String ROUTE_PRODUCT_ADD = "/product/add";
     public static final String ROUTE_SUPPLIERS_ADD = "/suppliers/add";
-    //    Report
-    public static final String ROUTE_SUPPLIERS_REPORT = "/suppliers/report";
-
-    // Add
+    public static final String ROUTE_LOCATION_ADD = "/location/add";
+    public static final String ROUTE_CATEGORY_ADD = "/category/add";
+    public static final String ROUTE_BRAND_ADD = "/brand/add";
     public static final String ROUTE_USERNAME_ADD = "/username/add";
-    // Report
+
+    //    Report
+    public static final String ROUTE_PRODUCT_REPORT = "/product/report";
+    public static final String ROUTE_SUPPLIERS_REPORT = "/suppliers/report";
+    public static final String ROUTE_LOCATION_REPORT = "/location/report";
+    public static final String ROUTE_CATEGORY_REPORT = "/category/report";
+    public static final String ROUTE_BRAND_REPORT = "/brand/report";
     public static final String ROUTE_USERNAME_REPORT = "/username/report";
+
+    // Sale
+    public static final String ROUTE_PRODUCT_SALE = "/product/sale";
+    public static final String API_SALE_PRODUCT_INIT = "/api/sale/product/init";
+    public static final String API_SALE_PRODUCT_SEARCH = "/api/sale/product/search";
+    public static final String API_SALE_PRODUCT_PREFIX = "/api/sale/product/";
+    public static final String API_SALE_BATCH_PREFIX = "/api/sale/batch/";
 
 }

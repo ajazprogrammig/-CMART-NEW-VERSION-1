@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Add / Update Brand - C-Mart</title>
+    <link rel="stylesheet" href="/css/welcome.css">
+    <link rel="stylesheet" href="/css/add_brand.css">
+</head>
+<body>
+<header class="cmart-topbar">
+    <div class="cmart-left-nav">
+        <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
+
+        <!-- Hover Dropdown 1: Add -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Add ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/add" class="cmart-menu-item" data-page="Barcode">Product</a>
+                <a href="/suppliers/add" class="cmart-menu-item" data-page="Supplier">Supplier</a>
+                <a href="/location/add" class="cmart-menu-item" data-page="Location">Location</a>
+                <a href="/category/add" class="cmart-menu-item" data-page="Category">Category</a>
+                <a href="/brand/add" class="cmart-menu-item" data-page="Brand">Brand</a>
+                <a href="/username/add" class="cmart-menu-item" data-page="Username">Username</a>
+            </div>
+        </div>
+
+        <!-- Hover Dropdown 2: Report -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Report ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/sale" class="cmart-menu-item">Product</a>
+                <a href="/username/sale" class="cmart-menu-item">Username</a>
+                <a href="/supplier/sale" class="cmart-menu-item">Supplier</a>
+                <a href="/category/sale" class="cmart-menu-item">Category</a>
+                <a href="/brand/sale" class="cmart-menu-item">Brand</a>
+                <a href="/location/sale" class="cmart-menu-item">Location</a>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="cmart-right-nav">
+        <a href="/welcome.html" id="topHomeLink" class="nav-pill active">Home</a>
+        <a href="/welcome.html#Barcode" class="btn-blue" data-page="Barcode">Add Product</a>
+        <a href="/welcome.html#SaleProduct" class="btn-green" data-page="SaleProduct">Sale Product</a>
+        <button type="button" id="logoutBtn" class="logout-pill">Logout</button>
+    </div>
+</header>
+
+<div class="brd-subbar">
+    <div class="brd-subbar-inner">
+        <div class="brd-mode-switch" role="group" aria-label="Brand Mode">
+            <button type="button" id="brdModeAddBtn" class="brd-mode-btn active" aria-pressed="true">Add</button>
+            <button type="button" id="brdModeUpdateBtn" class="brd-mode-btn" aria-pressed="false">Update</button>
+        </div>
+    </div>
+</div>
+
+<main class="cmart-main">
+    <div class="brd-wrap">
+        <!-- ADD MODE CARD -->
+        <div id="brdAddCard" class="brd-card">
+            <div class="brd-header">
+                <h2>Add Brand</h2>
+            </div>
+
+            <form id="brdAddForm" novalidate>
+                <div class="brd-row">
+                    <label for="brdNameInput">Brand Name *</label>
+                    <input type="text" id="brdNameInput" placeholder="Enter brand name" required>
+                </div>
+                <div class="brd-row">
+                    <label for="brdCodeInput">Brand Code</label>
+                    <input type="text" id="brdCodeInput" placeholder="Auto-generated if blank (e.g. BRD-001)">
+                </div>
+                <div class="brd-row">
+                    <label for="brdStatusSelect">Status</label>
+                    <select id="brdStatusSelect">
+                        <option value="1" selected>Active</option>
+                        <option value="0">Inactive</option>
+                    </select>
+                </div>
+                <div class="brd-actions">
+                    <button type="submit" id="brdSubmitBtn" class="btn-blue">Save Brand</button>
+                    <button type="button" id="brdClearBtn" class="brd-secondary-btn">Clear</button>
+                    <a href="/brand/report" class="brd-link-btn">View Report</a>
+                </div>
+            </form>
+            <div id="brdMsg" class="brd-msg" style="display:none;"></div>
+        </div>
+
+        <!-- UPDATE MODE SECTION -->
+        <div id="brdUpdateSection" class="brd-card brd-update-card" style="display:none;">
+            <div class="brd-header">
+                <h2>Update Brand</h2>
+            </div>
+
+            <div class="brd-filter-bar">
+                <input type="text" id="brdSearchName" placeholder="Search brand name...">
+                <input type="text" id="brdSearchCode" placeholder="Search code...">
+                <select id="brdSearchStatus">
+                    <option value="">All Status</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                </select>
+                <button type="button" id="brdReloadBtn" class="btn-blue">Search</button>
+                <button type="button" id="brdResetFilterBtn" class="brd-secondary-btn">Reset</button>
+            </div>
+
+            <div class="prd-table-scroll">
+                <table class="cmart-report-table brd-table" id="brdUpdateTable">
+                    <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Code</th>
+                        <th>Brand Name</th>
+                        <th>Status</th>
+                        <th>Created By</th>
+                        <th>Created At</th>
+                        <th>Action</th>
+                    </tr>
+                    </thead>
+                    <tbody id="brdUpdateTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</main>
+
+<!-- EDIT MODAL -->
+<div id="brdEditModal" class="brd-modal" style="display:none;">
+    <div class="brd-modal-card">
+        <div class="brd-modal-head">
+            <h3>Update Brand</h3>
+            <button type="button" id="brdCloseModalBtn" class="brd-close-btn">✕</button>
+        </div>
+        <form id="brdEditForm" novalidate>
+            <div class="brd-row">
+                <label for="mBrandId">Brand ID</label>
+                <input type="text" id="mBrandId" readonly>
+            </div>
+            <div class="brd-row">
+                <label for="mBrandCode">Brand Code</label>
+                <input type="text" id="mBrandCode">
+            </div>
+            <div class="brd-row">
+                <label for="mBrandName">Brand Name *</label>
+                <input type="text" id="mBrandName" required>
+            </div>
+            <div class="brd-row">
+                <label for="mBrandStatus">Status</label>
+                <select id="mBrandStatus">
+                    <option value="1">Active</option>
+                    <option value="0">Inactive</option>
+                </select>
+            </div>
+            <div class="brd-actions">
+                <button type="submit" id="mBrandSaveBtn" class="btn-blue">Update</button>
+                <button type="button" id="mBrandCancelBtn" class="brd-secondary-btn">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="/js/add/add_brand.js"></script>
+</body>
+</html>

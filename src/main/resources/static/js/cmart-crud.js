@@ -28,24 +28,36 @@ window.CmartCrudModule = (() => {
     }
 
     function hasPage(key) {
-        return (
-            key === "Username" ||
-            Boolean(window.CmartEntityAddModule && window.CmartEntityAddModule.hasPage(key)) ||
-            Boolean(window.CmartReportModule && window.CmartReportModule.hasPage(key)) ||
-            ["Location", "Category", "Brand", "Barcode2", "Supplier2", "Location2", "Category2", "Brand2", "Username2"].includes(key)
-        );
-    }
+        const k = String(key || "").trim();
+        if (!k) return false;
 
-    async function mount(viewPort, key) {
-        await ensureSubModules();
-        if (key === "Username" && window.CmartUserModule) {
-            window.CmartUserModule.mount(viewPort);
-        } else if (window.CmartEntityAddModule && window.CmartEntityAddModule.hasPage(key)) {
-            window.CmartEntityAddModule.mount(viewPort, key);
-        } else if (window.CmartReportModule && window.CmartReportModule.hasPage(key)) {
-            window.CmartReportModule.mount(viewPort, key);
+        const lower = k.toLowerCase();
+        const standaloneKeys = new Set([
+            "username", "username2",
+            "supplier", "supplier2",
+            "barcode", "qrcode", "barcode2"
+        ]);
+        if (standaloneKeys.has(lower)) {
+            return false; // Standalone routes (/username/*, /suppliers/*, /qrcode/*) handle karein
         }
-    }
 
-    return { hasPage, mount };
+        const staticPages = new Set([
+            "Location", "Category", "Brand",
+            "Location2", "Category2", "Brand2"
+        ]);
+        if (staticPages.has(k)) {
+            return true;
+        }
+
+        if (window.CmartEntityAddModule && typeof window.CmartEntityAddModule.hasPage === "function") {
+            if (window.CmartEntityAddModule.hasPage(k)) return true;
+        }
+
+        if (window.CmartReportModule && typeof window.CmartReportModule.hasPage === "function") {
+            if (window.CmartReportModule.hasPage(k)) return true;
+        }
+
+        return false;
+    }
+;
 })();

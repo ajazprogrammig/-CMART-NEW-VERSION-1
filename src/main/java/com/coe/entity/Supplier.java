@@ -10,20 +10,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 public class Supplier {
-
-    public static final int NAME_MIN = 2;
-    public static final int NAME_MAX = 200;
-    public static final int CONTACT_MIN = 2;
-    public static final int CONTACT_MAX = 150;
-    public static final int MOBILE_DIGITS = 10;
-    public static final int EMAIL_MAX = 150;
-
-    private static final Pattern CONTACT_PATTERN = Pattern.compile("^[A-Za-z .'-]+$");
-    private static final Pattern MOBILE_PATTERN = Pattern.compile("^[6-9]\\d{9}$");
-    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[A-Za-z]{2,}$");
 
     private Long supplierId;
     private String supplierName;
@@ -31,308 +19,13 @@ public class Supplier {
     private String contactPerson;
     private String mobile;
     private String email;
-    private Integer active = 1;
-    private Integer deleted = 0;
-    private Integer createdBy;
-    private LocalDateTime createdAt;
-    private Integer updatedBy;
-    private LocalDateTime updatedAt;
     private Long locationId;
-
-    public Supplier() {
-    }
-
-    // ---------- Validation ----------
-
-    public List<String> validate(boolean requireLocationId) {
-        List<String> errors = new ArrayList<>();
-
-        String name = trimToNull(this.supplierName);
-        if (name == null) {
-            errors.add("Supplier Name is required.");
-        } else if (name.length() < NAME_MIN || name.length() > NAME_MAX) {
-            errors.add("Supplier Name must be between " + NAME_MIN + " and " + NAME_MAX + " characters.");
-        }
-
-        String contact = trimToNull(this.contactPerson);
-        if (contact != null) {
-            if (contact.length() < CONTACT_MIN || contact.length() > CONTACT_MAX) {
-                errors.add("Contact Person must be between " + CONTACT_MIN + " and " + CONTACT_MAX + " characters.");
-            } else if (!CONTACT_PATTERN.matcher(contact).matches()) {
-                errors.add("Contact Person allows only letters, spaces, dots (.), or hyphens (-).");
-            }
-        }
-
-        String mob = trimToNull(this.mobile);
-        if (mob != null) {
-            String digitsOnly = mob.replaceAll("\\s+", "");
-            if (!MOBILE_PATTERN.matcher(digitsOnly).matches()) {
-                errors.add("Mobile number must be a valid " + MOBILE_DIGITS + "-digit number starting with 6-9.");
-            }
-        }
-
-        String mail = trimToNull(this.email);
-        if (mail != null) {
-            if (mail.length() > EMAIL_MAX || !EMAIL_PATTERN.matcher(mail).matches()) {
-                errors.add("Please enter a valid email address.");
-            }
-        }
-
-        if (requireLocationId && (this.locationId == null || this.locationId <= 0)) {
-            errors.add("Location is required.");
-        } else if (this.locationId != null && this.locationId <= 0) {
-            errors.add("Location ID must be a positive number.");
-        }
-
-        return errors;
-    }
-
-    public void normalizeFields() {
-        this.supplierName = trimToNull(this.supplierName);
-        this.supplierCode = trimToNull(this.supplierCode) != null ? trimToNull(this.supplierCode).toUpperCase() : null;
-        this.contactPerson = trimToNull(this.contactPerson);
-        String mob = trimToNull(this.mobile);
-        this.mobile = mob != null ? mob.replaceAll("\\s+", "") : null;
-        this.email = trimToNull(this.email);
-        if (this.active == null) this.active = 1;
-        if (this.deleted == null) this.deleted = 0;
-    }
-
-    // ---------- Plain SQL JDBC Methods ----------
-
-    public static List findSupplierRowsWithLocation(JdbcTemplate jdbcTemplate) {
-        String sql = """
-                SELECT
-                    DISTINCT
-                    supplier.supplier_code,
-                    supplier.supplier_name,
-                    supplier.contact_person,
-                    supplier.mobile,
-                    supplier.email,
-                    TRIM(CONCAT(
-                        COALESCE(location.local_area, ''), ' ',
-                        COALESCE(location.city, ''), ' ',
-                        COALESCE(location.district, ''), ' ',
-                        COALESCE(location.state, ''), ' ',
-                        COALESCE(location.country, ''),
-                        CASE
-                            WHEN COALESCE(location.pincode, '') <> '' THEN CONCAT('-', location.pincode)
-                            ELSE ''
-                        END
-                    )) AS loc,
-                    CASE
-                        WHEN COALESCE(supplier.active, 0) = 1 THEN 'Active'
-                        ELSE 'Inactive'
-                    END AS STATUS,
-                    user_name.username,
-                    product_master.product_name,
-                    categories.category_name,
-                    categories.category_code,
-                    brand.brand_name,
-                    brand.brand_code
-                     FROM supplier
-                LEFT JOIN location ON supplier.location_id = location.location_id
-                LEFT JOIN product_batch ON product_batch.supplier_id = supplier.supplier_id
-                LEFT JOIN product ON product.product_id = product_batch.product_id
-                LEFT JOIN product_master ON product_master.product_id = product.product_id
-                LEFT JOIN scaned_qrcod ON scaned_qrcod.q_rcode = product.qr_code
-                LEFT JOIN user_name ON user_name.userid = scaned_qrcod.userid
-		LEFT JOIN categories ON categories.category_id = product.category_id
-		LEFT JOIN brand ON brand.brand_id = product.brand_id
-                WHERE COALESCE(supplier.deleted, 0) = 0
-                ORDER BY supplier.supplier_name DESC
-                """;
-
-        return jdbcTemplate.query(sql, (rs, rowNum) -> {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("supplierId", rs.getObject("supplierId"));
-            row.put("code", rs.getString("code"));
-            row.put("supplierName", rs.getString("supplierName"));
-            row.put("contactPerson", rs.getString("contactPerson"));
-            row.put("mobile", rs.getString("mobile"));
-            row.put("email", rs.getString("email"));
-            row.put("location", rs.getString("location"));
-            row.put("status", rs.getString("status"));
-            row.put("createdBy", rs.getString("createdBy"));
-            row.put("createdTime", rs.getString("createdTime"));
-            row.put("updatedBy", rs.getString("updatedBy"));
-            row.put("updatedTime", rs.getString("updatedTime"));
-            return row;
-        });
-    }
-
-    public static Supplier findByIdSql(JdbcTemplate jdbcTemplate, Long id) {
-        if (id == null) return null;
-        String sql = """
-                SELECT supplier_id, supplier_name, supplier_code, contact_person,
-                       mobile, email, active, deleted, created_by, created_at,
-                       updated_by, updated_at, location_id
-                FROM supplier
-                WHERE supplier_id = ?
-                """;
-        List<Supplier> list = jdbcTemplate.query(sql, (rs, rowNum) -> mapRow(rs), id);
-        return list.isEmpty() ? null : list.get(0);
-    }
-
-    public static Supplier findActiveByNameIgnoreCaseSql(JdbcTemplate jdbcTemplate, String supplierName) {
-        String cleanName = trimToNull(supplierName);
-        if (cleanName == null) return null;
-        String sql = """
-                SELECT supplier_id, supplier_name, supplier_code, contact_person,
-                       mobile, email, active, deleted, created_by, created_at,
-                       updated_by, updated_at, location_id
-                FROM supplier
-                WHERE LOWER(TRIM(supplier_name)) = LOWER(?) AND deleted = 0
-                LIMIT 1
-                """;
-        List<Supplier> list = jdbcTemplate.query(sql, (rs, rowNum) -> mapRow(rs), cleanName);
-        return list.isEmpty() ? null : list.get(0);
-    }
-
-    public static List<Supplier> findAllActiveSql(JdbcTemplate jdbcTemplate) {
-        String sql = """
-                SELECT supplier_id, supplier_name, supplier_code, contact_person,
-                       mobile, email, active, deleted, created_by, created_at,
-                       updated_by, updated_at, location_id
-                FROM supplier
-                WHERE deleted = 0
-                ORDER BY supplier_id DESC
-                """;
-        return jdbcTemplate.query(sql, (rs, rowNum) -> mapRow(rs));
-    }
-
-    public static String generateNextSupplierCodeSql(JdbcTemplate jdbcTemplate) {
-        String sql = "SELECT supplier_code FROM supplier WHERE supplier_code LIKE 'SUP-%'";
-        List<String> codes = jdbcTemplate.queryForList(sql, String.class);
-        long maxNum = 0;
-
-        for (String code : codes) {
-            if (code == null) continue;
-            String trimmed = code.trim().toUpperCase();
-            if (trimmed.startsWith("SUP-")) {
-                String suffix = trimmed.substring(4).trim();
-                try {
-                    long num = Long.parseLong(suffix);
-                    if (num > maxNum) {
-                        maxNum = num;
-                    }
-                } catch (NumberFormatException ignored) {
-                }
-            }
-        }
-        return String.format("SUP-%03d", maxNum + 1);
-    }
-
-    public Supplier insertSql(JdbcTemplate jdbcTemplate, Integer actorUserId) {
-        normalizeFields();
-        if (this.supplierCode == null || this.supplierCode.isBlank()) {
-            this.supplierCode = generateNextSupplierCodeSql(jdbcTemplate);
-        }
-        this.createdBy = actorUserId;
-
-        String insertSql = """
-                INSERT INTO supplier (
-                    supplier_name, supplier_code, contact_person, mobile, email,
-                    active, deleted, created_by, location_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """;
-
-        jdbcTemplate.update(
-                insertSql,
-                this.supplierName,
-                this.supplierCode,
-                this.contactPerson,
-                this.mobile,
-                this.email,
-                this.active,
-                this.deleted,
-                this.createdBy,
-                this.locationId
-        );
-
-        Long lastId = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
-        this.supplierId = lastId;
-        return this.supplierId != null ? findByIdSql(jdbcTemplate, this.supplierId) : this;
-    }
-
-    public Supplier updateSql(JdbcTemplate jdbcTemplate, Integer actorUserId) {
-        normalizeFields();
-        if (this.supplierId == null) {
-            throw new IllegalArgumentException("supplierId is required for updateSql");
-        }
-        this.updatedBy = actorUserId;
-
-        String updateSql = """
-                UPDATE supplier
-                SET supplier_name = ?,
-                    supplier_code = ?,
-                    contact_person = ?,
-                    mobile = ?,
-                    email = ?,
-                    active = ?,
-                    deleted = ?,
-                    updated_by = ?,
-                    location_id = ?
-                WHERE supplier_id = ?
-                """;
-
-        jdbcTemplate.update(
-                updateSql,
-                this.supplierName,
-                this.supplierCode,
-                this.contactPerson,
-                this.mobile,
-                this.email,
-                this.active,
-                this.deleted,
-                this.updatedBy,
-                this.locationId,
-                this.supplierId
-        );
-
-        return findByIdSql(jdbcTemplate, this.supplierId);
-    }
-
-    public boolean softDeleteSql(JdbcTemplate jdbcTemplate, Long id, Integer actorUserId) {
-        if (id == null) return false;
-        String sql = "UPDATE supplier SET deleted = 1, active = 0, updated_by = ? WHERE supplier_id = ?";
-        return jdbcTemplate.update(sql, actorUserId, id) > 0;
-    }
-
-    private static Supplier mapRow(ResultSet rs) throws SQLException {
-        Supplier s = new Supplier();
-        s.setSupplierId(rs.getLong("supplier_id"));
-        s.setSupplierName(rs.getString("supplier_name"));
-        s.setSupplierCode(rs.getString("supplier_code"));
-        s.setContactPerson(rs.getString("contact_person"));
-        s.setMobile(rs.getString("mobile"));
-        s.setEmail(rs.getString("email"));
-        s.setActive((Integer) rs.getObject("active"));
-        s.setDeleted((Integer) rs.getObject("deleted"));
-
-        Object createdByObj = rs.getObject("created_by");
-        if (createdByObj != null) s.setCreatedBy(((Number) createdByObj).intValue());
-
-        Timestamp createdTs = rs.getTimestamp("created_at");
-        if (createdTs != null) s.setCreatedAt(createdTs.toLocalDateTime());
-
-        Object updatedByObj = rs.getObject("updated_by");
-        if (updatedByObj != null) s.setUpdatedBy(((Number) updatedByObj).intValue());
-
-        Timestamp updatedTs = rs.getTimestamp("updated_at");
-        if (updatedTs != null) s.setUpdatedAt(updatedTs.toLocalDateTime());
-
-        s.setLocationId((Long) rs.getObject("location_id"));
-        return s;
-    }
-
-    private static String trimToNull(Object val) {
-        if (val == null) return null;
-        String str = val.toString().trim();
-        return str.isEmpty() ? null : str;
-    }
-
-    // ---------- Getters & Setters ----------
+    private Integer isActive;
+    private Integer isDeleted;
+    private Long createdBy;
+    private LocalDateTime createdAt;
+    private Long updatedBy;
+    private LocalDateTime updatedAt;
 
     public Long getSupplierId() { return supplierId; }
     public void setSupplierId(Long supplierId) { this.supplierId = supplierId; }
@@ -352,25 +45,218 @@ public class Supplier {
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
 
-    public Integer getActive() { return active; }
-    public void setActive(Integer active) { this.active = active; }
+    public Long getLocationId() { return locationId; }
+    public void setLocationId(Long locationId) { this.locationId = locationId; }
 
-    public Integer getDeleted() { return deleted; }
-    public void setDeleted(Integer deleted) { this.deleted = deleted; }
+    public Integer getIsActive() { return isActive; }
+    public void setIsActive(Integer isActive) { this.isActive = isActive; }
 
-    public Integer getCreatedBy() { return createdBy; }
-    public void setCreatedBy(Integer createdBy) { this.createdBy = createdBy; }
+    public Integer getIsDeleted() { return isDeleted; }
+    public void setIsDeleted(Integer isDeleted) { this.isDeleted = isDeleted; }
+
+    public Long getCreatedBy() { return createdBy; }
+    public void setCreatedBy(Long createdBy) { this.createdBy = createdBy; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 
-    public Integer getUpdatedBy() { return updatedBy; }
-    public void setUpdatedBy(Integer updatedBy) { this.updatedBy = updatedBy; }
+    public Long getUpdatedBy() { return updatedBy; }
+    public void setUpdatedBy(Long updatedBy) { this.updatedBy = updatedBy; }
 
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 
-    public Long getLocationId() { return locationId; }
-    public void setLocationId(Long locationId) { this.locationId = locationId; }
-}
+    public static Supplier mapRow(ResultSet rs) throws SQLException {
+        Supplier s = new Supplier();
+        s.setSupplierId(rs.getLong("supplier_id"));
+        s.setSupplierName(rs.getString("supplier_name"));
+        s.setSupplierCode(rs.getString("supplier_code"));
+        s.setContactPerson(rs.getString("contact_person"));
+        s.setMobile(rs.getString("mobile"));
+        s.setEmail(rs.getString("email"));
+        s.setLocationId(rs.getLong("location_id"));
+        int active = rs.getInt("is_active");
+        s.setIsActive(rs.wasNull() ? 1 : active);
+        int deleted = rs.getInt("is_deleted");
+        s.setIsDeleted(rs.wasNull() ? 0 : deleted);
+        s.setCreatedBy(rs.getLong("created_by"));
+        Timestamp cAt = rs.getTimestamp("created_at");
+        if (cAt != null) s.setCreatedAt(cAt.toLocalDateTime());
+        long uBy = rs.getLong("updated_by");
+        s.setUpdatedBy(rs.wasNull() ? null : uBy);
+        Timestamp uAt = rs.getTimestamp("updated_at");
+        if (uAt != null) s.setUpdatedAt(uAt.toLocalDateTime());
+        return s;
+    }
 
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public static List findAllSuppliersJdbc(JdbcTemplate jdbcTemplate,
+                                            String supplierName,
+                                            String supplierCode,
+                                            String mobile,
+                                            String email,
+                                            String status,
+                                            String fromDate,
+                                            String toDate) {
+        StringBuilder sql = new StringBuilder("""
+                SELECT s.supplier_id,
+                       s.supplier_name,
+                       s.supplier_code,
+                       s.contact_person,
+                       s.mobile,
+                       s.email,
+                       s.location_id,
+                       TRIM(CONCAT_WS(', ',
+                           NULLIF(l.local_area, ''),
+                           NULLIF(l.city, ''),
+                           NULLIF(l.district, ''),
+                           NULLIF(l.state, ''),
+                           NULLIF(l.pincode, '')
+                       )) AS location_label,
+                       COALESCE(s.is_active, 1) AS is_active,
+                       COALESCE(s.is_deleted, 0) AS is_deleted,
+                       s.created_by,
+                       s.created_at,
+                       s.updated_by,
+                       s.updated_at,
+                       COALESCE(u1.username, CAST(s.created_by AS CHAR)) AS created_by_name,
+                       COALESCE(u2.username, CAST(s.updated_by AS CHAR)) AS updated_by_name
+                FROM supplier s
+                LEFT JOIN location l ON l.location_id = s.location_id
+                LEFT JOIN user_name u1 ON u1.userid = s.created_by
+                LEFT JOIN user_name u2 ON u2.userid = s.updated_by
+                WHERE COALESCE(s.is_deleted, 0) = 0
+                """);
+        List params = new ArrayList();
+
+        if (supplierName != null && !supplierName.isBlank()) {
+            sql.append(" AND LOWER(s.supplier_name) LIKE LOWER(?)");
+            params.add("%" + supplierName.trim() + "%");
+        }
+        if (supplierCode != null && !supplierCode.isBlank()) {
+            sql.append(" AND LOWER(COALESCE(s.supplier_code, '')) LIKE LOWER(?)");
+            params.add("%" + supplierCode.trim() + "%");
+        }
+        if (mobile != null && !mobile.isBlank()) {
+            sql.append(" AND COALESCE(s.mobile, '') LIKE ?");
+            params.add("%" + mobile.trim() + "%");
+        }
+        if (email != null && !email.isBlank()) {
+            sql.append(" AND LOWER(COALESCE(s.email, '')) LIKE LOWER(?)");
+            params.add("%" + email.trim() + "%");
+        }
+        if ("active".equalsIgnoreCase(status)) {
+            sql.append(" AND COALESCE(s.is_active, 1) = 1");
+        } else if ("inactive".equalsIgnoreCase(status)) {
+            sql.append(" AND COALESCE(s.is_active, 1) = 0");
+        }
+        if (fromDate != null && !fromDate.isBlank()) {
+            sql.append(" AND DATE(s.created_at) >= ?");
+            params.add(fromDate.trim());
+        }
+        if (toDate != null && !toDate.isBlank()) {
+            sql.append(" AND DATE(s.created_at) <= ?");
+            params.add(toDate.trim());
+        }
+
+        sql.append(" ORDER BY s.supplier_id DESC");
+
+        List rows = new ArrayList();
+        jdbcTemplate.query(sql.toString(), rs -> {
+            Map m = new LinkedHashMap();
+            long id = rs.getLong("supplier_id");
+            int active = rs.getInt("is_active");
+            long locId = rs.getLong("location_id");
+            String locLabel = rs.getString("location_label");
+            if (locLabel == null || locLabel.isBlank()) {
+                locLabel = "Location #" + locId;
+            }
+            m.put("supplierId", id);
+            m.put("supplier_id", id);
+            m.put("supplierCode", rs.getString("supplier_code"));
+            m.put("supplier_code", rs.getString("supplier_code"));
+            m.put("supplierName", rs.getString("supplier_name"));
+            m.put("supplier_name", rs.getString("supplier_name"));
+            m.put("contactPerson", rs.getString("contact_person"));
+            m.put("contact_person", rs.getString("contact_person"));
+            m.put("mobile", rs.getString("mobile"));
+            m.put("email", rs.getString("email"));
+            m.put("locationId", locId);
+            m.put("location_id", locId);
+            m.put("locationLabel", locLabel);
+            m.put("isActive", active);
+            m.put("is_active", active);
+            m.put("status", active == 1 ? "Active" : "Inactive");
+            m.put("createdBy", rs.getLong("created_by"));
+            m.put("createdByName", rs.getString("created_by_name"));
+            m.put("createdAt", rs.getTimestamp("created_at"));
+            m.put("created_at", rs.getTimestamp("created_at"));
+            m.put("updatedBy", rs.getObject("updated_by"));
+            m.put("updatedByName", rs.getString("updated_by_name"));
+            m.put("updatedAt", rs.getTimestamp("updated_at"));
+            m.put("updated_at", rs.getTimestamp("updated_at"));
+            rows.add(m);
+        }, params.toArray());
+
+        return rows;
+    }
+
+    public static String nextSupplierCode(JdbcTemplate jdbcTemplate) {
+        Long maxId = jdbcTemplate.queryForObject(
+                "SELECT COALESCE(MAX(supplier_id), 0) FROM supplier", Long.class);
+        long next = (maxId != null ? maxId : 0L) + 1L;
+        return String.format("SUP-%03d", next);
+    }
+
+    public static int insertSupplierJdbc(JdbcTemplate jdbcTemplate,
+                                         String supplierName,
+                                         String supplierCode,
+                                         String contactPerson,
+                                         String mobile,
+                                         String email,
+                                         long locationId,
+                                         int isActive,
+                                         long actorId) {
+        return jdbcTemplate.update("""
+                INSERT INTO supplier (supplier_name, supplier_code, contact_person, mobile, email,
+                                      location_id, is_active, is_deleted, created_by, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, NOW())
+                """, supplierName, supplierCode, contactPerson, mobile, email, locationId, isActive, actorId);
+    }
+
+    public static int updateSupplierJdbc(JdbcTemplate jdbcTemplate,
+                                         long id,
+                                         String supplierName,
+                                         String supplierCode,
+                                         String contactPerson,
+                                         String mobile,
+                                         String email,
+                                         long locationId,
+                                         int isActive,
+                                         long actorId) {
+        return jdbcTemplate.update("""
+                UPDATE supplier
+                SET supplier_name = ?,
+                    supplier_code = COALESCE(NULLIF(?, ''), supplier_code),
+                    contact_person = ?,
+                    mobile = ?,
+                    email = ?,
+                    location_id = ?,
+                    is_active = ?,
+                    updated_by = ?,
+                    updated_at = NOW()
+                WHERE supplier_id = ? AND COALESCE(is_deleted, 0) = 0
+                """, supplierName, supplierCode, contactPerson, mobile, email, locationId, isActive, actorId, id);
+    }
+
+    public static int softDeleteSupplierJdbc(JdbcTemplate jdbcTemplate, long id, long actorId) {
+        return jdbcTemplate.update("""
+                UPDATE supplier
+                SET is_deleted = 1,
+                    is_active = 0,
+                    updated_by = ?,
+                    updated_at = NOW()
+                WHERE supplier_id = ? AND COALESCE(is_deleted, 0) = 0
+                """, actorId, id);
+    }
+}
