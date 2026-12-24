@@ -4,13 +4,18 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.sql.Date;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+
+import static com.coe.util.Common.*;
 
 public class Qrcode {
 
@@ -52,95 +57,245 @@ public class Qrcode {
     private Integer isActive;
     private Integer isDeleted;
 
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
+    public Long getId() {
+        return id;
+    }
 
-    public String getBatchId() { return batchId; }
-    public void setBatchId(String batchId) { this.batchId = batchId; }
+    public void setId(Long id) {
+        this.id = id;
+    }
 
-    public String getQrCode() { return qrCode; }
-    public void setQrCode(String qrCode) { this.qrCode = qrCode; }
+    public String getBatchId() {
+        return batchId;
+    }
 
-    public byte[] getQrImage() { return qrImage; }
-    public void setQrImage(byte[] qrImage) { this.qrImage = qrImage; }
+    public void setBatchId(String batchId) {
+        this.batchId = batchId;
+    }
 
-    public String getProductName() { return productName; }
-    public void setProductName(String productName) { this.productName = productName; }
+    public String getQrCode() {
+        return qrCode;
+    }
 
-    public Integer getNop() { return nop; }
-    public void setNop(Integer nop) { this.nop = nop; }
+    public void setQrCode(String qrCode) {
+        this.qrCode = qrCode;
+    }
 
-    public Integer getNumberOfProduct() { return numberOfProduct; }
-    public void setNumberOfProduct(Integer numberOfProduct) { this.numberOfProduct = numberOfProduct; }
+    public byte[] getQrImage() {
+        return qrImage;
+    }
 
-    public String getInvoiceNo() { return invoiceNo; }
-    public void setInvoiceNo(String invoiceNo) { this.invoiceNo = invoiceNo; }
+    public void setQrImage(byte[] qrImage) {
+        this.qrImage = qrImage;
+    }
 
-    public String getCategoryName() { return categoryName; }
-    public void setCategoryName(String categoryName) { this.categoryName = categoryName; }
+    public String getProductName() {
+        return productName;
+    }
 
-    public String getCategoryCode() { return categoryCode; }
-    public void setCategoryCode(String categoryCode) { this.categoryCode = categoryCode; }
+    public void setProductName(String productName) {
+        this.productName = productName;
+    }
 
-    public Long getBrandId() { return brandId; }
-    public void setBrandId(Long brandId) { this.brandId = brandId; }
+    public Integer getNop() {
+        return nop;
+    }
 
-    public String getBrandName() { return brandName; }
-    public void setBrandName(String brandName) { this.brandName = brandName; }
+    public void setNop(Integer nop) {
+        this.nop = nop;
+    }
 
-    public String getBrandCode() { return brandCode; }
-    public void setBrandCode(String brandCode) { this.brandCode = brandCode; }
+    public Integer getNumberOfProduct() {
+        return numberOfProduct;
+    }
 
-    public String getSupplierName() { return supplierName; }
-    public void setSupplierName(String supplierName) { this.supplierName = supplierName; }
+    public void setNumberOfProduct(Integer numberOfProduct) {
+        this.numberOfProduct = numberOfProduct;
+    }
 
-    public LocalDateTime getPurchaseDateTime() { return purchaseDateTime; }
-    public void setPurchaseDateTime(LocalDateTime purchaseDateTime) { this.purchaseDateTime = purchaseDateTime; }
+    public String getInvoiceNo() {
+        return invoiceNo;
+    }
 
-    public LocalDateTime getManufacturingDateTime() { return manufacturingDateTime; }
-    public void setManufacturingDateTime(LocalDateTime manufacturingDateTime) { this.manufacturingDateTime = manufacturingDateTime; }
+    public void setInvoiceNo(String invoiceNo) {
+        this.invoiceNo = invoiceNo;
+    }
 
-    public LocalDateTime getExpiryDateTime() { return expiryDateTime; }
-    public void setExpiryDateTime(LocalDateTime expiryDateTime) { this.expiryDateTime = expiryDateTime; }
+    public String getCategoryName() {
+        return categoryName;
+    }
 
-    public BigDecimal getPurchaseAmount() { return purchaseAmount; }
-    public void setPurchaseAmount(BigDecimal purchaseAmount) { this.purchaseAmount = purchaseAmount; }
+    public void setCategoryName(String categoryName) {
+        this.categoryName = categoryName;
+    }
 
-    public BigDecimal getProfitPercent() { return profitPercent; }
-    public void setProfitPercent(BigDecimal profitPercent) { this.profitPercent = profitPercent; }
+    public String getCategoryCode() {
+        return categoryCode;
+    }
 
-    public BigDecimal getMrp() { return mrp; }
-    public void setMrp(BigDecimal mrp) { this.mrp = mrp; }
+    public void setCategoryCode(String categoryCode) {
+        this.categoryCode = categoryCode;
+    }
 
-    public BigDecimal getDiscountPercent() { return discountPercent; }
-    public void setDiscountPercent(BigDecimal discountPercent) { this.discountPercent = discountPercent; }
+    public Long getBrandId() {
+        return brandId;
+    }
 
-    public BigDecimal getSaleAmount() { return saleAmount; }
-    public void setSaleAmount(BigDecimal saleAmount) { this.saleAmount = saleAmount; }
+    public void setBrandId(Long brandId) {
+        this.brandId = brandId;
+    }
 
-    public BigDecimal getDiscountPercentOnBatch() { return discountPercentOnBatch; }
-    public void setDiscountPercentOnBatch(BigDecimal discountPercentOnBatch) { this.discountPercentOnBatch = discountPercentOnBatch; }
+    public String getBrandName() {
+        return brandName;
+    }
 
-    public BigDecimal getBatchAmount() { return batchAmount; }
-    public void setBatchAmount(BigDecimal batchAmount) { this.batchAmount = batchAmount; }
+    public void setBrandName(String brandName) {
+        this.brandName = brandName;
+    }
 
-    public String getCreatedBy() { return createdBy; }
-    public void setCreatedBy(String createdBy) { this.createdBy = createdBy; }
+    public String getBrandCode() {
+        return brandCode;
+    }
 
-    public LocalDateTime getCreatedDatetime() { return createdDatetime; }
-    public void setCreatedDatetime(LocalDateTime createdDatetime) { this.createdDatetime = createdDatetime; }
+    public void setBrandCode(String brandCode) {
+        this.brandCode = brandCode;
+    }
 
-    public String getUpdatedBy() { return updatedBy; }
-    public void setUpdatedBy(String updatedBy) { this.updatedBy = updatedBy; }
+    public String getSupplierName() {
+        return supplierName;
+    }
 
-    public LocalDateTime getUpdatedDatetime() { return updatedDatetime; }
-    public void setUpdatedDatetime(LocalDateTime updatedDatetime) { this.updatedDatetime = updatedDatetime; }
+    public void setSupplierName(String supplierName) {
+        this.supplierName = supplierName;
+    }
 
-    public Integer getIsActive() { return isActive; }
-    public void setIsActive(Integer isActive) { this.isActive = isActive; }
+    public LocalDateTime getPurchaseDateTime() {
+        return purchaseDateTime;
+    }
 
-    public Integer getIsDeleted() { return isDeleted; }
-    public void setIsDeleted(Integer isDeleted) { this.isDeleted = isDeleted; }
+    public void setPurchaseDateTime(LocalDateTime purchaseDateTime) {
+        this.purchaseDateTime = purchaseDateTime;
+    }
+
+    public LocalDateTime getManufacturingDateTime() {
+        return manufacturingDateTime;
+    }
+
+    public void setManufacturingDateTime(LocalDateTime manufacturingDateTime) {
+        this.manufacturingDateTime = manufacturingDateTime;
+    }
+
+    public LocalDateTime getExpiryDateTime() {
+        return expiryDateTime;
+    }
+
+    public void setExpiryDateTime(LocalDateTime expiryDateTime) {
+        this.expiryDateTime = expiryDateTime;
+    }
+
+    public BigDecimal getPurchaseAmount() {
+        return purchaseAmount;
+    }
+
+    public void setPurchaseAmount(BigDecimal purchaseAmount) {
+        this.purchaseAmount = purchaseAmount;
+    }
+
+    public BigDecimal getProfitPercent() {
+        return profitPercent;
+    }
+
+    public void setProfitPercent(BigDecimal profitPercent) {
+        this.profitPercent = profitPercent;
+    }
+
+    public BigDecimal getMrp() {
+        return mrp;
+    }
+
+    public void setMrp(BigDecimal mrp) {
+        this.mrp = mrp;
+    }
+
+    public BigDecimal getDiscountPercent() {
+        return discountPercent;
+    }
+
+    public void setDiscountPercent(BigDecimal discountPercent) {
+        this.discountPercent = discountPercent;
+    }
+
+    public BigDecimal getSaleAmount() {
+        return saleAmount;
+    }
+
+    public void setSaleAmount(BigDecimal saleAmount) {
+        this.saleAmount = saleAmount;
+    }
+
+    public BigDecimal getDiscountPercentOnBatch() {
+        return discountPercentOnBatch;
+    }
+
+    public void setDiscountPercentOnBatch(BigDecimal discountPercentOnBatch) {
+        this.discountPercentOnBatch = discountPercentOnBatch;
+    }
+
+    public BigDecimal getBatchAmount() {
+        return batchAmount;
+    }
+
+    public void setBatchAmount(BigDecimal batchAmount) {
+        this.batchAmount = batchAmount;
+    }
+
+    public String getCreatedBy() {
+        return createdBy;
+    }
+
+    public void setCreatedBy(String createdBy) {
+        this.createdBy = createdBy;
+    }
+
+    public LocalDateTime getCreatedDatetime() {
+        return createdDatetime;
+    }
+
+    public void setCreatedDatetime(LocalDateTime createdDatetime) {
+        this.createdDatetime = createdDatetime;
+    }
+
+    public String getUpdatedBy() {
+        return updatedBy;
+    }
+
+    public void setUpdatedBy(String updatedBy) {
+        this.updatedBy = updatedBy;
+    }
+
+    public LocalDateTime getUpdatedDatetime() {
+        return updatedDatetime;
+    }
+
+    public void setUpdatedDatetime(LocalDateTime updatedDatetime) {
+        this.updatedDatetime = updatedDatetime;
+    }
+
+    public Integer getIsActive() {
+        return isActive;
+    }
+
+    public void setIsActive(Integer isActive) {
+        this.isActive = isActive;
+    }
+
+    public Integer getIsDeleted() {
+        return isDeleted;
+    }
+
+    public void setIsDeleted(Integer isDeleted) {
+        this.isDeleted = isDeleted;
+    }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static List validatePriceAndDiscount(Map body) {
@@ -207,7 +362,7 @@ public class Qrcode {
                                       String period,
                                       String fromDate,
                                       String toDate) {
-        return findBatchesSql(jdbcTemplate, createdBy, productName, batchId, period, fromDate, toDate, null);
+        return findBatchesSql(jdbcTemplate, createdBy, productName, batchId, period, fromDate, toDate, 12);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -295,6 +450,9 @@ public class Qrcode {
             }
         }
 
+        if (limit != null && limit > 0) {
+            sql.append(" AND b.created_at = (SELECT MAX(created_at) FROM product_batch)");
+        }
         sql.append("""
                  GROUP BY b.batch_id, b.product_id, pm.product_name, c.category_name, c.category_code,
                           br.brand_name, br.brand_code, s.supplier_name, b.supplier_name, b.invoice_no,
@@ -303,11 +461,6 @@ public class Qrcode {
                           b.is_active, b.created_at, u.username, b.created_by, uu.username, b.updated_by, b.updated_at
                  ORDER BY b.created_at DESC, b.batch_id DESC
                 """);
-
-        if (limit != null && limit > 0) {
-            sql.append(" LIMIT ?");
-            params.add(limit);
-        }
 
         List rows = new ArrayList();
         jdbcTemplate.query(sql.toString(), rs -> {
@@ -345,6 +498,7 @@ public class Qrcode {
             rows.add(m);
         }, params.toArray());
 
+        printLog("rows count=" + rows.size());
         return rows;
     }
 
@@ -357,57 +511,57 @@ public class Qrcode {
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static List findProductsByBatchIdSql(JdbcTemplate jdbcTemplate, String batchId) {
         String sql = """
-            SELECT p.product_id,
-                   p.batch_id,
-                   p.qr_code,
-                   p.qr_image,
-                   p.product_name,
-                   COALESCE(c.category_name, '') AS category_name,
-                   COALESCE(br.brand_name, '') AS brand_name,
-                   COALESCE(b.supplier_name, '') AS supplier_name,
-                   COALESCE(b.invoice_no, '') AS invoice_no,
-                   b.purchase_date,
-                   b.manufacturing_date,
-                   b.expiry_date,
-                   p.purchase_amount,
-                   p.profit_percent,
-                   p.mrp,
-                   p.discount_percent,
-                   p.sale_amount,
-                   p.discount_percent_on_batch,
-                   p.batch_amount,
-                   p.price_1,
-                   p.price_2,
-                   p.description,
-                   p.is_active,
-                   p.created_by,
-                   COALESCE(uc.username, CAST(p.created_by AS CHAR)) AS created_by_name,
-                   p.created_datetime,
-                   p.updated_by,
-                   COALESCE(uu.username, p.update_by, CAST(p.updated_by AS CHAR)) AS updated_by_name,
-                   CASE
-                       WHEN COALESCE(uu.username, p.update_by, CAST(p.updated_by AS CHAR)) IS NULL
-                           THEN NULL
-                       ELSE COALESCE(p.updated_datetime, p.updated_at)
-                   END AS updated_at
-            FROM product p
-            LEFT JOIN product_batch b ON b.batch_id = p.batch_id
-            LEFT JOIN categories c ON c.category_id = p.category_id
-            LEFT JOIN brand br ON br.brand_id = p.brand_id
-            LEFT JOIN user_name uc ON CAST(uc.userid AS CHAR) = CAST(p.created_by AS CHAR)
-            LEFT JOIN user_name uu ON CAST(uu.userid AS CHAR) = CAST(p.updated_by AS CHAR)
-            WHERE p.batch_id = ? AND COALESCE(p.is_deleted, 0) = 0
-            ORDER BY p.qr_code ASC
-            """;
+        SELECT p.product_id,
+               p.batch_id,
+               p.qr_code,
+               p.qr_image,
+               p.product_name,
+               COALESCE(c.category_name, '') AS category_name,
+               COALESCE(br.brand_name, '') AS brand_name,
+               COALESCE(b.supplier_name, '') AS supplier_name,
+               COALESCE(b.invoice_no, '') AS invoice_no,
+               b.purchase_date,
+               b.manufacturing_date,
+               b.expiry_date,
+               p.purchase_amount,
+               p.profit_percent,
+               p.mrp,
+               p.discount_percent,
+               p.sale_amount,
+               p.discount_percent_on_batch,
+               p.batch_amount,
+               p.description,
+               p.is_active,
+               p.created_by,
+               COALESCE(uc.username, CAST(p.created_by AS CHAR)) AS created_by_name,
+               p.created_datetime,
+               p.updated_by,
+               COALESCE(uu.username, p.update_by, CAST(p.updated_by AS CHAR)) AS updated_by_name,
+               CASE
+                   WHEN COALESCE(uu.username, p.update_by, CAST(p.updated_by AS CHAR)) IS NULL
+                       THEN NULL
+                   ELSE COALESCE(p.updated_datetime, p.updated_at)
+               END AS updated_at
+        FROM product p
+        LEFT JOIN product_batch b ON b.batch_id = p.batch_id
+        LEFT JOIN categories c ON c.category_id = p.category_id
+        LEFT JOIN brand br ON br.brand_id = p.brand_id
+        LEFT JOIN user_name uc ON CAST(uc.userid AS CHAR) = CAST(p.created_by AS CHAR)
+        LEFT JOIN user_name uu ON CAST(uu.userid AS CHAR) = CAST(p.updated_by AS CHAR)
+        WHERE p.batch_id = ? AND COALESCE(p.is_deleted, 0) = 0
+        ORDER BY p.qr_code ASC
+        """;
 
         List rows = new ArrayList();
         jdbcTemplate.query(sql, rs -> {
             Map m = new LinkedHashMap();
             byte[] img = rs.getBytes("qr_image");
             String b64 = (img != null && img.length > 0)
-                    ? "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(img)
+                    ? "data:image/png;base64," + Base64.getEncoder().encodeToString(img)
                     : "";
             int active = rs.getInt("is_active");
+            BigDecimal purchaseAmt = rs.getBigDecimal("purchase_amount");
+            BigDecimal saleAmt = rs.getBigDecimal("sale_amount");
             m.put("batchId", rs.getString("batch_id"));
             m.put("qrCode", rs.getString("qr_code"));
             m.put("qrImageBase64", b64);
@@ -419,15 +573,15 @@ public class Qrcode {
             m.put("purchaseDate", rs.getDate("purchase_date"));
             m.put("manufacturingDate", rs.getDate("manufacturing_date"));
             m.put("expiryDate", rs.getDate("expiry_date"));
-            m.put("purchaseAmount", rs.getBigDecimal("purchase_amount"));
+            m.put("purchaseAmount", purchaseAmt);
             m.put("profitPercent", rs.getBigDecimal("profit_percent"));
             m.put("mrp", rs.getBigDecimal("mrp"));
             m.put("discountPercent", rs.getBigDecimal("discount_percent"));
-            m.put("saleAmount", rs.getBigDecimal("sale_amount"));
+            m.put("saleAmount", saleAmt);
             m.put("discountPercentOnBatch", rs.getBigDecimal("discount_percent_on_batch"));
             m.put("batchAmount", rs.getBigDecimal("batch_amount"));
-            m.put("price1", rs.getBigDecimal("price_1"));
-            m.put("price2", rs.getBigDecimal("price_2"));
+            m.put("price1", purchaseAmt);
+            m.put("price2", saleAmt);
             m.put("description", rs.getString("description"));
             m.put("isActive", active);
             m.put("status", active == 1 ? "Active" : "Inactive");
@@ -443,73 +597,43 @@ public class Qrcode {
     }
 
     @SuppressWarnings("rawtypes")
-    public static int updateBatchSql(JdbcTemplate jdbcTemplate, String batchId, Map safe, String actor) {
-        BigDecimal purchase = toBigDecimal(safe.get("purchaseAmount"));
-        BigDecimal mrp = toBigDecimal(safe.get("mrp"));
-        BigDecimal sale = toBigDecimal(safe.get("saleAmount"));
-        BigDecimal batchAmt = toBigDecimal(safe.get("batchAmount"));
-        BigDecimal discMrp = toBigDecimal(safe.get("discountPercentage"));
-        BigDecimal discBatch = toBigDecimal(safe.get("discountPercentOnBatch"));
-        BigDecimal profitPct = toBigDecimal(safe.get("profitPercentage"));
-        BigDecimal qty = toBigDecimal(safe.get("numberOfProduct"));
-        String actorVal = actor != null ? actor : "SYSTEM";
+    public static Boolean updateBatchSql(JdbcTemplate jdbcTemplate, String batchId, Map safe, Integer actorId) {
+        int isActive = 0;
+        int isDeleted = 1;
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
-
-        int batchRows = jdbcTemplate.update("""
-                UPDATE product_batch
-                SET supplier_name = ?,
-                    invoice_no = ?,
-                    purchase_date = ?,
-                    manufacturing_date = ?,
-                    expiry_date = ?,
-                    quantity_received = ?,
-                    purchase_price = ?,
-                    mrp = ?,
-                    selling_price = ?,
-                    updated_at = ?
-                WHERE batch_id = ? AND COALESCE(is_deleted, 0) = 0
-                """,
-                safe.get("supplierName"),
-                safe.get("invoiceNo"),
-                toTimestampOrNull(safe.get("purchaseDateTime")),
-                toTimestampOrNull(safe.get("manufacturingDateTime")),
-                toTimestampOrNull(safe.get("expiryDateTime")),
-                qty,
-                purchase,
-                mrp,
-                sale,
+        printLog("Update product......");
+        Integer product_updated_cnt = jdbcTemplate.update("""
+                        UPDATE product
+                        SET is_active = ?,
+                            is_deleted = ?,
+                            updated_by = ?,
+                            updated_at = ?
+                        WHERE batch_id = ? AND is_deleted = 0
+                        """,
+                isActive,
+                isDeleted,
+                actorId,
                 now,
                 batchId.trim()
         );
-
-        jdbcTemplate.update("""
-                UPDATE product
-                SET purchase_amount = ?,
-                    profit_percent = ?,
-                    mrp = ?,
-                    discount_percent = ?,
-                    sale_amount = ?,
-                    discount_percent_on_batch = ?,
-                    batch_amount = ?,
-                    update_by = ?,
-                    updated_datetime = ?,
-                    updated_at = ?
-                WHERE batch_id = ? AND COALESCE(is_deleted, 0) = 0
-                """,
-                purchase,
-                profitPct,
-                mrp,
-                discMrp,
-                sale,
-                discBatch,
-                batchAmt,
-                actorVal,
-                now,
+        printLog("Update product_batch......");
+        Integer product_batch_cnt = jdbcTemplate.update("""
+                        UPDATE product_batch
+                        SET is_active = ?,
+                            is_deleted = ?,
+                            updated_by = ?,
+                            updated_at = ?
+                        WHERE batch_id = ? AND is_deleted = 0
+                        """,
+                isActive,
+                isDeleted,
+                actorId,
                 now,
                 batchId.trim()
         );
-
-        return batchRows;
+        Boolean status = product_updated_cnt > 0 & product_batch_cnt > 0;
+        printLog("product_status+product_batch_status: " + status);
+        return status;
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -531,16 +655,73 @@ public class Qrcode {
         }
     }
 
-    private static Timestamp toTimestampOrNull(Object val) {
-        if (val == null || val.toString().isBlank()) return null;
+    private static Integer parseNullableInt(String val) {
+        if (val == null || val.isBlank()) return null;
         try {
-            return Timestamp.valueOf(LocalDateTime.parse(val.toString().replace(" ", "T")));
-        } catch (Exception e) {
-            try {
-                return Timestamp.valueOf(val.toString().trim() + " 00:00:00");
-            } catch (Exception ignored) {
-                return null;
+            return Integer.valueOf(val.trim());
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private static String toBlankAsNull(Object val) {
+        if (val == null) return null;
+        String s = val.toString().trim();
+        return s.isEmpty() ? null : s;
+    }
+
+    private static Long resolveSupplierIdNullable(JdbcTemplate jdbcTemplate, Object supplierNameObj) {
+        String name = toBlankAsNull(supplierNameObj);
+        if (name == null) return null;
+        try {
+            List<Long> ids = jdbcTemplate.queryForList(
+                    "SELECT supplier_id FROM supplier WHERE LOWER(supplier_name) = LOWER(?) AND COALESCE(is_deleted, 0) = 0 LIMIT 1",
+                    Long.class, name
+            );
+            return ids.isEmpty() ? null : ids.get(0);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static Date toSqlDateOrNull(Object val) {
+        if (val == null || val.toString().isBlank()) return null;
+        String s = val.toString().trim().replace(" ", "T");
+        try {
+            if (s.length() >= 10) {
+                return Date.valueOf(LocalDate.parse(s.substring(0, 10)));
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    @SuppressWarnings("rawtypes")
+    private static boolean toBooleanFlag(Map body, String... keys) {
+        if (body == null) return false;
+        for (String k : keys) {
+            Object v = body.get(k);
+            if (v instanceof Boolean b) return b;
+            if (v != null) {
+                String s = v.toString().trim().toLowerCase();
+                if ("true".equals(s) || "1".equals(s) || "yes".equals(s)) return true;
             }
         }
+        return false;
+    }
+
+    @SuppressWarnings("rawtypes")
+    private static int toIntOrDefault(Map body, int fallback, String... keys) {
+        if (body == null) return fallback;
+        for (String k : keys) {
+            Object v = body.get(k);
+            if (v != null && !v.toString().trim().isEmpty()) {
+                try {
+                    return Integer.parseInt(v.toString().trim());
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        return fallback;
     }
 }

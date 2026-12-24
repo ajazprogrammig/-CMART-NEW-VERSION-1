@@ -6,89 +6,216 @@
         brand: {
             apiMatch: "/api/brands",
             fields: [
-                { names: ["brandName", "brand_name", "name"], label: "Brand Name", required: true, min: 2, max: 120, notOnlyDigits: true },
-                { names: ["brandCode", "brand_code", "code"], label: "Brand Code", required: false, max: 40, pattern: /^[A-Za-z0-9_-]*$/ }
+                {
+                    names: ["brandNameInput", "brandName", "brand_name", "name"],
+                    label: "Brand Name",
+                    required: true,
+                    min: 2,
+                    max: 120,
+                    notOnlyDigits: true,
+                    message: "Brand Name is required and cannot contain only numbers."
+                },
+                {
+                    names: ["brandCodeInput", "brandCode", "brand_code", "code"],
+                    label: "Brand Code",
+                    required: false,
+                    max: 40,
+                    pattern: /^[A-Za-z0-9_-]*$/,
+                    message: "Brand Code can only contain letters, numbers, '-' or '_'."
+                }
             ]
         },
         category: {
             apiMatch: "/api/categories",
             fields: [
-                { names: ["categoryName", "category_name", "name"], label: "Category Name", required: true, min: 2, max: 120, notOnlyDigits: true },
-                { names: ["categoryCode", "category_code", "code"], label: "Category Code", required: false, max: 40, pattern: /^[A-Za-z0-9_-]*$/ }
+                {
+                    names: ["categoryNameInput", "categoryName", "category_name", "name"],
+                    label: "Category Name",
+                    required: true,
+                    min: 2,
+                    max: 120,
+                    notOnlyDigits: true,
+                    message: "Category Name is required and cannot contain only numbers."
+                },
+                {
+                    names: ["categoryCodeInput", "categoryCode", "category_code", "code"],
+                    label: "Category Code",
+                    required: false,
+                    max: 40,
+                    pattern: /^[A-Za-z0-9_-]*$/,
+                    message: "Category Code can only contain letters, numbers, '-' or '_'."
+                }
             ]
         },
         location: {
             apiMatch: "/api/locations",
             fields: [
-                { names: ["country"], label: "Country", required: true, min: 2, max: 100, notOnlyDigits: true },
-                { names: ["state"], label: "State", required: true, min: 2, max: 100, notOnlyDigits: true },
-                { names: ["district"], label: "District", required: false, max: 100 },
-                { names: ["city"], label: "City", required: true, min: 2, max: 100, notOnlyDigits: true },
-                { names: ["pincode"], label: "Pincode", required: true, pattern: /^\d{6}$/, message: "Pincode must be a 6-digit number." },
-                { names: ["localArea", "local_area"], label: "Local Area", required: false, max: 200 }
-            ]
-        },
-        supplier: {
-            apiMatch: "/api/suppliers",
-            fields: [
                 {
-                    names: ["supNameInput", "supplierName", "supplier_name"],
-                    label: "Supplier Name",
+                    names: ["locCountryInput", "country"],
+                    label: "Country",
                     required: true,
                     min: 2,
-                    max: 200,
+                    max: 100,
                     notOnlyDigits: true,
-                    pattern: /^[A-Za-z0-9 .,&()-]+$/,
-                    message: "Supplier Name must contain valid characters and cannot be only numbers."
+                    message: "Country is required and cannot contain only numbers."
                 },
                 {
-                    names: ["supCodeInput", "supplierCode", "supplier_code"],
-                    label: "Supplier Code",
+                    names: ["locStateInput", "state"],
+                    label: "State",
+                    required: true,
+                    min: 2,
+                    max: 100,
+                    notOnlyDigits: true,
+                    message: "State is required and cannot contain only numbers."
+                },
+                {
+                    names: ["locStateCodeInput", "stateCode", "state_code"],
+                    label: "State Code",
                     required: false,
                     max: 50,
                     pattern: /^[A-Za-z0-9_-]*$/,
-                    message: "Supplier Code can only contain letters, numbers, '-' or '_'."
+                    message: "State Code can only contain letters, numbers, '-' or '_'."
                 },
                 {
-                    names: ["supContactInput", "contactPerson", "contact_person"],
-                    label: "Contact Person",
+                    names: ["locDistrictInput", "district"],
+                    label: "District",
                     required: false,
-                    max: 150,
-                    pattern: /^[A-Za-z .'-]*$/,
-                    message: "Contact Person can only contain letters and spaces."
+                    max: 100,
+                    notOnlyDigits: true,
+                    message: "District cannot contain only numbers."
                 },
                 {
-                    names: ["supMobileInput", "mobile", "phone"],
-                    label: "Mobile",
+                    names: ["locDistrictCodeInput", "districtCode", "district_code"],
+                    label: "District Code",
                     required: false,
-                    pattern: /^[6-9]\d{9}$/,
-                    message: "Mobile must be a valid 10-digit Indian number."
+                    max: 50,
+                    pattern: /^[A-Za-z0-9_-]*$/,
+                    message: "District Code can only contain letters, numbers, '-' or '_'."
                 },
                 {
-                    names: ["supEmailInput", "email", "emailId", "email_id"],
-                    label: "Email",
+                    names: ["locCityInput", "city"],
+                    label: "City",
+                    required: true,
+                    min: 2,
+                    max: 100,
+                    notOnlyDigits: true,
+                    message: "City is required and cannot contain only numbers."
+                },
+                {
+                    names: ["locPincodeInput", "pincode"],
+                    label: "Pincode",
+                    required: true,
+                    pattern: /^\d{6}$/,
+                    message: "Pincode must be a 6-digit number."
+                },
+                {
+                    names: ["locAreaInput", "localArea", "local_area"],
+                    label: "Local Area",
                     required: false,
+                    max: 200
+                }
+            ]
+        },
+                supplier: {
+                    apiMatch: "/api/suppliers",
+                    fields: [
+                        {
+                            names: ["supNameInput", "mSupplierName", "supplierName", "supplier_name"],
+                            label: "Supplier Name",
+                            required: true,
+                            min: 2,
+                            max: 20,
+                            notOnlyDigits: true,
+                            pattern: /^[A-Za-z0-9 .,&()-]+$/,
+                            message: "Supplier Name is required and cannot be only numbers."
+                        },
+                        {
+                            names: ["supCodeInput", "mSupplierCode", "supplierCode", "supplier_code"],
+                            label: "Supplier Code",
+                            required: false,
+                            max: 10,
+                            pattern: /^[A-Za-z0-9_-]*$/,
+                            message: "Supplier Code can only contain letters, numbers, '-' or '_'."
+                        },
+                        {
+                            names: ["supContactInput", "mContactPerson", "contactPerson", "contact_person"],
+                            label: "Contact Person",
+                            required: false,
+                            min: 2,
+                            max: 30,
+                            pattern: /^[A-Za-z .'-]+$/,
+                            message: "Contact Person can only contain letters."
+                        },
+                        {
+                            names: ["supMobileInput", "mMobile", "mobile", "phone"],
+                            label: "Mobile",
+                            required: false,
+                            max: 10,
+                            pattern: /^[6-9]\d{9}$/,
+                            message: "Mobile must be a valid 10-digit Indian number."
+                        },
+                        {
+                            names: ["supEmailInput", "mEmail", "email", "emailId", "email_id"],
+                            label: "Email",
+                            required: false,
+                            type: "email",
+                            max: 150,
+                            message: "Please enter a valid email address."
+                        },
+                        {
+                            names: ["supLocationSelect", "mLocation", "locationId", "location_id"],
+                            label: "Location",
+                            required: true,
+                            nonEmptySelect: true,
+                            message: "Please select a location."
+                        }
+                    ]
+                },
+
+        username: {
+            apiMatch: "/api/users",
+            fields: [
+                {
+                    names: ["userNameInput", "username", "user_name"],
+                    label: "Username",
+                    required: true,
+                    min: 3,
+                    max: 100,
+                    pattern: /^[A-Za-z0-9_@.-]+$/,
+                    message: "Username must be at least 3 characters (letters, numbers, '_', '.', '-', '@')."
+                },
+                {
+                    names: ["userEmailInput", "emailId", "email_id", "email"],
+                    label: "Email ID",
+                    required: true,
                     type: "email",
                     max: 150,
                     message: "Please enter a valid email address."
                 },
                 {
-                    names: ["supLocationSelect", "locationId", "location_id"],
+                    names: ["userPasswordInput", "password", "passwordHash"],
+                    label: "Password",
+                    requiredOnCreate: true,
+                    min: 1,
+                    max: 255,
+                    message: "Password is required."
+                },
+                {
+                    names: ["userTypeSelect", "userType", "user_type"],
+                    label: "User Type",
+                    required: true,
+                    nonEmptySelect: true,
+                    positiveNumber: true,
+                    message: "Please select a user type."
+                },
+                {
+                    names: ["userLocationSelect", "locationId", "location_id"],
                     label: "Location",
                     required: true,
                     nonEmptySelect: true,
+                    positiveNumber: true,
                     message: "Please select a location."
                 }
-            ]
-        },
-        username: {
-            apiMatch: "/api/users",
-            fields: [
-                { names: ["username"], label: "Username", required: true, min: 3, max: 100, pattern: /^[A-Za-z0-9_.-]+$/ },
-                { names: ["emailId", "email_id", "email"], label: "Email ID", required: true, type: "email", max: 150 },
-                { names: ["password", "passwordHash"], label: "Password", requiredOnCreate: true, min: 1, max: 255 },
-                { names: ["userType", "user_type"], label: "User Type", required: true, positiveNumber: true },
-                { names: ["locationId", "location_id"], label: "Location", required: true, positiveNumber: true }
             ]
         },
         qrcode: {
@@ -394,3 +521,6 @@
         RULES
     };
 })();
+```[cite: 16]
+
+Replace karne ke baad server restart/rebuild aur `Ctrl + Shift + R` se hard reload kar lein.

@@ -33,157 +33,29 @@
 
     const modal = document.getElementById("qrEditModal");
     const editForm = document.getElementById("qrEditForm");
+    let saveEditBtn = document.getElementById("mQrSaveBtn");
     const closeModalBtn = document.getElementById("qrCloseModalBtn");
     const cancelModalBtn = document.getElementById("mQrCancelBtn");
+
+    const {
+        escapeHtml,
+        removeOverlay,
+        setFieldValue,
+        setFieldText,
+        toDatetimeLocal,
+        resolveQrSrc,
+        showConfirmSavePopup,
+        showWaitingCircle,
+        hideWaitingCircle,
+        showSavedSuccessPopup,
+        showBarcodeValidationPopup
+    } = window.CmartCommon || window;
 
     const MIN_WAIT_MS = 10000;
     const SUCCESS_TEXT = "Saved product - Save Successfully!!";
     let batchesCache = [];
     let lastSavedBatchId = "";
-
-    const escapeHtml = (v) => String(v ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-
-    function removeOverlay(id) {
-        const el = document.getElementById(id);
-        if (el) el.remove();
-    }
-
-    function resolveQrSrc(item) {
-        const raw = item?.qrImageBase64 ?? item?.qr_image_base64 ?? item?.qrImage ?? "";
-        if (!raw) return "";
-        if (typeof raw === "string") {
-            return raw.startsWith("data:") ? raw : `data:image/png;base64,${raw}`;
-        }
-        return "";
-    }
-
-    function showConfirmSavePopup() {
-        return new Promise((resolve) => {
-            removeOverlay("cmartConfirmModal");
-
-            const backdrop = document.createElement("div");
-            backdrop.id = "cmartConfirmModal";
-            backdrop.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px;";
-
-            const box = document.createElement("div");
-            box.style.cssText = "background:#fff;color:#0f172a;max-width:400px;width:100%;border-radius:10px;padding:22px;box-shadow:0 16px 36px rgba(0,0,0,0.28);text-align:center;";
-
-            box.innerHTML = `
-                <h3 style="margin:0 0 10px 0;font-size:18px;font-weight:700;">Confirm Save</h3>
-                <p style="margin:0 0 20px 0;font-size:14.5px;color:#334155;">Do you want to save product?</p>
-                <div style="display:flex;justify-content:center;gap:12px;">
-                    <button type="button" id="cmartConfirmOk" style="background:#2563eb;color:#fff;border:none;border-radius:6px;padding:9px 24px;font-weight:600;cursor:pointer;">OK</button>
-                    <button type="button" id="cmartConfirmCancel" style="background:#e2e8f0;color:#0f172a;border:none;border-radius:6px;padding:9px 20px;font-weight:600;cursor:pointer;">Cancel</button>
-                </div>
-            `;
-
-            backdrop.appendChild(box);
-            document.body.appendChild(backdrop);
-
-            const finish = (val) => {
-                backdrop.remove();
-                resolve(val);
-            };
-
-            box.querySelector("#cmartConfirmOk").addEventListener("click", () => finish(true));
-            box.querySelector("#cmartConfirmCancel").addEventListener("click", () => finish(false));
-            backdrop.addEventListener("click", (e) => {
-                if (e.target === backdrop) finish(false);
-            });
-        });
-    }
-
-     function showWaitingCircle(text = "Saving product & generating QR codes...") {
-            removeOverlay("cmartWaitingModal");
-
-            if (!document.getElementById("cmartSpinnerStyle")) {
-                const style = document.createElement("style");
-                style.id = "cmartSpinnerStyle";
-                style.textContent = `@keyframes cmartSpin{to{transform:rotate(360deg);}}`;
-                document.head.appendChild(style);
-            }
-
-            const backdrop = document.createElement("div");
-            backdrop.id = "cmartWaitingModal";
-            backdrop.style.cssText =
-                "position:fixed;top:0;left:0;right:0;bottom:0;width:100vw;height:100vh;" +
-                "background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;" +
-                "z-index:99999;padding:16px;margin:0;";
-
-            backdrop.innerHTML = `
-                <div style="background:#fff;color:#0f172a;border-radius:12px;padding:24px 32px;box-shadow:0 16px 36px rgba(0,0,0,0.28);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-width:240px;">
-                    <div style="width:48px;height:48px;border:5px solid #cbd5e1;border-top-color:#2563eb;border-radius:50%;animation:cmartSpin 0.75s linear infinite;"></div>
-                    <div style="font-size:13.5px;font-weight:600;color:#1e293b;text-align:center;">${escapeHtml(text)}</div>
-                </div>
-            `;
-            document.body.appendChild(backdrop);
-        }
-
-
-    function showSavedSuccessPopup(batchId, onOk) {
-        removeOverlay("cmartSuccessModal");
-
-        const backdrop = document.createElement("div");
-        backdrop.id = "cmartSuccessModal";
-        backdrop.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px;";
-
-        const box = document.createElement("div");
-        box.style.cssText = "background:#fff;color:#0f172a;max-width:440px;width:100%;border-radius:10px;padding:22px;box-shadow:0 16px 36px rgba(0,0,0,0.28);text-align:center;";
-
-        box.innerHTML = `
-            <h3 style="margin:0 0 10px 0;font-size:18px;font-weight:700;color:#15803d;">Saved Successfully</h3>
-            <p style="margin:0 0 6px 0;font-size:14.5px;font-weight:600;">${escapeHtml(SUCCESS_TEXT)}</p>
-            ${batchId ? `<p style="margin:0 0 18px 0;font-size:13px;color:#475569;">Batch ID: ${escapeHtml(batchId)}</p>` : `<div style="height:12px;"></div>`}
-            <button type="button" id="cmartSuccessOk" style="background:#16a34a;color:#fff;border:none;border-radius:6px;padding:9px 26px;font-weight:600;cursor:pointer;">OK</button>
-        `;
-
-        backdrop.appendChild(box);
-        document.body.appendChild(backdrop);
-
-        box.querySelector("#cmartSuccessOk").addEventListener("click", () => {
-            backdrop.remove();
-            if (typeof onOk === "function") onOk();
-        });
-    }
-
-    function showBarcodeValidationPopup(title, message) {
-        removeOverlay("cmartValidationModal");
-
-        const backdrop = document.createElement("div");
-        backdrop.id = "cmartValidationModal";
-        backdrop.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px;";
-
-        const box = document.createElement("div");
-        box.style.cssText = "background:#fff;color:#111827;max-width:540px;width:100%;border-radius:8px;padding:20px;box-shadow:0 12px 30px rgba(0,0,0,0.25);";
-
-        const heading = document.createElement("h3");
-        heading.textContent = title;
-        heading.style.cssText = "margin:0 0 12px 0;font-size:18px;font-weight:700;color:#b91c1c;";
-
-        const body = document.createElement("pre");
-        body.textContent = message;
-        body.style.cssText = "margin:0 0 18px 0;white-space:pre-wrap;font-family:inherit;font-size:13.5px;line-height:1.55;";
-
-        const okBtn = document.createElement("button");
-        okBtn.type = "button";
-        okBtn.textContent = "OK";
-        okBtn.style.cssText = "background:#2563eb;color:#fff;border:none;border-radius:6px;padding:8px 20px;font-weight:600;cursor:pointer;float:right;";
-
-        okBtn.addEventListener("click", () => backdrop.remove());
-        backdrop.addEventListener("click", (e) => {
-            if (e.target === backdrop) backdrop.remove();
-        });
-
-        box.appendChild(heading);
-        box.appendChild(body);
-        box.appendChild(okBtn);
-        backdrop.appendChild(box);
-        document.body.appendChild(backdrop);
-    }
+    let isUpdatingBatch = false;
 
     function extractQrItems(data, fallbackName, fallbackMrp, fallbackSale) {
         const rawList =
@@ -489,9 +361,44 @@
         return { purchaseAmount, profitPct, mrp, discountPercent, saleAmount, discountPercentOnBatch, batchAmount };
     }
 
+    function recalcEdit() {
+        const purchaseAmount = parseFloat(document.getElementById("mPurchaseAmount")?.value || "0") || 0;
+        const profitPercent = parseFloat(document.getElementById("mProfitPercent")?.value || "0") || 0;
+        const discountPercent = parseFloat(document.getElementById("mDiscMrp")?.value || "0") || 0;
+        const discountPercentOnBatch = parseFloat(document.getElementById("mDiscBatch")?.value || "0") || 0;
+
+        const mrp = purchaseAmount * (1 + profitPercent / 100);
+        const saleAmount = mrp - (mrp * (discountPercent / 100));
+        const batchAmount = mrp - (mrp * (discountPercentOnBatch / 100));
+
+        setFieldText("mMrpLabel", mrp.toFixed(2));
+        setFieldText("mSaleAmountLabel", saleAmount.toFixed(2));
+        setFieldText("mBatchAmountLabel", batchAmount.toFixed(2));
+
+        setFieldValue("mMrp", mrp.toFixed(2));
+        setFieldValue("mSaleAmount", saleAmount.toFixed(2));
+        setFieldValue("mBatchAmount", batchAmount.toFixed(2));
+
+        return {
+            purchaseAmount,
+            profitPercent,
+            mrp,
+            discountPercent,
+            saleAmount,
+            discountPercentOnBatch,
+            batchAmount
+        };
+    }
+
     [purchaseEl, profitEl, discMrpEl, discBatchEl].forEach((el) => {
         el?.addEventListener("input", recalcAdd);
         el?.addEventListener("change", recalcAdd);
+    });
+
+    ["mPurchaseAmount", "mProfitPercent", "mDiscMrp", "mDiscBatch"].forEach((id) => {
+        const el = document.getElementById(id);
+        el?.addEventListener("input", recalcEdit);
+        el?.addEventListener("change", recalcEdit);
     });
 
     function showMsg(text, isError = false) {
@@ -545,7 +452,7 @@
         }
         if (supplierSel) {
             supplierSel.innerHTML = sups.map((s) => {
-                const name = s.supplierName ?? s.supplier_name ?? "";
+                const name = s.supplierName ?? s.supplier_name ?? s.nam ?? "";
                 return `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`;
             }).join("");
         }
@@ -570,83 +477,109 @@
             renderBatches(batchesCache);
         } catch (err) {
             console.error("Failed to fetch batches:", err);
-            if (tbody) tbody.innerHTML = `<tr><td colspan="9">Failed to load batches.</td></tr>`;
+            if (tbody) tbody.innerHTML = `<tr><td colspan="23">Failed to load batches.</td></tr>`;
         }
     }
 
-        function renderBatches(rows) {
-            if (!tbody) return;
-            if (!rows.length) {
-                tbody.innerHTML = `<tr><td colspan="23">No QR batches found.</td></tr>`;
-                return;
-            }
-            tbody.innerHTML = rows.map((r, idx) => {
-                const batchId = r.batch_id ?? r.batchId ?? "";
-                const product = r.product_name ?? r.productName ?? "";
-                const category = r.category_name ?? r.categoryName ?? "";
-                const brand = r.brand_name ?? r.brandName ?? "";
-                const supplier = r.supplier_name ?? r.supplierName ?? "";
-                const invoice = r.invoice_no ?? r.invoiceNo ?? "";
-                const qty = r.number_of_product ?? r.numberOfProduct ?? r.stock_qty ?? 0;
-                const purchase = r.purchase_amount ?? r.purchaseAmount ?? r.purchase_price ?? 0;
-                const profit = r.profit_percentage ?? r.profitPercent ?? 0;
-                const mrp = r.mrp ?? 0;
-                const discMrp = r.discount_percentage ?? r.discountPercent ?? 0;
-                const sale = r.sale_amount ?? r.saleAmount ?? r.selling_price ?? 0;
-                const discBatch = r.discount_percent_on_batch ?? r.discountPercentOnBatch ?? 0;
-                const batchAmt = r.batch_amount ?? r.batchAmount ?? 0;
-                const purDate = r.purchase_date ?? r.purchaseDateTime ?? "";
-                const mfgDate = r.manufacturing_date ?? r.manufacturingDateTime ?? "";
-                const expDate = r.expiry_date ?? r.expiryDateTime ?? "";
-                const status = r.status ?? "";
-                const createdBy = r.created_by ?? r.createdBy ?? "";
-                const createdAt = r.created_at ?? r.createdAt ?? "";
-                const updatedBy = r.updated_by ?? r.updatedBy ?? "";
-                const updatedAt = r.updated_at ?? r.updatedAt ?? "";
-
-                return `
-                <tr>
-                    <td>${escapeHtml(batchId)}</td>
-                    <td>${escapeHtml(product)}</td>
-                    <td>${escapeHtml(category)}</td>
-                    <td>${escapeHtml(brand)}</td>
-                    <td>${escapeHtml(supplier)}</td>
-                    <td>${escapeHtml(invoice)}</td>
-                    <td>${escapeHtml(qty)}</td>
-                    <td>${escapeHtml(purchase)}</td>
-                    <td>${escapeHtml(profit)}</td>
-                    <td>${escapeHtml(mrp)}</td>
-                    <td>${escapeHtml(discMrp)}</td>
-                    <td>${escapeHtml(sale)}</td>
-                    <td>${escapeHtml(discBatch)}</td>
-                    <td>${escapeHtml(batchAmt)}</td>
-                    <td>${escapeHtml(purDate)}</td>
-                    <td>${escapeHtml(mfgDate)}</td>
-                    <td>${escapeHtml(expDate)}</td>
-                    <td>${escapeHtml(status)}</td>
-                    <td>${escapeHtml(createdBy)}</td>
-                    <td>${escapeHtml(createdAt)}</td>
-                    <td>${escapeHtml(updatedBy)}</td>
-                    <td>${escapeHtml(updatedAt)}</td>
-                    <td><button type="button" class="qr-btn-sm edit" data-idx="${idx}">Edit</button></td>
-                </tr>`;
-            }).join("");
+    function renderBatches(rows) {
+        if (!tbody) return;
+        if (!rows.length) {
+            tbody.innerHTML = `<tr><td colspan="23">No QR batches found.</td></tr>`;
+            return;
         }
+        tbody.innerHTML = rows.map((r, idx) => {
+            const batchId = r.batch_id ?? r.batchId ?? "";
+            const product = r.product_name ?? r.productName ?? "";
+            const category = r.category_name ?? r.categoryName ?? "";
+            const brand = r.brand_name ?? r.brandName ?? "";
+            const supplier = r.supplier_name ?? r.supplierName ?? "";
+            const invoice = r.invoice_no ?? r.invoiceNo ?? "";
+            const qty = r.number_of_product ?? r.numberOfProduct ?? r.stock_qty ?? 0;
+            const purchase = r.purchase_amount ?? r.purchaseAmount ?? r.purchase_price ?? 0;
+            const profit = r.profit_percentage ?? r.profitPercent ?? 0;
+            const mrp = r.mrp ?? 0;
+            const discMrp = r.discount_percentage ?? r.discountPercent ?? 0;
+            const sale = r.sale_amount ?? r.saleAmount ?? r.selling_price ?? 0;
+            const discBatch = r.discount_percent_on_batch ?? r.discountPercentOnBatch ?? 0;
+            const batchAmt = r.batch_amount ?? r.batchAmount ?? 0;
+            const purDate = r.purchase_date ?? r.purchaseDateTime ?? "";
+            const mfgDate = r.manufacturing_date ?? r.manufacturingDateTime ?? "";
+            const expDate = r.expiry_date ?? r.expiryDateTime ?? "";
+            const status = r.status ?? "";
+            const createdBy = r.created_by ?? r.createdBy ?? "";
+            const createdAt = r.created_at ?? r.createdAt ?? "";
+            const updatedBy = r.updated_by ?? r.updatedBy ?? "";
+            const updatedAt = r.updated_at ?? r.updatedAt ?? "";
 
+            return `
+            <tr>
+                <td>${escapeHtml(batchId)}</td>
+                <td>${escapeHtml(product)}</td>
+                <td>${escapeHtml(category)}</td>
+                <td>${escapeHtml(brand)}</td>
+                <td>${escapeHtml(supplier)}</td>
+                <td>${escapeHtml(invoice)}</td>
+                <td>${escapeHtml(qty)}</td>
+                <td>${escapeHtml(purchase)}</td>
+                <td>${escapeHtml(profit)}</td>
+                <td>${escapeHtml(mrp)}</td>
+                <td>${escapeHtml(discMrp)}</td>
+                <td>${escapeHtml(sale)}</td>
+                <td>${escapeHtml(discBatch)}</td>
+                <td>${escapeHtml(batchAmt)}</td>
+                <td>${escapeHtml(purDate)}</td>
+                <td>${escapeHtml(mfgDate)}</td>
+                <td>${escapeHtml(expDate)}</td>
+                <td>${escapeHtml(status)}</td>
+                <td>${escapeHtml(createdBy)}</td>
+                <td>${escapeHtml(createdAt)}</td>
+                <td>${escapeHtml(updatedBy)}</td>
+                <td>${escapeHtml(updatedAt)}</td>
+                <td><button type="button" class="qr-btn-sm edit" data-idx="${idx}">Edit</button></td>
+            </tr>`;
+        }).join("");
+    }
+
+    function setEditModalFieldsDisabled() {
+        const fields = editForm?.querySelectorAll("input, select, textarea");
+        if (!fields) return;
+        fields.forEach((el) => {
+            el.disabled = el.id !== "mIsActive";
+        });
+    }
 
     function openEditModal(row) {
-        document.getElementById("mBatchId").value = row.batch_id ?? row.batchId ?? "";
-        document.getElementById("mProductName").value = row.product_name ?? row.productName ?? "";
-        document.getElementById("mSupplierName").value = row.supplier_name ?? row.supplierName ?? "";
-        document.getElementById("mInvoiceNo").value = row.invoice_no ?? row.invoiceNo ?? "";
-        document.getElementById("mQty").value = row.number_of_product ?? 1;
-        document.getElementById("mPurchaseAmount").value = row.purchase_amount ?? 0;
-        document.getElementById("mProfitPercent").value = row.profit_percentage ?? 0;
-        document.getElementById("mMrp").value = row.mrp ?? 0;
-        document.getElementById("mDiscMrp").value = row.discount_percentage ?? 0;
-        document.getElementById("mSaleAmount").value = row.sale_amount ?? 0;
-        document.getElementById("mDiscBatch").value = row.discount_percent_on_batch ?? 0;
-        document.getElementById("mBatchAmount").value = row.batch_amount ?? 0;
+        if (!row) return;
+        const batchId = String(row.batch_id ?? row.batchId ?? "").trim();
+        setFieldValue("mBatchId", batchId);
+        if (editForm) editForm.dataset.batchId = batchId;
+
+        setFieldValue("mProductName", row.product_name ?? row.productName ?? "");
+        setFieldValue("mCategory", row.category_name ?? row.categoryName ?? "");
+        setFieldValue("mBrand", row.brand_name ?? row.brandName ?? "");
+        setFieldValue("mSupplierName", row.supplier_name ?? row.supplierName ?? "");
+        setFieldValue("mInvoiceNo", row.invoice_no ?? row.invoiceNo ?? "");
+        setFieldValue("mQty", row.number_of_product ?? row.numberOfProduct ?? row.stock_qty ?? 1);
+        setFieldValue("mPurchaseAmount", row.purchase_amount ?? row.purchaseAmount ?? row.purchase_price ?? 0);
+        setFieldValue("mProfitPercent", row.profit_percentage ?? row.profitPercent ?? 0);
+        setFieldValue("mDiscMrp", row.discount_percentage ?? row.discountPercent ?? 0);
+        setFieldValue("mDiscBatch", row.discount_percent_on_batch ?? row.discountPercentOnBatch ?? 0);
+        setFieldValue("mPurchaseDate", toDatetimeLocal(row.purchase_date ?? row.purchaseDateTime));
+        setFieldValue("mMfgDate", toDatetimeLocal(row.manufacturing_date ?? row.manufacturingDateTime));
+        setFieldValue("mExpDate", toDatetimeLocal(row.expiry_date ?? row.expiryDateTime));
+
+        const activeCheckbox = document.getElementById("mIsActive");
+        if (activeCheckbox) {
+            const rawStatus = String(row.status ?? row.batch_status ?? row.batchStatus ?? "").toLowerCase();
+            const rawActive = row.is_active ?? row.isActive;
+            const isActive = rawActive !== undefined
+                ? Number(rawActive) === 1
+                : (rawStatus === "active" || rawStatus === "");
+            activeCheckbox.checked = isActive;
+        }
+
+        recalcEdit();
+        setEditModalFieldsDisabled();
         if (modal) modal.style.display = "flex";
     }
 
@@ -709,7 +642,7 @@
             if (elapsed < MIN_WAIT_MS) {
                 await new Promise((r) => setTimeout(r, MIN_WAIT_MS - elapsed));
             }
-            removeOverlay("cmartWaitingModal");
+            hideWaitingCircle();
 
             if (!res.ok) {
                 if (Array.isArray(data.errors) && data.errors.length) {
@@ -734,58 +667,87 @@
                 renderGeneratedQrPanel(batchId, items);
             });
         } catch (err) {
-            removeOverlay("cmartWaitingModal");
+            hideWaitingCircle();
             console.error("Save batch failed:", err);
             showMsg("Network error while saving product.", true);
         }
     });
 
-    editForm?.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const batchId = document.getElementById("mBatchId").value;
+    async function submitBatchStatusUpdate(e) {
+        if (e) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+        if (isUpdatingBatch) return;
+
+        const batchId = String(
+            editForm?.dataset?.batchId || document.getElementById("mBatchId")?.value || ""
+        ).trim();
         if (!batchId) return;
 
-        const v = {
-            purchaseAmount: parseFloat(document.getElementById("mPurchaseAmount").value || "0") || 0,
-            profitPercent: parseFloat(document.getElementById("mProfitPercent").value || "0") || 0,
-            mrp: parseFloat(document.getElementById("mMrp").value || "0") || 0,
-            discountPercent: parseFloat(document.getElementById("mDiscMrp").value || "0") || 0,
-            saleAmount: parseFloat(document.getElementById("mSaleAmount").value || "0") || 0,
-            discountPercentOnBatch: parseFloat(document.getElementById("mDiscBatch").value || "0") || 0,
-            batchAmount: parseFloat(document.getElementById("mBatchAmount").value || "0") || 0
-        };
-        if (!validatePriceDiscount(v)) return;
-
-        const payload = {
-            productName: document.getElementById("mProductName").value.trim(),
-            supplierName: document.getElementById("mSupplierName").value.trim(),
-            invoiceNo: document.getElementById("mInvoiceNo").value.trim(),
-            numberOfProduct: Number(document.getElementById("mQty").value || 1),
-            purchaseAmount: v.purchaseAmount,
-            profitPercentage: v.profitPercent,
-            mrp: v.mrp,
-            discountPercentage: v.discountPercent,
-            saleAmount: v.saleAmount,
-            discountPercentOnBatch: v.discountPercentOnBatch,
-            batchAmount: v.batchAmount
-        };
-
-        const res = await fetch(`/api/batches/${encodeURIComponent(batchId)}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            credentials: "same-origin",
-            body: JSON.stringify(payload)
+        const confirmed = await showConfirmSavePopup({
+            title: "Confirm Update",
+            message: `Do you want to update batch ${batchId}?`,
+            okText: "Update"
         });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-            if (Array.isArray(data.errors) && data.errors.length) {
-                showBarcodeValidationPopup(data.message || "Invalid Price / Discount", data.errors.join("\n"));
+        if (!confirmed) return;
+
+        const activeCheckbox = document.getElementById("mIsActive");
+        const isActive = activeCheckbox && activeCheckbox.checked ? 1 : 0;
+
+        isUpdatingBatch = true;
+        if (saveEditBtn) saveEditBtn.disabled = true;
+        showWaitingCircle("Updating batch status...");
+
+        try {
+            const res = await fetch(`/api/batches/${encodeURIComponent(batchId)}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "same-origin",
+                body: JSON.stringify({ is_active: isActive })
+            });
+            if (res.status === 401 || res.redirected) {
+                hideWaitingCircle();
+                window.location.href = "/";
+                return;
             }
-            return;
+            const data = await res.json().catch(() => ({}));
+            hideWaitingCircle();
+
+            if (!res.ok) {
+                showBarcodeValidationPopup("Update Failed", data.message || "Batch not found or not updated.");
+                return;
+            }
+            if (modal) modal.style.display = "none";
+            await fetchBatches();
+            showSavedSuccessPopup(batchId, null, {
+                title: "Updated Successfully",
+                message: "Batch updated successfully!"
+            });
+        } catch (err) {
+            hideWaitingCircle();
+            console.error("Failed to update batch status:", err);
+            showBarcodeValidationPopup("Update Failed", "Network error while updating batch.");
+        } finally {
+            isUpdatingBatch = false;
+            if (saveEditBtn) saveEditBtn.disabled = false;
         }
-        if (modal) modal.style.display = "none";
-        await fetchBatches();
-    });
+    }
+
+    function bindCleanUpdateButton() {
+        if (!saveEditBtn) return;
+        const cleanBtn = saveEditBtn.cloneNode(true);
+        cleanBtn.type = "button";
+        saveEditBtn.replaceWith(cleanBtn);
+        saveEditBtn = cleanBtn;
+        saveEditBtn.addEventListener("click", submitBatchStatusUpdate, true);
+    }
+
+    editForm?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    }, true);
+    bindCleanUpdateButton();
 
     tbody?.addEventListener("click", (e) => {
         const editBtn = e.target.closest(".qr-btn-sm.edit");

@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Username Wise Sale Report - C-Mart</title>
+    <link rel="stylesheet" href="/css/sale_username_report.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
+</head>
+<body>
+<header class="cmart-topbar">
+    <div class="cmart-left-nav">
+        <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
+
+        <!-- Hover Dropdown 1: Add -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Add ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/add" class="cmart-menu-item" data-page="Barcode">Product</a>
+                <a href="/suppliers/add" class="cmart-menu-item" data-page="Supplier">Supplier</a>
+                <a href="/location/add" class="cmart-menu-item" data-page="Location">Location</a>
+                <a href="/category/add" class="cmart-menu-item" data-page="Category">Category</a>
+                <a href="/brand/add" class="cmart-menu-item" data-page="Brand">Brand</a>
+                <a href="/username/add" class="cmart-menu-item" data-page="Username">Username</a>
+            </div>
+        </div>
+
+        <!-- Hover Dropdown 2: Report -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Report ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/sale" class="cmart-menu-item">Product</a>
+                <a href="/username/sale" class="cmart-menu-item active">Username</a>
+                <a href="/supplier/sale" class="cmart-menu-item">Supplier</a>
+                <a href="/category/sale" class="cmart-menu-item">Category</a>
+                <a href="/brand/sale" class="cmart-menu-item">Brand</a>
+                <a href="/location/sale" class="cmart-menu-item">Location</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="cmart-right-nav">
+        <a href="/welcome.html" id="topHomeLink" class="nav-pill active">Home</a>
+        <a href="/welcome.html#Barcode" class="btn-blue" data-page="Barcode">Add Product</a>
+        <a href="/welcome.html#SaleProduct" class="btn-green" data-page="SaleProduct">Sale Product</a>
+        <button type="button" id="logoutBtn" class="logout-pill">Logout</button>
+    </div>
+</header>
+
+<main class="su-main">
+    <div class="su-card">
+        <div class="su-head">
+            <h2>Username Wise Sale Report</h2>
+            <span id="suLoadHint" class="su-hint">Loading filters...</span>
+        </div>
+
+        <div class="su-filters">
+            <div class="su-field">
+                <label for="suUsername">1. Username</label>
+                <select id="suUsername">
+                    <option value="">-- Select Username --</option>
+                </select>
+            </div>
+            <div class="su-field">
+                <label for="suProduct">2. Product</label>
+                <select id="suProduct" disabled>
+                    <option value="">-- Select Product --</option>
+                </select>
+            </div>
+            <div class="su-field">
+                <label for="suSupplier">3. Supplier</label>
+                <select id="suSupplier" disabled>
+                    <option value="">-- Select Supplier --</option>
+                </select>
+            </div>
+            <div class="su-field">
+                <label for="suCategory">4. Category</label>
+                <select id="suCategory" disabled>
+                    <option value="">-- Select Category --</option>
+                </select>
+            </div>
+            <div class="su-field">
+                <label for="suBrand">5. Brand</label>
+                <select id="suBrand" disabled>
+                    <option value="">-- Select Brand --</option>
+                </select>
+            </div>
+            <div class="su-field">
+                <label for="suLocation">6. Location</label>
+                <select id="suLocation" disabled>
+                    <option value="">-- Select Location --</option>
+                </select>
+            </div>
+            <div class="su-field">
+                <label for="suDate">7. Date</label>
+                <select id="suDate">
+                    <option value="">-- All Dates --</option>
+                </select>
+            </div>
+            <div class="su-field">
+                <label for="suStatus">8. Status</label>
+                <select id="suStatus">
+                    <option value="">-- All Status --</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="su-actions">
+            <button type="button" id="suSearchBtn" class="su-btn-blue">Search</button>
+            <button type="button" id="suResetBtn" class="su-btn-light">Reset</button>
+        </div>
+
+        <section class="su-chart-card" id="suChartCard" style="display:none;">
+            <div class="su-chart-head">
+                <div>
+                    <h3>MPOS User Wise Sale Amt &amp; Profit / Loss</h3>
+                    <span id="suChartSubtitle" class="su-hint">0 users plotted</span>
+                </div>
+                <div class="su-chart-modes">
+                    <button type="button" class="su-mode-btn active" data-mode="both">Sale + Profit/Loss</button>
+                    <button type="button" class="su-mode-btn" data-mode="sale">Sale Amt Only</button>
+                    <button type="button" class="su-mode-btn" data-mode="pl">Profit / Loss Only</button>
+                </div>
+            </div>
+
+            <div class="su-kpi-grid">
+                <div class="su-kpi-card">
+                    <span class="su-kpi-label">Total MPOS Sale</span>
+                    <strong class="su-kpi-value" id="suKpiSale">₹0.00</strong>
+                </div>
+                <div class="su-kpi-card">
+                    <span class="su-kpi-label">Total Purchase Cost</span>
+                    <strong class="su-kpi-value" id="suKpiPurchase">₹0.00</strong>
+                </div>
+                <div class="su-kpi-card">
+                    <span class="su-kpi-label">Net Profit / Loss</span>
+                    <strong class="su-kpi-value" id="suKpiPL">₹0.00</strong>
+                </div>
+                <div class="su-kpi-card">
+                    <span class="su-kpi-label">Active MPOS Users</span>
+                    <strong class="su-kpi-value" id="suKpiUsers">0</strong>
+                </div>
+            </div>
+
+            <div class="su-chart-wrap">
+                <canvas id="suSaleChart"></canvas>
+            </div>
+        </section>
+
+        <div class="su-table-wrap">
+            <table class="su-table" id="suMainTable">
+                <thead>
+                <tr>
+                    <th style="width:52px;"></th>
+                    <th>Username</th>
+                    <th>Sale</th>
+                    <th>Status</th>
+                </tr>
+                </thead>
+                <tbody id="suMainBody">
+                <tr>
+                    <td colspan="4" class="su-empty">Select filters and click Search.</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</main>
+
+<!-- PRODUCT DETAILS POPUP MODAL -->
+<div id="suProductModal" class="su-modal" style="display:none;">
+    <div class="su-modal-card">
+        <div class="su-modal-head">
+            <h3 id="suModalTitle">Batch Product Details</h3>
+            <button type="button" id="suCloseModalBtn" class="su-close-btn">✕</button>
+        </div>
+        <div class="su-table-wrap">
+            <table class="su-table su-popup-table">
+                <thead>
+                <tr>
+                    <th>SR.NO.</th>
+                    <th>QR Image</th>
+                    <th>QR Code</th>
+                    <th>Product Name</th>
+                    <th>Category</th>
+                    <th>Brand</th>
+                    <th>Purchase Amt</th>
+                    <th>Profit (%)</th>
+                    <th>MRP</th>
+                    <th>Discount (%)</th>
+                    <th>Sale Amount</th>
+                    <th>Batch Disc (%)</th>
+                    <th>Batch Amount</th>
+                    <th>Status</th>
+                </tr>
+                </thead>
+                <tbody id="suModalBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script src="/js/common.js" defer></script>
+<script src="/js/sale/sale_username_report.js" defer></script>
+</body>
+</html>

@@ -1,7 +1,42 @@
 window.CmartBillingModule = (() => {
     let relayTimer = null;
 
+    function applyStylesSafe(id, cssText) {
+        if (window.CmartApi && typeof window.CmartApi.applyStyles === "function") {
+            window.CmartApi.applyStyles(id, cssText);
+            return;
+        }
+        let styleEl = document.getElementById(id);
+        if (!styleEl) {
+            styleEl = document.createElement("style");
+            styleEl.id = id;
+            document.head.appendChild(styleEl);
+        }
+        styleEl.textContent = cssText;
+    }
+
+    function mountHtmlSafe(viewPort, html) {
+        if (window.CmartApi && typeof window.CmartApi.mountHtmlAndScript === "function") {
+            window.CmartApi.mountHtmlAndScript(viewPort, html, "");
+            return;
+        }
+        viewPort.innerHTML = html;
+    }
+
+    async function requestJsonSafe(url, options = {}) {
+        if (window.CmartApi && typeof window.CmartApi.requestJson === "function") {
+            return window.CmartApi.requestJson(url, options);
+        }
+        return fetch(url, {
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+            ...options
+        });
+    }
+
     function mount(viewPort) {
+        if (!viewPort) return;
+
         if (relayTimer) {
             clearInterval(relayTimer);
             relayTimer = null;
@@ -59,12 +94,8 @@ window.CmartBillingModule = (() => {
     </div>
 </div>`;
 
-        window.CmartApi.applyStyles("cmart-billing-style", css);
-        if (typeof window.CmartApi.mountHtmlAndScript === "function") {
-            window.CmartApi.mountHtmlAndScript(viewPort, html, "");
-        } else {
-            viewPort.innerHTML = html;
-        }
+        applyStylesSafe("cmart-billing-style", css);
+        mountHtmlSafe(viewPort, html);
 
         const qrInp = document.getElementById("bilQrInput");
         const qtyInp = document.getElementById("bilQtyInput");
@@ -377,7 +408,7 @@ window.CmartBillingModule = (() => {
                     return;
                 }
 
-                const res = await window.CmartApi.requestJson("/api/scan-relay", {
+                const res = await requestJsonSafe("/api/scan-relay", {
                     method: "POST",
                     body: JSON.stringify({
                         qrCode: code,
@@ -522,7 +553,7 @@ window.CmartBillingModule = (() => {
                     return;
                 }
                 const snapshotItems = cart.map((c) => ({ ...c }));
-                const res = await window.CmartApi.requestJson("/api/sales", {
+                const res = await requestJsonSafe("/api/sales", {
                     method: "POST",
                     body: JSON.stringify({ items: snapshotItems })
                 });

@@ -8,6 +8,8 @@ import com.google.zxing.MultiFormatWriter;
 import com.google.zxing.client.j2se.MatrixToImageWriter;
 import com.google.zxing.common.BitMatrix;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.security.SecureRandom;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -27,12 +30,18 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static com.coe.util.Common.printLog;
 
 @Service
 public class QrcodeService {
+
+    private static final AtomicLong QR_SEQ = new AtomicLong(0);
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final DateTimeFormatter QR_TS_FMT = DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS");
+    private static final int MAX_QR_RETRIES = 5;
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -42,10 +51,39 @@ public class QrcodeService {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    private String generateUniqueQrCode(int itemIndex) {
+        long seq = QR_SEQ.incrementAndGet() % 1_000_000L;
+        String ts = LocalDateTime.now().format(QR_TS_FMT);
+        int randNum = SECURE_RANDOM.nextInt(1_000_000);
+        String shortUuid = UUID.randomUUID().toString().replace("-", "").substring(0, 6).toUpperCase();
+        return String.format("%s%06d%06d%s%03d", ts, seq, randNum, shortUuid, itemIndex);
+    }
+
+    private String generateUniqueBatchId(long productId) {
+        long seq = QR_SEQ.incrementAndGet() % 1_000_000L;
+        String ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        String shortUuid = UUID.randomUUID().toString().replace("-", "").substring(0, 6).toUpperCase();
+        return "BATCH-" + ts + "-" + productId + "-" + seq + "-" + shortUuid;
+    }
+
+    private boolean isDuplicateQrError(DataIntegrityViolationException ex) {
+        if (ex instanceof DuplicateKeyException) {
+            return true;
+        }
+        Throwable cur = ex;
+        while (cur != null) {
+            String msg = cur.getMessage();
+            if (msg != null && (msg.contains("Duplicate entry") || msg.contains("UKobbw7tyhyrsbdoo8sltertan6"))) {
+                return true;
+            }
+            cur = cur.getCause();
+        }
+        return false;
+    }
+
     public GeneratedQrcode generateQrcode(String productName, BigDecimal mrp, BigDecimal saleAmount) throws Exception {
         LocalDateTime now = LocalDateTime.now();
-        String stamp = now.format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
-        String qrId = stamp + ThreadLocalRandom.current().nextInt(1, 1001);
+        String qrId = generateUniqueQrCode(0);
         String generatedAt = now.format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss"));
 
         BigDecimal mrpVal = mrp != null ? mrp : BigDecimal.ZERO;
@@ -72,7 +110,7 @@ public class QrcodeService {
     public List getBatches(String createdBy, String productName, String batchId,
                            String period, String fromDate, String toDate) {
         return Qrcode.findBatchesSql(
-                jdbcTemplate, createdBy, productName, batchId, period, fromDate, toDate, null
+                jdbcTemplate, createdBy, productName, batchId, period, fromDate, toDate, 12
         );
     }
 
@@ -85,22 +123,14 @@ public class QrcodeService {
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    public ServiceResponse updateBatch(String batchId, Map body, String actor) {
-        if (batchId == null || batchId.isBlank()) {
-            return new ServiceResponse(400, Map.of("success", false, "message", "Batch ID is required."));
+    @Transactional
+    public ServiceResponse updateBatch(String batchId, Map body, Integer actor) {
+        Boolean is_updated = Qrcode.updateBatchSql(jdbcTemplate, batchId, body, actor);
+        if (is_updated) {
+            printLog("Updated !!!");
+            return new ServiceResponse(200, Map.of("success", true, "batchId", batchId, "updated", true));
         }
-        Map safe = body != null ? body : Map.of();
-
-        List validationErrors = Qrcode.validatePriceAndDiscount(safe);
-        if (!validationErrors.isEmpty()) {
-            return new ServiceResponse(400, Qrcode.buildValidationErrorBody(validationErrors));
-        }
-
-        int updated = Qrcode.updateBatchSql(jdbcTemplate, batchId, safe, actor);
-        if (updated == 0) {
-            return new ServiceResponse(404, Map.of("success", false, "message", "Batch not found: " + batchId));
-        }
-        return new ServiceResponse(200, Map.of("success", true, "batchId", batchId, "updated", true));
+        return new ServiceResponse(404, Map.of("success", false, "message", "Batch not found or not updated: " + batchId));
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -189,7 +219,6 @@ public class QrcodeService {
         Date mfgDate = parseDate(safeBody.get("manufacturingDateTime"));
         Date expDate = parseDate(safeBody.get("expiryDateTime"));
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
-        String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
 
         Long supplierId = findSupplierId(supplierName);
         long categoryId = resolveCategoryId(categoryName, categoryCode, safeActor);
@@ -218,7 +247,7 @@ public class QrcodeService {
         long productId = productIdObj != null ? productIdObj : 1L;
         BigDecimal qtyDec = BigDecimal.valueOf(qty).setScale(3, RoundingMode.HALF_UP);
 
-        String batchId = "BATCH-" + stamp + "-" + productId;
+        String batchId = generateUniqueBatchId(productId);
         jdbcTemplate.update("""
                 INSERT INTO product_batch (batch_id, product_id, supplier_id, supplier_name, purchase_date, manufacturing_date, expiry_date,
                                            purchase_price, mrp, selling_price, quantity_received, quantity_available, quantity_damaged,
@@ -229,34 +258,27 @@ public class QrcodeService {
                 purchaseAmt, mrp, saleAmt, qtyDec, qtyDec, invoiceNo, safeActor, now
         );
 
-        String customQr = toStr(safeBody.get("qrCode"));
         List created = new ArrayList();
         for (int i = 1; i <= qty; i++) {
-            String uniqueQr = (qty == 1 && customQr != null)
-                    ? customQr
-                    : String.format("%s%03d%03d", stamp, (int) (Math.random() * 900) + 100, i);
-            byte[] qrBytes = QrCodeGenerator.generateProductQrPng(
-                    uniqueQr, name, batchId, mrp.stripTrailingZeros().toPlainString(),
-                    saleAmt.stripTrailingZeros().toPlainString(), 300
-            );
-
-            jdbcTemplate.update("""
-                    INSERT INTO product (product_id, batch_id, created_by, created_datetime, created_at, updated_by, updated_at,
-                                         is_active, is_deleted, price_1, price_2, product_name, qr_code, qr_image,
-                                         discount_percent, mrp, nop, profit_percent, purchase_amount, sale_amount,
-                                         discount_percent_on_batch, batch_amount, category_id, brand_id)
-                    VALUES (?, ?, ?, ?, ?, NULL, NULL, 1, 0, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    productId, batchId, safeActor, now, now,
-                    purchaseAmt, saleAmt, name, uniqueQr, qrBytes,
-                    discountPct, mrp, profitPct, purchaseAmt, saleAmt,
-                    discountBatchPct, batchAmt, categoryId, brandId
-            );
+            String initialQr = generateUniqueQrCode(i);
+            QrInsertResult inserted;
+            try {
+                inserted = insertProductWithRetry(
+                        productId, batchId, safeActor, now, name, initialQr, i,
+                        mrp, saleAmt, discountPct, qty, profitPct, purchaseAmt,
+                        discountBatchPct, batchAmt, categoryId, brandId
+                );
+            } catch (Exception ex) {
+                return new ServiceResponse(500, Map.of(
+                        "error", "QR generation/insert failed",
+                        "message", ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()
+                ));
+            }
 
             Map row = new LinkedHashMap();
             row.put("productId", productId);
             row.put("batchId", batchId);
-            row.put("qrCode", uniqueQr);
+            row.put("qrCode", inserted.qrCode());
             row.put("productName", name);
             row.put("supplierName", supplierName);
             row.put("invoiceNo", invoiceNo);
@@ -264,11 +286,51 @@ public class QrcodeService {
             row.put("saleAmount", saleAmt);
             row.put("discountPercentOnBatch", discountBatchPct);
             row.put("batchAmount", batchAmt);
-            row.put("qrImageBase64", "data:image/png;base64," + Base64.getEncoder().encodeToString(qrBytes));
+            row.put("qrImageBase64", "data:image/png;base64," + Base64.getEncoder().encodeToString(inserted.qrBytes()));
             row.put("quantity", qty);
             created.add(row);
         }
         return new ServiceResponse(200, created);
+    }
+
+    private QrInsertResult insertProductWithRetry(
+            long productId, String batchId, int safeActor, Timestamp now, String name,
+            String candidateQr, int itemIndex, BigDecimal mrp, BigDecimal saleAmt,
+            BigDecimal discountPct, int qty, BigDecimal profitPct, BigDecimal purchaseAmt,
+            BigDecimal discountBatchPct, BigDecimal batchAmt, long categoryId, long brandId
+    ) throws Exception {
+        String qr = candidateQr;
+        for (int attempt = 1; attempt <= MAX_QR_RETRIES; attempt++) {
+            byte[] qrBytes = QrCodeGenerator.generateProductQrPng(
+                    qr, name, batchId, mrp.stripTrailingZeros().toPlainString(),
+                    saleAmt.stripTrailingZeros().toPlainString(), 300
+            );
+            try {
+                jdbcTemplate.update("""
+                        INSERT INTO product (product_id, batch_id, created_by, created_at,
+                                             is_active, is_deleted, product_name, qr_code, qr_image,
+                                             discount_percent, mrp, nop, profit_percent, purchase_amount, sale_amount,
+                                             discount_percent_on_batch, batch_amount, category_id, brand_id)
+                        VALUES (?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        productId, batchId, safeActor, now, name,
+                        qr, qrBytes,
+                        discountPct, mrp, qty, profitPct, purchaseAmt, saleAmt,
+                        discountBatchPct, batchAmt, categoryId, brandId
+                );
+                return new QrInsertResult(qr, qrBytes);
+            } catch (DataIntegrityViolationException ex) {
+                if (!isDuplicateQrError(ex) || attempt == MAX_QR_RETRIES) {
+                    throw ex;
+                }
+                printLog("Duplicate QR collision on attempt " + attempt + " for qr=" + qr + ", regenerating...");
+                qr = generateUniqueQrCode(itemIndex);
+            }
+        }
+        throw new IllegalStateException("Failed to insert unique QR after " + MAX_QR_RETRIES + " attempts");
+    }
+
+    private record QrInsertResult(String qrCode, byte[] qrBytes) {
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -311,7 +373,11 @@ public class QrcodeService {
             return new ServiceResponse(400, "Scan at least one product before billing.");
         }
 
-        jdbcTemplate.update("INSERT IGNORE INTO bill_counter (id, last_bill_number) VALUES (1, 0)");
+        int actorId = actor != null ? actor : 1;
+        jdbcTemplate.update(
+                "INSERT IGNORE INTO bill_counter (id, last_bill_number, created_by) VALUES (1, 0, ?)",
+                actorId
+        );
         jdbcTemplate.update("UPDATE bill_counter SET last_bill_number = last_bill_number + 1 WHERE id = 1");
         Long billNumObj = jdbcTemplate.queryForObject("SELECT last_bill_number FROM bill_counter WHERE id = 1", Long.class);
         long billNumber = billNumObj != null ? billNumObj : 1L;
@@ -323,22 +389,34 @@ public class QrcodeService {
 
         for (Object obj : itemList) {
             if (!(obj instanceof Map item)) continue;
+
             String qr = toStr(item.get("qrCode"));
+            if (qr != null) {
+                qr = qr.trim();
+                if (qr.isEmpty()) qr = null;
+            }
+
             long pid = (long) Math.max(1, Math.round(toDouble(item.get("productId"), 0)));
             int qty = Math.max(1, (int) Math.round(toDouble(item.get("quantity"), 1)));
             String pName = null;
+            String batchId = toStr(item.get("batchId"));
+            if (batchId != null && batchId.isBlank()) batchId = null;
+
             BigDecimal defaultMrp = BigDecimal.ZERO;
             BigDecimal defaultSale = BigDecimal.ZERO;
 
             if (qr != null) {
                 List pRows = jdbcTemplate.queryForList(
-                        "SELECT product_id, product_name, mrp, sale_amount FROM product WHERE TRIM(qr_code) = ? AND COALESCE(is_deleted, 0) = 0 LIMIT 1",
+                        "SELECT product_id, product_name, batch_id, mrp, sale_amount FROM product WHERE TRIM(qr_code) = ? AND COALESCE(is_deleted, 0) = 0 LIMIT 1",
                         qr
                 );
                 if (!pRows.isEmpty()) {
                     Map pr = (Map) pRows.get(0);
                     pid = ((Number) pr.get("product_id")).longValue();
                     pName = String.valueOf(pr.get("product_name"));
+                    if (batchId == null && pr.get("batch_id") != null) {
+                        batchId = String.valueOf(pr.get("batch_id")).trim();
+                    }
                     defaultMrp = bd(toDouble(pr.get("mrp"), 0.0));
                     defaultSale = bd(toDouble(pr.get("sale_amount"), 0.0));
                 }
@@ -363,7 +441,8 @@ public class QrcodeService {
             );
             if (!bRows.isEmpty()) {
                 Map br = (Map) bRows.get(0);
-                String bid = String.valueOf(br.get("batch_id"));
+                String bid = String.valueOf(br.get("batch_id")).trim();
+                batchId = bid;
                 purchPrice = bd(toDouble(br.get("purchase_price"), 0.0));
                 double avail = toDouble(br.get("quantity_available"), 0.0);
                 double nextAvail = Math.max(0.0, avail - qty);
@@ -374,8 +453,8 @@ public class QrcodeService {
                 );
             }
 
-            if (qr != null && !qr.isBlank()) {
-                jdbcTemplate.update("UPDATE scaned_qrcod SET status = 1 WHERE TRIM(q_rcode) = ? AND status = 0", qr.trim());
+            if (qr != null) {
+                jdbcTemplate.update("UPDATE scaned_qrcod SET status = 1 WHERE TRIM(q_rcode) = ? AND status = 0", qr);
             }
 
             BigDecimal lineTotal = salePrice.multiply(bd(qty)).setScale(2, RoundingMode.HALF_UP);
@@ -388,6 +467,7 @@ public class QrcodeService {
             Map lineMap = new LinkedHashMap();
             lineMap.put("productId", pid);
             lineMap.put("productName", pName);
+            lineMap.put("batchId", batchId);
             lineMap.put("qrCode", qr);
             lineMap.put("mrp", mrp);
             lineMap.put("salePrice", salePrice);
@@ -403,24 +483,37 @@ public class QrcodeService {
         totalSaved = totalSaved.setScale(2, RoundingMode.HALF_UP);
         Timestamp billTs = Timestamp.valueOf(LocalDateTime.now());
 
-        jdbcTemplate.update("INSERT INTO sale (bill_number, bill_date, total_amount) VALUES (?, ?, ?)", billNumber, billTs, totalAmount);
+        jdbcTemplate.update(
+                "INSERT INTO sale (bill_number, bill_date, total_amount, created_by) VALUES (?, ?, ?, ?)",
+                billNumber, billTs, totalAmount, actorId
+        );
 
         for (Object itemObj : processedItems) {
             if (!(itemObj instanceof Map pi)) continue;
             jdbcTemplate.update("""
-                    INSERT INTO sale_details (bill_number, product_id, product_name, mrp, sale_price, purchase_price, quantity, line_total, profit_loss)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    billNumber, pi.get("productId"), pi.get("productName"), pi.get("mrp"),
-                    pi.get("salePrice"), pi.get("purchasePrice"), pi.get("quantity"),
-                    pi.get("lineTotal"), pi.get("profitLoss")
+                INSERT INTO sale_details (bill_number, product_id, product_name, mrp, sale_price,
+                purchase_price, quantity, line_total, profit_loss, created_by, batch_id, qr_code)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                    billNumber,
+                    pi.get("productId"),
+                    pi.get("productName"),
+                    pi.get("mrp"),
+                    pi.get("salePrice"),
+                    pi.get("purchasePrice"),
+                    pi.get("quantity"),
+                    pi.get("lineTotal"),
+                    pi.get("profitLoss"),
+                    actorId,
+                    pi.get("batchId"),
+                    pi.get("qrCode")
             );
         }
 
         Map resp = new LinkedHashMap();
         resp.put("billNumber", billNumber);
         resp.put("billDate", billTs.toLocalDateTime().toString());
-        resp.put("cashier", actor);
+        resp.put("cashier", actorId);
         resp.put("totalAmount", totalAmount);
         resp.put("totalSaved", totalSaved);
         resp.put("totalQty", totalQty);
@@ -428,6 +521,7 @@ public class QrcodeService {
         resp.put("items", processedItems);
         return new ServiceResponse(200, resp);
     }
+
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     public List getSaleDetails() {
@@ -516,7 +610,20 @@ public class QrcodeService {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     @Transactional
-    public ServiceResponse pushScannedToWeb(Map body, long userId) {
+    public ServiceResponse pushScannedToWeb(Map body, long userId, Object sessionUserTypeObj) {
+
+        if (sessionUserTypeObj == null) {
+            return new ServiceResponse(401, Map.of("error", "Authentication required"));
+        }
+        long sessionUserType = Long.parseLong(sessionUserTypeObj.toString().trim());
+        if (sessionUserType != 2L) {
+            Map<String, Object> resp = new LinkedHashMap<>();
+            resp.put("userType", sessionUserType);
+            resp.put("userId", userId);
+            resp.put("message", "Only M-POS users allowed");
+            return new ServiceResponse(403, resp);
+        }
+
         Map safeBody = body != null ? body : Map.of();
         String qrCode = toStr(safeBody.get("qrCode"));
         if (qrCode == null) qrCode = toStr(safeBody.get("productId"));
@@ -526,7 +633,7 @@ public class QrcodeService {
         }
 
         List existingRows = jdbcTemplate.queryForList(
-                "SELECT id FROM scaned_qrcod WHERE TRIM(q_rcode) = ? AND userid = ? LIMIT 1",
+                "SELECT id FROM scaned_qrcod WHERE TRIM(q_rcode) = ? AND created_by = ? LIMIT 1",
                 qrCode, userId
         );
         if (!existingRows.isEmpty()) {
@@ -540,7 +647,7 @@ public class QrcodeService {
 
         long nowMillis = System.currentTimeMillis();
         jdbcTemplate.update(
-                "INSERT INTO scaned_qrcod (q_rcode, date_time, status, userid) VALUES (?, ?, 0, ?)",
+                "INSERT INTO scaned_qrcod (q_rcode, date_time, status, created_by) VALUES (?, ?, 0, ?)",
                 qrCode, nowMillis, userId
         );
 
@@ -584,11 +691,12 @@ public class QrcodeService {
         printLog("fetchPendingScannedQrcodes for userId: " + userid);
         List result = new ArrayList();
         jdbcTemplate.query("""
-                SELECT s.id, TRIM(s.q_rcode) AS qr_code, s.date_time, s.status, s.userid,
+                SELECT s.id, TRIM(s.q_rcode) AS qr_code, s.date_time, s.status, s.created_by,
                        p.product_id, p.product_name, p.mrp, p.sale_amount
                 FROM scaned_qrcod s
-                LEFT JOIN product p ON TRIM(p.qr_code) = TRIM(s.q_rcode) AND COALESCE(p.is_deleted, 0) <> 1
-                WHERE s.userid = ? AND s.status = ?
+                LEFT JOIN product p ON TRIM(p.qr_code) = TRIM(s.q_rcode)
+                AND COALESCE(p.is_deleted, 0) <> 1
+                WHERE s.created_by = ? AND s.status = ?
                 ORDER BY s.id ASC
                 """, rs -> {
             String code = rs.getString("qr_code");
@@ -599,13 +707,11 @@ public class QrcodeService {
             item.put("qrCode", code);
             item.put("dateTime", rs.getLong("date_time"));
             item.put("status", rs.getInt("status"));
-            item.put("userid", rs.getLong("userid"));
-            long pid = rs.getLong("product_id");
-            item.put("productId", rs.wasNull() ? code : pid);
-            String pName = rs.getString("product_name");
-            item.put("productName", pName != null ? pName : ("QR-" + code));
-            item.put("mrp", rs.getBigDecimal("mrp") != null ? rs.getBigDecimal("mrp") : BigDecimal.ZERO);
-            item.put("salePrice", rs.getBigDecimal("sale_amount") != null ? rs.getBigDecimal("sale_amount") : BigDecimal.ZERO);
+            item.put("userid", rs.getLong("created_by"));
+            item.put("productId", rs.getLong("product_id"));
+            item.put("productName", rs.getString("product_name"));
+            item.put("mrp", rs.getBigDecimal("mrp"));
+            item.put("salePrice", rs.getBigDecimal("sale_amount"));
             item.put("quantity", 1);
             result.add(item);
         }, userid, status != null ? status : 0);

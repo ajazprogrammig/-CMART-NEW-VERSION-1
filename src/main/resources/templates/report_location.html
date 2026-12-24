@@ -6,6 +6,47 @@
     <title>Location Report - C-Mart</title>
     <link rel="stylesheet" href="/css/welcome.css">
     <link rel="stylesheet" href="/css/report_location.css">
+    <style>
+        #locReportTable th[data-sort-key] {
+            cursor: pointer;
+            user-select: none;
+        }
+        #locReportTable th.sort-asc::after {
+            content: " ▲";
+            font-size: 10px;
+        }
+        #locReportTable th.sort-desc::after {
+            content: " ▼";
+            font-size: 10px;
+        }
+        .loc-rep-pager {
+            display: none;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-top: 12px;
+            font-size: 13.5px;
+            color: #334155;
+        }
+        .loc-rep-pager-btns {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .loc-rep-pager button {
+            padding: 6px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            background: #fff;
+            color: #0f172a;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .loc-rep-pager button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+    </style>
 </head>
 <body>
 <header class="cmart-topbar">
@@ -78,25 +119,27 @@
                     <thead>
                     <tr>
                         <th>SR.NO.</th>
-                        <th>ID</th>
-                        <th>Country</th>
-                        <th>State</th>
-                        <th>District</th>
-                        <th>City</th>
-                        <th>Pincode</th>
-                        <th>Local Area</th>
-                        <th>Status</th>
-                        <th>Created By</th>
-                        <th>Created At</th>
+                        <th data-sort-key="locationId" data-sort-type="number">ID</th>
+                        <th data-sort-key="country">Country</th>
+                        <th data-sort-key="state">State</th>
+                        <th data-sort-key="district">District</th>
+                        <th data-sort-key="city">City</th>
+                        <th data-sort-key="pincode">Pincode</th>
+                        <th data-sort-key="localArea">Local Area</th>
+                        <th data-sort-key="status">Status</th>
+                        <th data-sort-key="createdByName">Created By</th>
+                        <th data-sort-key="createdAt" data-sort-type="date">Created At</th>
                     </tr>
                     </thead>
                     <tbody id="locReportTableBody"></tbody>
                 </table>
             </div>
+            <div id="locReportPager" class="loc-rep-pager"></div>
         </div>
     </div>
 </main>
 
+<script src="/js/common.js" defer></script>
 <script src="/js/report/report_location.js" defer></script>
 </body>
 </html>

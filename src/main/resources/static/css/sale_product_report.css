@@ -10,7 +10,7 @@ body {
     color: #0f172a;
 }
 
-/* Topbar (matches .cmart-* classes in sale_product_report.html) */
+/* Topbar */
 .cmart-topbar,
 .sp-topbar {
     background: #0f172a;
@@ -267,6 +267,102 @@ body {
 
 .sp-btn-light:hover {
     background: #f8fafc;
+}
+
+/* Graph Card & KPIs */
+.sp-chart-card {
+    margin-bottom: 18px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 16px;
+    background: #f8fafc;
+}
+
+.sp-chart-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.sp-chart-head h3 {
+    font-size: 16px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.sp-chart-modes {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.sp-mode-btn {
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #334155;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.sp-mode-btn.active {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #fff;
+}
+
+.sp-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.sp-kpi-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.sp-kpi-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #64748b;
+    text-transform: uppercase;
+}
+
+.sp-kpi-value {
+    font-size: 17px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.sp-kpi-profit {
+    color: #16a34a;
+}
+
+.sp-kpi-loss {
+    color: #dc2626;
+}
+
+.sp-chart-wrap,
+.sp-chart-canvas-wrap {
+    position: relative;
+    height: 350px;
+    overflow-x: auto;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 10px;
 }
 
 /* Tables */

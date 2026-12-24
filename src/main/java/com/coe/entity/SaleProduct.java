@@ -13,6 +13,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import static com.coe.util.Common.*;
 
 public class SaleProduct {
 
@@ -20,26 +21,14 @@ public class SaleProduct {
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
-    /**
-     * Single load query starting from scaned_qrcod.
-     * Joins:
-     *  - scaned_qrcod.q_rcode -> product.qr_code
-     *  - product.product_id -> product_master.product_id
-     *  - product.batch_id -> product_batch.batch_id
-     *  - product.category_id -> categories.category_id
-     *  - product.brand_id -> brand.brand_id
-     *  - product_batch.supplier_id -> supplier.supplier_id
-     *  - scaned_qrcod.userid -> user_name.userid
-     *  - user_name.location_id -> location.location_id
-     */
     public static List findAllSaleRowsForDropdowns(JdbcTemplate jdbcTemplate) {
         String sql = """
                 SELECT sq.id AS scan_id,
                        TRIM(sq.q_rcode) AS qr_code,
                        sq.date_time AS scan_date_time,
                        sq.status AS scan_status,
-                       sq.userid AS user_id,
-                       COALESCE(u.username, CAST(sq.userid AS CHAR)) AS username,
+                       sq.created_by AS user_id,
+                       COALESCE(u.username, CAST(sq.created_by AS CHAR)) AS username,
                        u.location_id AS location_id,
                        TRIM(CONCAT_WS(', ',
                            NULLIF(TRIM(l.local_area), ''),
@@ -76,7 +65,7 @@ public class SaleProduct {
                 LEFT JOIN brand br
                        ON br.brand_id = p.brand_id
                 LEFT JOIN user_name u
-                       ON u.userid = sq.userid
+                       ON u.userid = sq.created_by
                 LEFT JOIN location l
                        ON l.location_id = u.location_id
                 WHERE COALESCE(pm.is_deleted, 0) = 0
@@ -116,9 +105,6 @@ public class SaleProduct {
         return rows;
     }
 
-    /**
-     * Main search query: returns grouped Product Name, Sale total, Status.
-     */
     public static List searchProductWiseSale(
             JdbcTemplate jdbcTemplate,
             Long productId,
@@ -130,12 +116,33 @@ public class SaleProduct {
             String saleDate,
             String status
     ) {
+        String limitSql = " Limit 12 ";
+
         StringBuilder sql = new StringBuilder("""
                 SELECT pm.product_id,
                        pm.product_name,
                        COALESCE(SUM(COALESCE(p.sale_amount, b.selling_price, 0)), 0) AS total_sale,
                        COUNT(DISTINCT sq.id) AS sale_count,
-                       COALESCE(pm.is_active, 1) AS product_status
+                       COALESCE(pm.is_active, 1) AS product_status,
+                       ROUND(COALESCE(AVG(COALESCE(b.purchase_price, p.purchase_amount, 0)), 0), 2) AS avg_purchase_amount,
+                       ROUND(COALESCE(AVG(COALESCE(p.mrp, b.mrp, 0)), 0), 2) AS avg_mrp,
+                       ROUND(COALESCE(AVG(COALESCE(p.batch_amount, b.selling_price, 0)), 0), 2) AS avg_batch_amount,
+                       ROUND(COALESCE(AVG(COALESCE(p.profit_percent, 0)), 0), 2) AS avg_profit_percent,
+                       ROUND(COALESCE(AVG(COALESCE(p.discount_percent, 0)), 0), 2) AS avg_discount_percent,
+                       ROUND(COALESCE(AVG(COALESCE(p.discount_percent_on_batch, 0)), 0), 2) AS avg_discount_percent_on_batch,
+                       COALESCE(
+                           SUM(sd_batch.total_profit_loss),
+                           SUM(
+                               COALESCE(p.batch_amount, p.sale_amount, 0)
+                               - COALESCE(b.purchase_price, p.purchase_amount, 0)
+                           ),
+                           0
+                       ) AS profit_loss,
+                       COALESCE(
+                           SUM(sd_batch.total_purchase),
+                           SUM(COALESCE(b.purchase_price, p.purchase_amount, 0)),
+                           0
+                       ) AS total_purchase_cost
                 FROM scaned_qrcod sq
                 INNER JOIN product p
                         ON TRIM(p.qr_code) = TRIM(sq.q_rcode)
@@ -144,10 +151,20 @@ public class SaleProduct {
                         ON pm.product_id = p.product_id
                        AND COALESCE(pm.is_deleted, 0) = 0
                 LEFT JOIN product_batch b
-                       ON b.batch_id = p.batch_id
-                      AND COALESCE(b.is_deleted, 0) = 0
+                        ON b.batch_id = p.batch_id
+                       AND COALESCE(b.is_deleted, 0) = 0
                 LEFT JOIN user_name u
-                       ON u.userid = sq.userid
+                        ON u.userid = sq.created_by
+                LEFT JOIN (
+                    SELECT product_id,
+                           batch_id,
+                           COALESCE(SUM(profit_loss), 0) AS total_profit_loss,
+                           COALESCE(SUM(purchase_price * quantity), 0) AS total_purchase
+                    FROM sale_details
+                    GROUP BY product_id, batch_id
+                ) sd_batch
+                        ON sd_batch.product_id = pm.product_id
+                       AND (sd_batch.batch_id IS NULL OR sd_batch.batch_id = b.batch_id)
                 WHERE 1 = 1
                 """);
 
@@ -156,30 +173,37 @@ public class SaleProduct {
         if (productId != null && productId > 0) {
             sql.append(" AND pm.product_id = ?");
             params.add(productId);
+            limitSql = "";
         }
         if (userId != null && userId > 0) {
-            sql.append(" AND sq.userid = ?");
+            sql.append(" AND sq.created_by = ?");
             params.add(userId);
+            limitSql = "";
         }
         if (supplierId != null && supplierId > 0) {
             sql.append(" AND b.supplier_id = ?");
             params.add(supplierId);
+            limitSql = "";
         }
         if (categoryId != null && categoryId > 0) {
             sql.append(" AND p.category_id = ?");
             params.add(categoryId);
+            limitSql = "";
         }
         if (brandId != null && brandId > 0) {
             sql.append(" AND p.brand_id = ?");
             params.add(brandId);
+            limitSql = "";
         }
         if (locationId != null && locationId > 0) {
             sql.append(" AND u.location_id = ?");
             params.add(locationId);
+            limitSql = "";
         }
         if (saleDate != null && !saleDate.isBlank()) {
             sql.append(" AND DATE(FROM_UNIXTIME(sq.date_time / 1000)) = ?");
             params.add(saleDate.trim());
+            limitSql = "";
         }
         if ("Active".equalsIgnoreCase(status) || "1".equals(status)) {
             sql.append(" AND pm.is_active = 1");
@@ -189,8 +213,8 @@ public class SaleProduct {
 
         sql.append("""
                  GROUP BY pm.product_id, pm.product_name, pm.is_active
-                 ORDER BY pm.product_name ASC
-                """);
+                 ORDER BY total_sale DESC, pm.product_name ASC
+                """+limitSql);
 
         List rows = new ArrayList<>();
         jdbcTemplate.query(sql.toString(), rs -> {
@@ -201,14 +225,20 @@ public class SaleProduct {
             m.put("sale", rs.getBigDecimal("total_sale"));
             m.put("saleCount", rs.getInt("sale_count"));
             m.put("status", isActive == 1 ? "Active" : "Inactive");
+            m.put("purchaseAmount", rs.getBigDecimal("total_purchase_cost"));
+            m.put("avgPurchaseAmount", rs.getBigDecimal("avg_purchase_amount"));
+            m.put("mrp", rs.getBigDecimal("avg_mrp"));
+            m.put("batchAmount", rs.getBigDecimal("avg_batch_amount"));
+            m.put("profitPercent", rs.getBigDecimal("avg_profit_percent"));
+            m.put("discountPercent", rs.getBigDecimal("avg_discount_percent"));
+            m.put("discountPercentOnBatch", rs.getBigDecimal("avg_discount_percent_on_batch"));
+            m.put("profitLoss", rs.getBigDecimal("profit_loss"));
             rows.add(m);
         }, params.toArray());
+        printLog("return here ----------> limitSql "+limitSql);
         return rows;
     }
 
-    /**
-     * Sub-table query when user clicks '>' on a product row: returns product_batch rows.
-     */
     public static List findBatchesByProductId(
             JdbcTemplate jdbcTemplate,
             Long productId,
@@ -245,7 +275,7 @@ public class SaleProduct {
                 LEFT JOIN supplier s
                        ON s.supplier_id = b.supplier_id
                 LEFT JOIN user_name u
-                       ON u.userid = sq.userid
+                       ON u.userid = sq.created_by
                 WHERE p.product_id = ?
                 """);
 
@@ -253,7 +283,7 @@ public class SaleProduct {
         params.add(productId);
 
         if (userId != null && userId > 0) {
-            sql.append(" AND sq.userid = ?");
+            sql.append(" AND sq.created_by = ?");
             params.add(userId);
         }
         if (supplierId != null && supplierId > 0) {
@@ -308,9 +338,6 @@ public class SaleProduct {
         return rows;
     }
 
-    /**
-     * Popup query when user clicks a product_batch link: returns product table details.
-     */
     public static List findProductsByBatchId(JdbcTemplate jdbcTemplate, String batchId) {
         String sql = """
                 SELECT p.product_id,

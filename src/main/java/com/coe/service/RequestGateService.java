@@ -50,6 +50,7 @@ public class RequestGateService {
 
     @Transactional
     public GateDecision enforceIncoming(HttpServletRequest request,
+                                        HttpServletResponse response,
                                         HttpSession session,
                                         String method,
                                         String uri,
@@ -91,7 +92,7 @@ public class RequestGateService {
             }
         }
 
-        return executeTrueActivity(request, session, method, uri, rawBody, actor);
+        return executeTrueActivity(request, response, session, method, uri, rawBody, actor);
     }
 
     @Transactional
@@ -143,6 +144,7 @@ public class RequestGateService {
 
     @Transactional
     public GateDecision executeTrueActivity(HttpServletRequest request,
+                                            HttpServletResponse response,
                                             HttpSession session,
                                             String method,
                                             String uri,
@@ -150,6 +152,9 @@ public class RequestGateService {
                                             Integer actor) {
         if (isLoginUri(uri) && ("POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method))) {
             Map<String, Object> creds = parseJsonObject(rawBody);
+            if (creds == null || creds.get("emailId") == null) {
+                return GateDecision.json(400, Map.of("authenticated", false, "message", "emailId and password are required"));
+            }
             String usernameOrEmail = String.valueOf(creds.get("emailId")).trim();
             String rawPwd = creds.get("password") == null ? "" : String.valueOf(creds.get("password")).trim();
             String computedHash = sha256(rawPwd);
@@ -186,7 +191,7 @@ public class RequestGateService {
                 sessionToken = sessionToken.substring(0, 128);
             }
 
-            String deviceInfo = Optional.ofNullable(request.getHeader("User-Agent")).orElse("UNKNOWN");
+            String deviceInfo = Optional.ofNullable(request != null ? request.getHeader("User-Agent") : null).orElse("UNKNOWN");
             if (deviceInfo.length() > 255) {
                 deviceInfo = deviceInfo.substring(0, 255);
             }
@@ -202,18 +207,31 @@ public class RequestGateService {
                     .setParameter("deviceInfo", deviceInfo)
                     .executeUpdate();
 
+            int maxInactive = resolveMaxInactiveInterval();
             if (session != null) {
                 session.setAttribute(SESSION_USER_KEY_ATTR, dbEmail);
                 session.setAttribute(SESSION_USER_ID_ATTR, userId);
                 session.setAttribute("USER_TYPE_ID", userTypeId);
                 session.setAttribute("ALLOWED_SCREENS", allowedScreens);
                 session.setAttribute(SESSION_TOKEN_ATTR, sessionToken);
-                session.setMaxInactiveInterval(resolveMaxInactiveInterval());
+                session.setMaxInactiveInterval(maxInactive);
+            }
+
+            if (response != null) {
+                Cookie cookie = new Cookie(SESSION_TOKEN_ATTR, sessionToken);
+                cookie.setHttpOnly(true);
+                cookie.setPath("/");
+                cookie.setMaxAge(maxInactive);
+                response.addCookie(cookie);
+                response.setHeader("X-Session-Token", sessionToken);
             }
 
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("authenticated", true);
             body.put("success", true);
+            body.put("sessionToken", sessionToken);
+            body.put("userId", userId);
+            body.put("userTypeId", userTypeId);
             return GateDecision.json(200, body);
         }
 
@@ -230,7 +248,6 @@ public class RequestGateService {
                 .getSingleResult();
         return countObj != null && ((Number) countObj).longValue() > 0;
     }
-
 
     private boolean isLoginUri(String uri) {
         return uri != null && ApiRoutes.API_AUTH_LOGIN.equals(uri);
@@ -344,15 +361,22 @@ public class RequestGateService {
                     "profitPercentage", "mrp", "discountPercentage", "saleAmount", "discountPercentOnBatch", "batchAmount");
         }
         if (ApiRoutes.API_SUPPLIERS.equals(uri)) {
-            return Set.of("supplierName", "supplierCode", "contactPerson", "mobile", "email", "locationId","isActive");
+            return Set.of("supplierName", "supplierCode", "contactPerson", "mobile", "email", "locationId", "isActive");
         }
         if (ApiRoutes.API_SALES.equals(uri)) {
-            return Set.of("items");
+            return Set.of("items", "billNumber", "totalAmount");
         }
         if (ApiRoutes.API_BRANDS.equals(uri)) {
             return Set.of("brandName", "brandCode", "isActive");
         }
+        if (ApiRoutes.API_USERS.equals(uri)) {
+            return Set.of("username", "emailId", "password", "passwordHash", "userType", "userTypeId", "locationId", "isActive");
 
+        }
+
+        if (ApiRoutes.API_SCAN_RELAY.equals(uri)) {
+            return Set.of("qrCode", "q_rcode", "productId", "productName", "mrp", "salePrice", "userid", "status");
+        }
         return null;
     }
 

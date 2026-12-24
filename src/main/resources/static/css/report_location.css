@@ -72,3 +72,6 @@
         background: #ffffff;
     }
 }
+
+th.sort-asc::after { content: " ▲"; font-size: 11px; }
+th.sort-desc::after { content: " ▼"; font-size: 11px; }

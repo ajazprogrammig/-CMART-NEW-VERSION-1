@@ -11,8 +11,6 @@
 <header class="cmart-topbar">
     <div class="cmart-left-nav">
         <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
-
-        <!-- Hover Dropdown 1: Add -->
         <div class="cmart-dropdown">
             <button type="button" class="cmart-dropbtn">Add ▾</button>
             <div class="cmart-dropdown-menu">
@@ -24,8 +22,6 @@
                 <a href="/username/add" class="cmart-menu-item" data-page="Username">Username</a>
             </div>
         </div>
-
-        <!-- Hover Dropdown 2: Report -->
         <div class="cmart-dropdown">
             <button type="button" class="cmart-dropbtn">Report ▾</button>
             <div class="cmart-dropdown-menu">
@@ -37,29 +33,16 @@
                 <a href="/location/sale" class="cmart-menu-item">Location</a>
             </div>
         </div>
-
     </div>
-
     <div class="cmart-right-nav">
         <a href="/welcome.html" id="topHomeLink" class="nav-pill active">Home</a>
         <a href="/welcome.html#Barcode" class="btn-blue" data-page="Barcode">Add Product</a>
-        <a href="/welcome.html#SaleProduct" class="btn-green" data-page="SaleProduct">Sale Product</a>
         <button type="button" id="logoutBtn" class="logout-pill">Logout</button>
     </div>
 </header>
 
-<div class="usr-subbar">
-    <div class="usr-subbar-inner">
-        <div class="usr-mode-switch" role="group" aria-label="Username Mode">
-            <button type="button" id="usrModeAddBtn" class="usr-mode-btn active" aria-pressed="true">Add</button>
-            <button type="button" id="usrModeUpdateBtn" class="usr-mode-btn" aria-pressed="false">Update</button>
-        </div>
-    </div>
-</div>
-
 <main class="cmart-main">
     <div class="usr-wrap">
-        <!-- ADD MODE CARD -->
         <div id="usrAddCard" class="usr-card">
             <div class="usr-header">
                 <h2>Add Username</h2>
@@ -67,23 +50,23 @@
 
             <form id="usrAddForm" novalidate>
                 <div class="usr-row">
-                    <label for="usrNameInput">Username *</label>
-                    <input type="text" id="usrNameInput" placeholder="Enter username" required>
+                    <label for="usrNameInput">Username</label>
+                    <input type="text" id="usrNameInput" placeholder="Enter username">
                 </div>
                 <div class="usr-row">
-                    <label for="usrEmailInput">Email ID *</label>
-                    <input type="email" id="usrEmailInput" placeholder="Enter email address" required>
+                    <label for="usrEmailInput">Email ID</label>
+                    <input type="email" id="usrEmailInput" placeholder="Enter email address">
                 </div>
                 <div class="usr-row">
-                    <label for="usrPasswordInput">Password *</label>
-                    <input type="password" id="usrPasswordInput" placeholder="Enter password" required>
+                    <label for="usrPasswordInput">Password</label>
+                    <input type="password" id="usrPasswordInput" placeholder="Enter password">
                 </div>
                 <div class="usr-row">
-                    <label for="usrTypeSelect">User Type *</label>
+                    <label for="usrTypeSelect">User Type</label>
                     <select id="usrTypeSelect"></select>
                 </div>
                 <div class="usr-row">
-                    <label for="usrLocationSelect">Location *</label>
+                    <label for="usrLocationSelect">Location</label>
                     <select id="usrLocationSelect"></select>
                 </div>
                 <div class="usr-row">
@@ -101,93 +84,9 @@
             </form>
             <div id="usrMsg" class="usr-msg" style="display:none;"></div>
         </div>
-
-        <!-- UPDATE MODE SECTION -->
-        <div id="usrUpdateSection" class="usr-card usr-update-card" style="display:none;">
-            <div class="usr-header">
-                <h2>Update Username</h2>
-            </div>
-
-            <div class="usr-filter-bar">
-                <input type="text" id="usrSearchName" placeholder="Search username...">
-                <input type="text" id="usrSearchEmail" placeholder="Search email...">
-                <select id="usrSearchStatus">
-                    <option value="">All Status</option>
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                </select>
-                <button type="button" id="usrReloadBtn" class="btn-blue">Search</button>
-                <button type="button" id="usrResetFilterBtn" class="usr-secondary-btn">Reset</button>
-            </div>
-
-            <div class="prd-table-scroll">
-                <table class="cmart-report-table usr-table" id="usrUpdateTable">
-                    <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Username</th>
-                        <th>Email ID</th>
-                        <th>User Type</th>
-                        <th>Location</th>
-                        <th>Status</th>
-                        <th>Created At</th>
-                        <th>Action</th>
-                    </tr>
-                    </thead>
-                    <tbody id="usrUpdateTableBody"></tbody>
-                </table>
-            </div>
-        </div>
     </div>
 </main>
 
-<!-- EDIT MODAL -->
-<div id="usrEditModal" class="usr-modal" style="display:none;">
-    <div class="usr-modal-card">
-        <div class="usr-modal-head">
-            <h3>Update User</h3>
-            <button type="button" id="usrCloseModalBtn" class="usr-close-btn">✕</button>
-        </div>
-        <form id="usrEditForm" novalidate>
-            <div class="usr-row">
-                <label for="mUserId">User ID</label>
-                <input type="text" id="mUserId" readonly>
-            </div>
-            <div class="usr-row">
-                <label for="mUsername">Username *</label>
-                <input type="text" id="mUsername" required>
-            </div>
-            <div class="usr-row">
-                <label for="mEmailId">Email ID *</label>
-                <input type="email" id="mEmailId" required>
-            </div>
-            <div class="usr-row">
-                <label for="mPassword">New Password</label>
-                <input type="password" id="mPassword" placeholder="Leave blank to keep existing">
-            </div>
-            <div class="usr-row">
-                <label for="mUserType">User Type *</label>
-                <select id="mUserType"></select>
-            </div>
-            <div class="usr-row">
-                <label for="mLocation">Location *</label>
-                <select id="mLocation"></select>
-            </div>
-            <div class="usr-row">
-                <label for="mUserStatus">Status</label>
-                <select id="mUserStatus">
-                    <option value="1">Active</option>
-                    <option value="0">Inactive</option>
-                </select>
-            </div>
-            <div class="usr-actions">
-                <button type="submit" id="mUserSaveBtn" class="btn-blue">Update</button>
-                <button type="button" id="mUserCancelBtn" class="usr-secondary-btn">Cancel</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<script src="/js/add/add_username.js" defer></script>
+<script src="/js/add/add_username.js?v=15" defer></script>
 </body>
 </html>

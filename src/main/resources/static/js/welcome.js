@@ -9,18 +9,18 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const currentPath = (window.location.pathname || "").toLowerCase();
     const isStandalonePage = [
-            "/suppliers/add",
-            "/suppliers/report",
-            "/brand/add",
-            "/brand/report",
-            "/category/add",
-            "/category/report",
-            "/username/add",
-            "/username/report",
-            "/product/add",
-            "/product/report",
-            "/location/add",
-            "/location/report"
+        "/suppliers/add",
+        "/suppliers/report",
+        "/brand/add",
+        "/brand/report",
+        "/category/add",
+        "/category/report",
+        "/username/add",
+        "/username/report",
+        "/product/add",
+        "/product/report",
+        "/location/add",
+        "/location/report"
     ].includes(currentPath);
 
     let currentUserTypeId = null;
@@ -88,6 +88,14 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
     }
 
+    async function loadScriptOptional(src) {
+        try {
+            await loadScriptOnce(src);
+        } catch (err) {
+            console.warn(`Optional script not loaded (${src}):`, err);
+        }
+    }
+
     async function fetchSessionSafe() {
         try {
             if (window.CmartApi && typeof window.CmartApi.checkSession === "function") {
@@ -115,18 +123,11 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     }
 
-//    await loadScriptOnce("/js/cmart-api.js");
-
     if (!isStandalonePage) {
-        await loadScriptOnce("/js/renderreporttable.js");
-//        await loadScriptOnce("/js/report/report-product-details.js");
         await Promise.all([
-//            loadScriptOnce("/js/cmart-barcode.js"),
-//            loadScriptOnce("/js/cmart-supplier.js"),
-//            loadScriptOnce("/js/cmart-crud.js"),
-//            loadScriptOnce("/js/cmart-billing.js"),
-//            loadScriptOnce("/js/cmart-report.js"),
-            loadScriptOnce("/js/cmart-screen-access.js")
+            loadScriptOptional("/js/renderreporttable.js"),
+            loadScriptOptional("/js/cmart-billing.js"),
+            loadScriptOptional("/js/cmart-screen-access.js")
         ]);
     }
 
@@ -178,28 +179,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
     }
-
-    const reportMenu = document.querySelector('[data-page="Supplier2"]')?.closest(".cmart-dropdown-menu, .dropdown-menu, ul, div");
-//    if (reportMenu && !reportMenu.dataset.cmartPopulated) {
-//        reportMenu.dataset.cmartPopulated = "true";
-//        const extraReports = [
-////            { page: "SaleDetails", label: "Sale Details" },
-////            { page: "ProfitLoss", label: "Profit & Loss" },
-////            { page: "StockReport", label: "Stock Report" },
-////            { page: "ProductDetails", label: "Product Details" },
-////            { page: "BatchDetails", label: "Batch Details" }
-//        ];
-//        extraReports.forEach((item) => {
-//            if (!reportMenu.querySelector(`[data-page="${item.page}"]`)) {
-//                const a = document.createElement("a");
-//                a.href = "/welcome.html#" + item.page;
-//                a.className = reportMenu.querySelector("a")?.className || "cmart-menu-item";
-//                a.dataset.page = item.page;
-//                a.textContent = item.label;
-//                reportMenu.prepend(a);
-//            }
-//        });
-//    }
 
     const addMenuAnchor = document.querySelector(
         '[data-page="Supplier"], [data-page="Location"], [data-page="Category"], [data-page="Brand"], [data-page="Username"]'
@@ -628,7 +607,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             return;
         }
 
-        if (pageKey === "Home") {
+        if (normKey === "home") {
             showHomeView();
             return;
         }
@@ -638,18 +617,27 @@ document.addEventListener("DOMContentLoaded", async () => {
         setActiveNav(pageKey);
         history.replaceState(null, "", "#" + pageKey);
 
-        if (pageKey === "ProductDetails" && window.ReportProductDetails) {
+        if (normKey === "productdetails" && window.ReportProductDetails) {
             await window.ReportProductDetails.mount(dynamicViewPort);
-        } else if (pageKey === "AddScreen" && window.CmartScreenAccessModule) {
+        } else if (normKey === "addscreen" && window.CmartScreenAccessModule) {
             window.CmartScreenAccessModule.mount(dynamicViewPort);
-        } else if ((pageKey === "Barcode" || pageKey === "QRCode" || pageKey === "CreateQRCode") && window.CmartBarcodeModule) {
+        } else if (normKey === "barcode" && window.CmartBarcodeModule) {
             window.CmartBarcodeModule.mount(dynamicViewPort);
             hydrateBarcodeDropdownAttributes(dynamicViewPort);
             enhanceBarcodeForm(dynamicViewPort);
-        } else if (pageKey === "Supplier" && window.CmartSupplierModule) {
+        } else if (normKey === "supplier" && window.CmartSupplierModule) {
             window.CmartSupplierModule.mount(dynamicViewPort);
-        } else if ((pageKey === "Billing" || pageKey === "ScanProduct" || pageKey === "SaleProduct" || pageKey === "GetProduct") && window.CmartBillingModule) {
-            window.CmartBillingModule.mount(dynamicViewPort);
+        } else if (normKey === "saleproduct") {
+            const billingMod = window.CmartBillingModule || window.SaleProductModule;
+            if (billingMod && typeof billingMod.mount === "function") {
+                await billingMod.mount(dynamicViewPort);
+            } else {
+                showBarcodeValidationPopup(
+                    "mPOS Module Not Loaded",
+                    "SaleProduct module (/js/cmart-billing.js) load nahi ho raha hai."
+                );
+                showHomeView();
+            }
         } else if (window.CmartReportModule && typeof window.CmartReportModule.hasPage === "function" && window.CmartReportModule.hasPage(pageKey)) {
             await window.CmartReportModule.mount(dynamicViewPort, pageKey);
         } else if (window.CmartReportModule && typeof window.CmartReportModule.mount === "function" && /report|details|profit|stock|batch|sale/i.test(pageKey)) {
@@ -658,6 +646,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             await window.CmartCrudModule.mount(dynamicViewPort, pageKey);
         } else {
             console.warn("No module found for pageKey:", pageKey);
+            showHomeView();
         }
     }
 

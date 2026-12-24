@@ -18,20 +18,22 @@ public class LocationService {
     }
 
     @SuppressWarnings("rawtypes")
-    public List getAllLocations() {
+    public Map<String, Object> getAllLocations() {
         return getAllLocations(null, null, null, null, null, null, null);
     }
 
-    @SuppressWarnings("rawtypes")
-    public List getAllLocations(String city,
-                                String state,
-                                String district,
-                                String pincode,
-                                String status,
-                                String fromDate,
-                                String toDate) {
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getAllLocations(String city,
+                                               String state,
+                                               String district,
+                                               String pincode,
+                                               String status,
+                                               String fromDate,
+                                               String toDate) {
         return Location.findAllLocationsJdbc(jdbcTemplate, city, state, district, pincode, status, fromDate, toDate);
     }
+
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     public ServiceResponse getLocationById(long id) {

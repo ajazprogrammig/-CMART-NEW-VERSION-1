@@ -1,0 +1,599 @@
+(() => {
+    function escapeHtml(v) {
+        return String(v ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    function removeOverlay(id) {
+        const el = document.getElementById(id);
+        if (el) el.remove();
+    }
+
+    function setFieldValue(id, value) {
+        const el = document.getElementById(id);
+        if (el) el.value = value ?? "";
+    }
+
+    function setFieldText(id, text) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+    }
+
+    function toDatetimeLocal(val) {
+        if (!val) return "";
+        const s = String(val).trim().replace(" ", "T");
+        return s.length >= 16 ? s.slice(0, 16) : s;
+    }
+
+    function resolveQrSrc(item) {
+        const raw = item?.qrImageBase64 ?? item?.qr_image_base64 ?? item?.qrImage ?? "";
+        if (!raw) return "";
+        if (typeof raw === "string") {
+            return raw.startsWith("data:") ? raw : `data:image/png;base64,${raw}`;
+        }
+        return "";
+    }
+
+    const ALERT_THEMES = {
+        info: {
+            accent: "#2563eb",
+            badgeBg: "#eff6ff",
+            badgeText: "#1d4ed8",
+            icon: "i",
+            title: "Notice"
+        },
+        success: {
+            accent: "#16a34a",
+            badgeBg: "#f0fdf4",
+            badgeText: "#15803d",
+            icon: "✓",
+            title: "Success"
+        },
+        warning: {
+            accent: "#d97706",
+            badgeBg: "#fffbeb",
+            badgeText: "#b45309",
+            icon: "!",
+            title: "Warning"
+        },
+        error: {
+            accent: "#dc2626",
+            badgeBg: "#fef2f2",
+            badgeText: "#b91c1c",
+            icon: "×",
+            title: "Error"
+        }
+    };
+
+    function ensureMyAlertStyles() {
+        if (document.getElementById("cmartMyAlertStyle")) return;
+        const style = document.createElement("style");
+        style.id = "cmartMyAlertStyle";
+        style.textContent = `
+            #cmartMyAlertModal {
+                position: fixed;
+                inset: 0;
+                z-index: 100000;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 16px;
+                background: rgba(15, 23, 42, 0.52);
+                backdrop-filter: blur(2px);
+                opacity: 0;
+                transition: opacity 0.16s ease;
+                font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            }
+            #cmartMyAlertModal.is-open {
+                opacity: 1;
+            }
+            #cmartMyAlertModal .cmart-alert-card {
+                width: 100%;
+                max-width: 440px;
+                background: #ffffff;
+                border-radius: 12px;
+                border: 1px solid #e2e8f0;
+                box-shadow: 0 20px 45px rgba(15, 23, 42, 0.24);
+                overflow: hidden;
+                transform: translateY(8px) scale(0.98);
+                transition: transform 0.16s ease;
+            }
+            #cmartMyAlertModal.is-open .cmart-alert-card {
+                transform: translateY(0) scale(1);
+            }
+            #cmartMyAlertModal .cmart-alert-bar {
+                height: 4px;
+                background: var(--cmart-accent, #2563eb);
+            }
+            #cmartMyAlertModal .cmart-alert-body {
+                display: flex;
+                gap: 14px;
+                align-items: flex-start;
+                padding: 20px 22px 14px;
+            }
+            #cmartMyAlertModal .cmart-alert-icon {
+                flex: 0 0 36px;
+                height: 36px;
+                border-radius: 999px;
+                display: grid;
+                place-items: center;
+                font-weight: 700;
+                font-size: 18px;
+                background: var(--cmart-badge-bg, #eff6ff);
+                color: var(--cmart-badge-text, #1d4ed8);
+            }
+            #cmartMyAlertModal .cmart-alert-content {
+                min-width: 0;
+                flex: 1;
+            }
+            #cmartMyAlertModal .cmart-alert-title {
+                margin: 0 0 4px;
+                font-size: 16px;
+                font-weight: 700;
+                color: #0f172a;
+            }
+            #cmartMyAlertModal .cmart-alert-msg {
+                margin: 0;
+                font-size: 14px;
+                line-height: 1.5;
+                color: #334155;
+                white-space: pre-line;
+                word-break: break-word;
+            }
+            #cmartMyAlertModal .cmart-alert-footer {
+                display: flex;
+                justify-content: flex-end;
+                padding: 12px 22px 18px;
+                background: #f8fafc;
+                border-top: 1px solid #f1f5f9;
+            }
+            #cmartMyAlertModal .cmart-alert-ok {
+                appearance: none;
+                border: 0;
+                border-radius: 8px;
+                padding: 8px 22px;
+                font-size: 14px;
+                font-weight: 600;
+                color: #ffffff;
+                background: var(--cmart-accent, #2563eb);
+                cursor: pointer;
+                transition: filter 0.14s ease, transform 0.08s ease;
+            }
+            #cmartMyAlertModal .cmart-alert-ok:hover {
+                filter: brightness(0.94);
+            }
+            #cmartMyAlertModal .cmart-alert-ok:active {
+                transform: scale(0.98);
+            }
+            #cmartMyAlertModal .cmart-alert-ok:focus-visible {
+                outline: 2px solid #0f172a;
+                outline-offset: 2px;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    function myalert(input, type = "info") {
+        const opts = typeof input === "object" && input !== null
+            ? input
+            : { message: input, type };
+
+        const variant = ALERT_THEMES[opts.type] ? opts.type : "info";
+        const theme = ALERT_THEMES[variant];
+        const message = opts.message == null ? "" : String(opts.message);
+        const title = opts.title || theme.title;
+        const okText = opts.okText || "OK";
+
+        if (!document.body) {
+            window.alert(message);
+            return Promise.resolve();
+        }
+
+        ensureMyAlertStyles();
+        removeOverlay("cmartMyAlertModal");
+
+        return new Promise((resolve) => {
+            const backdrop = document.createElement("div");
+            backdrop.id = "cmartMyAlertModal";
+            backdrop.setAttribute("role", "dialog");
+            backdrop.setAttribute("aria-modal", "true");
+            backdrop.style.setProperty("--cmart-accent", theme.accent);
+            backdrop.style.setProperty("--cmart-badge-bg", theme.badgeBg);
+            backdrop.style.setProperty("--cmart-badge-text", theme.badgeText);
+
+            const card = document.createElement("div");
+            card.className = "cmart-alert-card";
+
+            const bar = document.createElement("div");
+            bar.className = "cmart-alert-bar";
+
+            const body = document.createElement("div");
+            body.className = "cmart-alert-body";
+
+            const icon = document.createElement("div");
+            icon.className = "cmart-alert-icon";
+            icon.textContent = theme.icon;
+
+            const content = document.createElement("div");
+            content.className = "cmart-alert-content";
+
+            const titleEl = document.createElement("h3");
+            titleEl.className = "cmart-alert-title";
+            titleEl.textContent = title;
+
+            const msgEl = document.createElement("p");
+            msgEl.className = "cmart-alert-msg";
+            msgEl.textContent = message;
+
+            content.append(titleEl, msgEl);
+            body.append(icon, content);
+
+            const footer = document.createElement("div");
+            footer.className = "cmart-alert-footer";
+
+            const okBtn = document.createElement("button");
+            okBtn.type = "button";
+            okBtn.id = "cmartMyAlertOk";
+            okBtn.className = "cmart-alert-ok";
+            okBtn.textContent = okText;
+
+            footer.appendChild(okBtn);
+            card.append(bar, body, footer);
+            backdrop.appendChild(card);
+            document.body.appendChild(backdrop);
+
+            let finished = false;
+            const finish = () => {
+                if (finished) return;
+                finished = true;
+                document.removeEventListener("keydown", onKeyDown);
+                backdrop.classList.remove("is-open");
+                setTimeout(() => {
+                    backdrop.remove();
+                    resolve();
+                }, 150);
+            };
+
+            const onKeyDown = (e) => {
+                if (e.key === "Escape" || e.key === "Enter") {
+                    e.preventDefault();
+                    finish();
+                }
+            };
+
+            okBtn.addEventListener("click", finish);
+            backdrop.addEventListener("click", (e) => {
+                if (e.target === backdrop) finish();
+            });
+            document.addEventListener("keydown", onKeyDown);
+
+            requestAnimationFrame(() => {
+                backdrop.classList.add("is-open");
+                okBtn.focus();
+            });
+        });
+    }
+
+    function attachTableSortAndPagination({
+        table,
+        tbody,
+        pagerEl,
+        rows = [],
+        renderRow,
+        emptyHtml = "",
+        pageSize = 20,
+        defaultSortKey = null,
+        defaultSortDir = "asc"
+    } = {}) {
+        if (!table || !tbody || typeof renderRow !== "function") return null;
+
+        const state = {
+            rows: Array.isArray(rows) ? rows.slice() : [],
+            page: 1,
+            pageSize: Math.max(1, Number(pageSize) || 20),
+            sortKey: defaultSortKey,
+            sortDir: defaultSortDir === "desc" ? "desc" : "asc"
+        };
+
+        const headers = Array.from(table.querySelectorAll("thead th[data-sort-key]"));
+
+        function compareValues(a, b, key, type, dir) {
+            const va = a?.[key];
+            const vb = b?.[key];
+            if (va == null && vb == null) return 0;
+            if (va == null) return 1;
+            if (vb == null) return -1;
+
+            let cmp = 0;
+            if (type === "number") {
+                cmp = (Number(va) || 0) - (Number(vb) || 0);
+            } else if (type === "date") {
+                cmp = (Date.parse(va) || 0) - (Date.parse(vb) || 0);
+            } else {
+                cmp = String(va).localeCompare(String(vb), undefined, { numeric: true, sensitivity: "base" });
+            }
+            return dir === "desc" ? -cmp : cmp;
+        }
+
+        function updateHeaderIndicators() {
+            headers.forEach((th) => {
+                const key = th.dataset.sortKey;
+                th.classList.remove("sort-asc", "sort-desc");
+                if (key === state.sortKey) {
+                    th.classList.add(state.sortDir === "desc" ? "sort-desc" : "sort-asc");
+                }
+            });
+        }
+
+        function renderPager(totalRows, totalPages) {
+            if (!pagerEl) return;
+            if (totalRows <= state.pageSize) {
+                pagerEl.innerHTML = "";
+                pagerEl.style.display = "none";
+                return;
+            }
+
+            const start = (state.page - 1) * state.pageSize + 1;
+            const end = Math.min(totalRows, state.page * state.pageSize);
+            pagerEl.style.display = "flex";
+            pagerEl.innerHTML = `
+                <span class="cmart-pager-info">Showing ${start}-${end} of ${totalRows}</span>
+                <div class="cmart-pager-btns">
+                    <button type="button" data-page="prev" ${state.page <= 1 ? "disabled" : ""}>Prev</button>
+                    <span class="cmart-pager-current">Page ${state.page} / ${totalPages}</span>
+                    <button type="button" data-page="next" ${state.page >= totalPages ? "disabled" : ""}>Next</button>
+                </div>
+            `;
+
+            pagerEl.querySelector('[data-page="prev"]')?.addEventListener("click", () => {
+                if (state.page > 1) {
+                    state.page -= 1;
+                    draw();
+                }
+            });
+
+            pagerEl.querySelector('[data-page="next"]')?.addEventListener("click", () => {
+                if (state.page < totalPages) {
+                    state.page += 1;
+                    draw();
+                }
+            });
+        }
+
+        function draw() {
+            let working = state.rows.slice();
+            if (state.sortKey) {
+                const th = headers.find((h) => h.dataset.sortKey === state.sortKey);
+                const type = th?.dataset.sortType || "string";
+                working.sort((a, b) => compareValues(a, b, state.sortKey, type, state.sortDir));
+            }
+
+            const totalRows = working.length;
+            if (!totalRows) {
+                if (emptyHtml) {
+                    tbody.innerHTML = emptyHtml;
+                } else {
+                    const colCount = table.querySelectorAll("thead th").length || 1;
+                    tbody.innerHTML = `<tr><td colspan="${colCount}">No records found.</td></tr>`;
+                }
+                updateHeaderIndicators();
+                renderPager(0, 1);
+                return;
+            }
+
+            const shouldPaginate = totalRows > state.pageSize;
+            const totalPages = shouldPaginate ? Math.ceil(totalRows / state.pageSize) : 1;
+            if (state.page > totalPages) state.page = totalPages;
+
+            const startIdx = shouldPaginate ? (state.page - 1) * state.pageSize : 0;
+            const slice = shouldPaginate ? working.slice(startIdx, startIdx + state.pageSize) : working;
+
+            tbody.innerHTML = "";
+            slice.forEach((row, idx) => {
+                const tr = renderRow(row, startIdx + idx);
+                if (tr) tbody.appendChild(tr);
+            });
+
+            updateHeaderIndicators();
+            renderPager(totalRows, totalPages);
+        }
+
+        headers.forEach((th) => {
+            th.style.cursor = "pointer";
+            th.addEventListener("click", () => {
+                const key = th.dataset.sortKey;
+                if (state.sortKey === key) {
+                    state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+                } else {
+                    state.sortKey = key;
+                    state.sortDir = "asc";
+                }
+                state.page = 1;
+                draw();
+            });
+        });
+
+        draw();
+
+        return {
+            setRows(nextRows) {
+                state.rows = Array.isArray(nextRows) ? nextRows.slice() : [];
+                state.page = 1;
+                draw();
+            },
+            getState() {
+                return { ...state };
+            }
+        };
+    }
+
+    function showConfirmSavePopup({
+        title = "Confirm Save",
+        message = "Do you want to save product?",
+        okText = "OK",
+        cancelText = "Cancel"
+    } = {}) {
+        return new Promise((resolve) => {
+            removeOverlay("cmartConfirmModal");
+
+            const backdrop = document.createElement("div");
+            backdrop.id = "cmartConfirmModal";
+            backdrop.style.cssText =
+                "position:fixed;inset:0;background:rgba(15,23,42,0.55);display:flex;" +
+                "align-items:center;justify-content:center;z-index:99999;padding:16px;";
+
+            const box = document.createElement("div");
+            box.style.cssText =
+                "background:#fff;color:#0f172a;max-width:400px;width:100%;border-radius:10px;" +
+                "padding:22px;box-shadow:0 16px 36px rgba(0,0,0,0.28);text-align:center;";
+
+            box.innerHTML = `
+                <h3 style="margin:0 0 10px 0;font-size:18px;font-weight:700;">${escapeHtml(title)}</h3>
+                <p style="margin:0 0 20px 0;font-size:14.5px;color:#334155;">${escapeHtml(message)}</p>
+                <div style="display:flex;justify-content:center;gap:12px;">
+                    <button type="button" id="cmartConfirmOk" style="background:#2563eb;color:#fff;border:none;border-radius:6px;padding:9px 24px;font-weight:600;cursor:pointer;">${escapeHtml(okText)}</button>
+                    <button type="button" id="cmartConfirmCancel" style="background:#e2e8f0;color:#0f172a;border:none;border-radius:6px;padding:9px 20px;font-weight:600;cursor:pointer;">${escapeHtml(cancelText)}</button>
+                </div>
+            `;
+
+            backdrop.appendChild(box);
+            document.body.appendChild(backdrop);
+
+            const finish = (val) => {
+                backdrop.remove();
+                resolve(val);
+            };
+
+            box.querySelector("#cmartConfirmOk").addEventListener("click", () => finish(true));
+            box.querySelector("#cmartConfirmCancel").addEventListener("click", () => finish(false));
+            backdrop.addEventListener("click", (e) => {
+                if (e.target === backdrop) finish(false);
+            });
+        });
+    }
+
+    function showWaitingCircle(text = "Please wait...") {
+        removeOverlay("cmartWaitingModal");
+
+        if (!document.getElementById("cmartSpinnerStyle")) {
+            const style = document.createElement("style");
+            style.id = "cmartSpinnerStyle";
+            style.textContent = `@keyframes cmartSpin{to{transform:rotate(360deg);}}`;
+            document.head.appendChild(style);
+        }
+
+        const backdrop = document.createElement("div");
+        backdrop.id = "cmartWaitingModal";
+        backdrop.style.cssText =
+            "position:fixed;top:0;left:0;right:0;bottom:0;width:100vw;height:100vh;" +
+            "background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;" +
+            "z-index:99999;padding:16px;margin:0;";
+
+        backdrop.innerHTML = `
+            <div style="background:#fff;color:#0f172a;border-radius:12px;padding:24px 32px;box-shadow:0 16px 36px rgba(0,0,0,0.28);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-width:240px;">
+                <div style="width:48px;height:48px;border:5px solid #cbd5e1;border-top-color:#2563eb;border-radius:50%;animation:cmartSpin 0.75s linear infinite;"></div>
+                <div style="font-size:13.5px;font-weight:600;color:#1e293b;text-align:center;">${escapeHtml(text)}</div>
+            </div>
+        `;
+        document.body.appendChild(backdrop);
+    }
+
+    function hideWaitingCircle() {
+        removeOverlay("cmartWaitingModal");
+    }
+
+    function showSavedSuccessPopup(batchId = "", onOk = null, {
+        title = "Saved Successfully",
+        message = "Saved product - Save Successfully!!",
+        okText = "OK"
+    } = {}) {
+        removeOverlay("cmartSuccessModal");
+
+        const backdrop = document.createElement("div");
+        backdrop.id = "cmartSuccessModal";
+        backdrop.style.cssText =
+            "position:fixed;inset:0;background:rgba(15,23,42,0.55);display:flex;" +
+            "align-items:center;justify-content:center;z-index:99999;padding:16px;";
+
+        const box = document.createElement("div");
+        box.style.cssText =
+            "background:#fff;color:#0f172a;max-width:440px;width:100%;border-radius:10px;" +
+            "padding:22px;box-shadow:0 16px 36px rgba(0,0,0,0.28);text-align:center;";
+
+        box.innerHTML = `
+            <h3 style="margin:0 0 10px 0;font-size:18px;font-weight:700;color:#15803d;">${escapeHtml(title)}</h3>
+            <p style="margin:0 0 6px 0;font-size:14.5px;font-weight:600;">${escapeHtml(message)}</p>
+            ${batchId ? `<p style="margin:0 0 18px 0;font-size:13px;color:#475569;">Batch ID: ${escapeHtml(batchId)}</p>` : `<div style="height:12px;"></div>`}
+            <button type="button" id="cmartSuccessOk" style="background:#16a34a;color:#fff;border:none;border-radius:6px;padding:9px 26px;font-weight:600;cursor:pointer;">${escapeHtml(okText)}</button>
+        `;
+
+        backdrop.appendChild(box);
+        document.body.appendChild(backdrop);
+
+        box.querySelector("#cmartSuccessOk").addEventListener("click", () => {
+            backdrop.remove();
+            if (typeof onOk === "function") onOk();
+        });
+    }
+
+    function showBarcodeValidationPopup(title, message) {
+        removeOverlay("cmartValidationModal");
+
+        const backdrop = document.createElement("div");
+        backdrop.id = "cmartValidationModal";
+        backdrop.style.cssText =
+            "position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;" +
+            "align-items:center;justify-content:center;z-index:99999;padding:16px;";
+
+        const box = document.createElement("div");
+        box.style.cssText =
+            "background:#fff;color:#111827;max-width:540px;width:100%;border-radius:8px;" +
+            "padding:20px;box-shadow:0 12px 30px rgba(0,0,0,0.25);";
+
+        const heading = document.createElement("h3");
+        heading.textContent = title;
+        heading.style.cssText = "margin:0 0 12px 0;font-size:18px;font-weight:700;color:#b91c1c;";
+
+        const body = document.createElement("pre");
+        body.textContent = message;
+        body.style.cssText = "margin:0 0 18px 0;white-space:pre-wrap;font-family:inherit;font-size:13.5px;line-height:1.55;";
+
+        const okBtn = document.createElement("button");
+        okBtn.type = "button";
+        okBtn.textContent = "OK";
+        okBtn.style.cssText = "background:#2563eb;color:#fff;border:none;border-radius:6px;padding:8px 20px;font-weight:600;cursor:pointer;float:right;";
+
+        okBtn.addEventListener("click", () => backdrop.remove());
+        backdrop.addEventListener("click", (e) => {
+            if (e.target === backdrop) backdrop.remove();
+        });
+
+        box.appendChild(heading);
+        box.appendChild(body);
+        box.appendChild(okBtn);
+        backdrop.appendChild(box);
+        document.body.appendChild(backdrop);
+    }
+
+    const commonApi = {
+        escapeHtml,
+        removeOverlay,
+        setFieldValue,
+        setFieldText,
+        toDatetimeLocal,
+        resolveQrSrc,
+        myalert,
+        attachTableSortAndPagination,
+        showConfirmSavePopup,
+        showWaitingCircle,
+        hideWaitingCircle,
+        showSavedSuccessPopup,
+        showBarcodeValidationPopup
+    };
+
+    window.CmartCommon = commonApi;
+    Object.assign(window, commonApi);
+})();

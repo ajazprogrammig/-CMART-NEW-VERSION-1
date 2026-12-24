@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Location Wise Sale Report - C-Mart</title>
+    <link rel="stylesheet" href="/css/sale_location_report.css?v=2">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
+</head>
+<body>
+<header class="cmart-topbar">
+    <div class="cmart-left-nav">
+        <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
+
+        <!-- Hover Dropdown 1: Add -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Add ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/add" class="cmart-menu-item" data-page="Barcode">Product</a>
+                <a href="/suppliers/add" class="cmart-menu-item" data-page="Supplier">Supplier</a>
+                <a href="/location/add" class="cmart-menu-item" data-page="Location">Location</a>
+                <a href="/category/add" class="cmart-menu-item" data-page="Category">Category</a>
+                <a href="/brand/add" class="cmart-menu-item" data-page="Brand">Brand</a>
+                <a href="/username/add" class="cmart-menu-item" data-page="Username">Username</a>
+            </div>
+        </div>
+
+        <!-- Hover Dropdown 2: Report -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Report ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/sale" class="cmart-menu-item">Product</a>
+                <a href="/username/sale" class="cmart-menu-item">Username</a>
+                <a href="/supplier/sale" class="cmart-menu-item">Supplier</a>
+                <a href="/category/sale" class="cmart-menu-item">Category</a>
+                <a href="/brand/sale" class="cmart-menu-item">Brand</a>
+                <a href="/location/sale" class="cmart-menu-item active">Location</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="cmart-right-nav">
+        <a href="/welcome.html" id="topHomeLink" class="nav-pill active">Home</a>
+        <a href="/welcome.html#Barcode" class="btn-blue" data-page="Barcode">Add Product</a>
+        <a href="/welcome.html#SaleProduct" class="btn-green" data-page="SaleProduct">Sale Product</a>
+        <button type="button" id="logoutBtn" class="logout-pill">Logout</button>
+    </div>
+</header>
+
+<main class="sl-main">
+    <div class="sl-card">
+        <div class="sl-head">
+            <h2>Location Wise Sale Report</h2>
+            <span id="slLoadHint" class="sl-hint">Loading filters...</span>
+        </div>
+
+        <div class="sl-filters">
+            <div class="sl-field">
+                <label for="slLocation">1. Location</label>
+                <select id="slLocation">
+                    <option value="">-- Select Location --</option>
+                </select>
+            </div>
+            <div class="sl-field">
+                <label for="slProduct">2. Product</label>
+                <select id="slProduct" disabled>
+                    <option value="">-- Select Product --</option>
+                </select>
+            </div>
+            <div class="sl-field">
+                <label for="slUsername">3. Username</label>
+                <select id="slUsername" disabled>
+                    <option value="">-- Select Username --</option>
+                </select>
+            </div>
+            <div class="sl-field">
+                <label for="slSupplier">4. Supplier</label>
+                <select id="slSupplier" disabled>
+                    <option value="">-- Select Supplier --</option>
+                </select>
+            </div>
+            <div class="sl-field">
+                <label for="slCategory">5. Category</label>
+                <select id="slCategory" disabled>
+                    <option value="">-- Select Category --</option>
+                </select>
+            </div>
+            <div class="sl-field">
+                <label for="slBrand">6. Brand</label>
+                <select id="slBrand" disabled>
+                    <option value="">-- Select Brand --</option>
+                </select>
+            </div>
+            <div class="sl-field">
+                <label for="slDate">7. Date</label>
+                <select id="slDate">
+                    <option value="">-- All Dates --</option>
+                </select>
+            </div>
+            <div class="sl-field">
+                <label for="slStatus">8. Status</label>
+                <select id="slStatus">
+                    <option value="">-- All Status --</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="sl-actions">
+            <button type="button" id="slSearchBtn" class="sl-btn-blue">Search</button>
+            <button type="button" id="slResetBtn" class="sl-btn-light">Reset</button>
+        </div>
+
+        <section class="sl-chart-card" id="slChartCard" style="display:none;">
+            <div class="sl-chart-head">
+                <div>
+                    <h3>Location Wise Sale Amt &amp; Profit / Loss</h3>
+                    <span id="slChartSubtitle" class="sl-hint">0 locations plotted</span>
+                </div>
+                <div class="sl-chart-modes">
+                    <button type="button" class="sl-mode-btn active" data-mode="both">Sale + Profit/Loss</button>
+                    <button type="button" class="sl-mode-btn" data-mode="sale">Sale Amt Only</button>
+                    <button type="button" class="sl-mode-btn" data-mode="pl">Profit / Loss Only</button>
+                </div>
+            </div>
+
+            <div class="sl-kpi-grid">
+                <div class="sl-kpi-card">
+                    <span class="sl-kpi-label">Total Location Sale</span>
+                    <strong class="sl-kpi-value" id="slKpiSale">₹0.00</strong>
+                </div>
+                <div class="sl-kpi-card">
+                    <span class="sl-kpi-label">Total Purchase Cost</span>
+                    <strong class="sl-kpi-value" id="slKpiPurchase">₹0.00</strong>
+                </div>
+                <div class="sl-kpi-card">
+                    <span class="sl-kpi-label">Net Profit / Loss</span>
+                    <strong class="sl-kpi-value" id="slKpiPL">₹0.00</strong>
+                </div>
+                <div class="sl-kpi-card">
+                    <span class="sl-kpi-label">Locations Shown</span>
+                    <strong class="sl-kpi-value" id="slKpiLocations">0</strong>
+                </div>
+            </div>
+
+            <div class="sl-chart-wrap">
+                <canvas id="slSaleChart"></canvas>
+            </div>
+        </section>
+
+        <div class="sl-table-wrap">
+            <table class="sl-table" id="slMainTable">
+                <thead>
+                <tr>
+                    <th style="width:52px;"></th>
+                    <th>Location</th>
+                    <th>Sale</th>
+                    <th>Status</th>
+                </tr>
+                </thead>
+                <tbody id="slMainBody">
+                <tr>
+                    <td colspan="4" class="sl-empty">Select filters and click Search.</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</main>
+
+<!-- PRODUCT DETAILS POPUP MODAL -->
+<div id="slProductModal" class="sl-modal" style="display:none;">
+    <div class="sl-modal-card">
+        <div class="sl-modal-head">
+            <h3 id="slModalTitle">Batch Product Details</h3>
+            <button type="button" id="slCloseModalBtn" class="sl-close-btn">✕</button>
+        </div>
+        <div class="sl-table-wrap">
+            <table class="sl-table sl-popup-table">
+                <thead>
+                <tr>
+                    <th>SR.NO.</th>
+                    <th>QR Image</th>
+                    <th>QR Code</th>
+                    <th>Product Name</th>
+                    <th>Category</th>
+                    <th>Brand</th>
+                    <th>Purchase Amt</th>
+                    <th>Profit (%)</th>
+                    <th>MRP</th>
+                    <th>Discount (%)</th>
+                    <th>Sale Amount</th>
+                    <th>Batch Disc (%)</th>
+                    <th>Batch Amount</th>
+                    <th>Status</th>
+                </tr>
+                </thead>
+                <tbody id="slModalBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script src="/js/common.js" defer></script>
+<script src="/js/sale/sale_location_report.js?v=2" defer></script>
+</body>
+</html>

@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Product Wise Sale Report - C-Mart</title>
-    <link rel="stylesheet" href="/css/sale_product_report.css">
+    <link rel="stylesheet" href="/css/sale_product_report.css?v=2">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
 </head>
 <body>
 <header class="cmart-topbar">
@@ -28,7 +29,7 @@
         <div class="cmart-dropdown">
             <button type="button" class="cmart-dropbtn">Report ▾</button>
             <div class="cmart-dropdown-menu">
-                <a href="/product/sale" class="cmart-menu-item">Product</a>
+                <a href="/product/sale" class="cmart-menu-item active">Product</a>
                 <a href="/username/sale" class="cmart-menu-item">Username</a>
                 <a href="/supplier/sale" class="cmart-menu-item">Supplier</a>
                 <a href="/category/sale" class="cmart-menu-item">Category</a>
@@ -36,7 +37,6 @@
                 <a href="/location/sale" class="cmart-menu-item">Location</a>
             </div>
         </div>
-
     </div>
 
     <div class="cmart-right-nav">
@@ -110,6 +110,43 @@
             <button type="button" id="spResetBtn" class="sp-btn-light">Reset</button>
         </div>
 
+        <section class="sp-chart-card" id="spChartCard" style="display:none;">
+            <div class="sp-chart-head">
+                <div>
+                    <h3 id="spChartTitle">Product Wise Sale Amt &amp; Profit / Loss</h3>
+                    <span id="spChartSubtitle" class="sp-hint">0 products plotted</span>
+                </div>
+                <div class="sp-chart-modes" role="group" aria-label="Chart metric filter">
+                    <button type="button" class="sp-mode-btn active" data-mode="all">All Metrics</button>
+                    <button type="button" class="sp-mode-btn" data-mode="amount">Amounts (₹)</button>
+                    <button type="button" class="sp-mode-btn" data-mode="percent">Margins (%)</button>
+                </div>
+            </div>
+
+            <div class="sp-kpi-grid">
+                <div class="sp-kpi-card">
+                    <span class="sp-kpi-label">Total Product Sale</span>
+                    <strong class="sp-kpi-value" id="spKpiSale">₹0.00</strong>
+                </div>
+                <div class="sp-kpi-card">
+                    <span class="sp-kpi-label">Total Purchase Cost</span>
+                    <strong class="sp-kpi-value" id="spKpiPurchase">₹0.00</strong>
+                </div>
+                <div class="sp-kpi-card">
+                    <span class="sp-kpi-label">Net Profit / Loss</span>
+                    <strong class="sp-kpi-value" id="spKpiProfitLoss">₹0.00</strong>
+                </div>
+                <div class="sp-kpi-card">
+                    <span class="sp-kpi-label">Avg Batch Disc (%)</span>
+                    <strong class="sp-kpi-value" id="spKpiBatchDisc">0.00%</strong>
+                </div>
+            </div>
+
+            <div class="sp-chart-wrap">
+                <canvas id="spPricingChart"></canvas>
+            </div>
+        </section>
+
         <div class="sp-table-wrap">
             <table class="sp-table" id="spMainTable">
                 <thead>
@@ -163,6 +200,7 @@
     </div>
 </div>
 
-<script src="/js/sale/sale_product_report.js" defer></script>
+<script src="/js/common.js" defer></script>
+<script src="/js/sale/sale_product_report.js?v=2" defer></script>
 </body>
 </html>

@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Category Wise Sale Report - C-Mart</title>
+    <link rel="stylesheet" href="/css/sale_category_report.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
+</head>
+<body>
+<header class="cmart-topbar">
+    <div class="cmart-left-nav">
+        <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
+
+        <!-- Hover Dropdown 1: Add -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Add ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/add" class="cmart-menu-item" data-page="Barcode">Product</a>
+                <a href="/suppliers/add" class="cmart-menu-item" data-page="Supplier">Supplier</a>
+                <a href="/location/add" class="cmart-menu-item" data-page="Location">Location</a>
+                <a href="/category/add" class="cmart-menu-item" data-page="Category">Category</a>
+                <a href="/brand/add" class="cmart-menu-item" data-page="Brand">Brand</a>
+                <a href="/username/add" class="cmart-menu-item" data-page="Username">Username</a>
+            </div>
+        </div>
+
+        <!-- Hover Dropdown 2: Report -->
+        <div class="cmart-dropdown">
+            <button type="button" class="cmart-dropbtn">Report ▾</button>
+            <div class="cmart-dropdown-menu">
+                <a href="/product/sale" class="cmart-menu-item">Product</a>
+                <a href="/username/sale" class="cmart-menu-item">Username</a>
+                <a href="/supplier/sale" class="cmart-menu-item">Supplier</a>
+                <a href="/category/sale" class="cmart-menu-item active">Category</a>
+                <a href="/brand/sale" class="cmart-menu-item">Brand</a>
+                <a href="/location/sale" class="cmart-menu-item">Location</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="cmart-right-nav">
+        <a href="/welcome.html" id="topHomeLink" class="nav-pill active">Home</a>
+        <a href="/welcome.html#Barcode" class="btn-blue" data-page="Barcode">Add Product</a>
+        <a href="/welcome.html#SaleProduct" class="btn-green" data-page="SaleProduct">Sale Product</a>
+        <button type="button" id="logoutBtn" class="logout-pill">Logout</button>
+    </div>
+</header>
+
+<main class="sc-main">
+    <div class="sc-card">
+        <div class="sc-head">
+            <h2>Category Wise Sale Report</h2>
+            <span id="scLoadHint" class="sc-hint">Loading filters...</span>
+        </div>
+
+        <div class="sc-filters">
+            <div class="sc-field">
+                <label for="scCategory">1. Category</label>
+                <select id="scCategory">
+                    <option value="">-- Select Category --</option>
+                </select>
+            </div>
+            <div class="sc-field">
+                <label for="scProduct">2. Product</label>
+                <select id="scProduct" disabled>
+                    <option value="">-- Select Product --</option>
+                </select>
+            </div>
+            <div class="sc-field">
+                <label for="scSupplier">3. Supplier</label>
+                <select id="scSupplier" disabled>
+                    <option value="">-- Select Supplier --</option>
+                </select>
+            </div>
+            <div class="sc-field">
+                <label for="scUsername">4. Username</label>
+                <select id="scUsername" disabled>
+                    <option value="">-- Select Username --</option>
+                </select>
+            </div>
+            <div class="sc-field">
+                <label for="scBrand">5. Brand</label>
+                <select id="scBrand" disabled>
+                    <option value="">-- Select Brand --</option>
+                </select>
+            </div>
+            <div class="sc-field">
+                <label for="scLocation">6. Location</label>
+                <select id="scLocation" disabled>
+                    <option value="">-- Select Location --</option>
+                </select>
+            </div>
+            <div class="sc-field">
+                <label for="scDate">7. Date</label>
+                <select id="scDate">
+                    <option value="">-- All Dates --</option>
+                </select>
+            </div>
+            <div class="sc-field">
+                <label for="scStatus">8. Status</label>
+                <select id="scStatus">
+                    <option value="">-- All Status --</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="sc-actions">
+            <button type="button" id="scSearchBtn" class="sc-btn-blue">Search</button>
+            <button type="button" id="scResetBtn" class="sc-btn-light">Reset</button>
+        </div>
+
+        <section class="sc-chart-card" id="scChartCard" style="display:none;">
+            <div class="sc-chart-head">
+                <div>
+                    <h3>Category Wise Sale Amt &amp; Profit / Loss</h3>
+                    <span id="scChartSubtitle" class="sc-hint">0 categories plotted</span>
+                </div>
+                <div class="sc-chart-modes">
+                    <button type="button" class="sc-mode-btn active" data-mode="both">Sale + Profit/Loss</button>
+                    <button type="button" class="sc-mode-btn" data-mode="sale">Sale Amt Only</button>
+                    <button type="button" class="sc-mode-btn" data-mode="pl">Profit / Loss Only</button>
+                </div>
+            </div>
+
+            <div class="sc-kpi-grid">
+                <div class="sc-kpi-card">
+                    <span class="sc-kpi-label">Total Category Sale</span>
+                    <strong class="sc-kpi-value" id="scKpiSale">₹0.00</strong>
+                </div>
+                <div class="sc-kpi-card">
+                    <span class="sc-kpi-label">Total Purchase Cost</span>
+                    <strong class="sc-kpi-value" id="scKpiPurchase">₹0.00</strong>
+                </div>
+                <div class="sc-kpi-card">
+                    <span class="sc-kpi-label">Net Profit / Loss</span>
+                    <strong class="sc-kpi-value" id="scKpiPL">₹0.00</strong>
+                </div>
+                <div class="sc-kpi-card">
+                    <span class="sc-kpi-label">Categories Shown</span>
+                    <strong class="sc-kpi-value" id="scKpiCategories">0</strong>
+                </div>
+            </div>
+
+            <div class="sc-chart-wrap">
+                <canvas id="scSaleChart"></canvas>
+            </div>
+        </section>
+
+        <div class="sc-table-wrap">
+            <table class="sc-table" id="scMainTable">
+                <thead>
+                <tr>
+                    <th style="width:52px;"></th>
+                    <th>Category</th>
+                    <th>Sale</th>
+                    <th>Status</th>
+                </tr>
+                </thead>
+                <tbody id="scMainBody">
+                <tr>
+                    <td colspan="4" class="sc-empty">Select filters and click Search.</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</main>
+
+<!-- PRODUCT DETAILS POPUP MODAL -->
+<div id="scProductModal" class="sc-modal" style="display:none;">
+    <div class="sc-modal-card">
+        <div class="sc-modal-head">
+            <h3 id="scModalTitle">Batch Product Details</h3>
+            <button type="button" id="scCloseModalBtn" class="sc-close-btn">✕</button>
+        </div>
+        <div class="sc-table-wrap">
+            <table class="sc-table sc-popup-table">
+                <thead>
+                <tr>
+                    <th>SR.NO.</th>
+                    <th>QR Image</th>
+                    <th>QR Code</th>
+                    <th>Product Name</th>
+                    <th>Category</th>
+                    <th>Brand</th>
+                    <th>Purchase Amt</th>
+                    <th>Profit (%)</th>
+                    <th>MRP</th>
+                    <th>Discount (%)</th>
+                    <th>Sale Amount</th>
+                    <th>Batch Disc (%)</th>
+                    <th>Batch Amount</th>
+                    <th>Status</th>
+                </tr>
+                </thead>
+                <tbody id="scModalBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script src="/js/common.js" defer></script>
+<script src="/js/sale/sale_category_report.js?v=4" defer></script>
+</body>
+</html>

@@ -10,6 +10,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import static com.coe.util.Common.*;
+import java.util.Collections;
+
 
 public class Location {
 
@@ -98,74 +101,105 @@ public class Location {
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    public static List findAllLocationsJdbc(JdbcTemplate jdbcTemplate,
-                                            String city,
-                                            String state,
-                                            String district,
-                                            String pincode,
-                                            String status,
-                                            String fromDate,
-                                            String toDate) {
-        StringBuilder sql = new StringBuilder("""
-                SELECT l.location_id,
-                       l.country,
-                       l.state,
-                       l.district,
-                       l.city,
-                       l.pincode,
-                       l.local_area,
-                       l.district_code,
-                       l.state_code,
-                       l.is_active,
-                       l.is_deleted,
-                       l.created_by,
-                       l.created_at,
-                       l.updated_by,
-                       l.updated_at,
-                       COALESCE(u1.username, CAST(l.created_by AS CHAR)) AS created_by_name,
-                       COALESCE(u2.username, CAST(l.updated_by AS CHAR)) AS updated_by_name
-                FROM location l
-                LEFT JOIN user_name u1 ON u1.userid = l.created_by
-                LEFT JOIN user_name u2 ON u2.userid = l.updated_by
-                WHERE COALESCE(l.is_deleted, 0) = 0
-                """);
-        List params = new ArrayList();
+    public static Map<String, Object> findAllLocationsJdbc(JdbcTemplate jdbcTemplate,
+                                                           String city,
+                                                           String state,
+                                                           String district,
+                                                           String pincode,
+                                                           String status,
+                                                           String fromDate,
+                                                           String toDate) {
+        final int MAX_ROWS = 200;
+
+        printLog("MAX_ROWS = " + MAX_ROWS + ".......");
+        StringBuilder whereSql = new StringBuilder(" WHERE COALESCE(l.is_deleted, 0) = 0");
+        List<Object> params = new ArrayList<>();
+        boolean hasFilter = false;
 
         if (city != null && !city.isBlank()) {
-            sql.append(" AND LOWER(COALESCE(l.city, '')) LIKE LOWER(?)");
+            whereSql.append(" AND LOWER(COALESCE(l.city, '')) LIKE LOWER(?)");
             params.add("%" + city.trim() + "%");
+            hasFilter = true;
         }
         if (state != null && !state.isBlank()) {
-            sql.append(" AND LOWER(COALESCE(l.state, '')) LIKE LOWER(?)");
+            whereSql.append(" AND LOWER(COALESCE(l.state, '')) LIKE LOWER(?)");
             params.add("%" + state.trim() + "%");
+            hasFilter = true;
         }
         if (district != null && !district.isBlank()) {
-            sql.append(" AND LOWER(COALESCE(l.district, '')) LIKE LOWER(?)");
+            whereSql.append(" AND LOWER(COALESCE(l.district, '')) LIKE LOWER(?)");
             params.add("%" + district.trim() + "%");
+            hasFilter = true;
         }
         if (pincode != null && !pincode.isBlank()) {
-            sql.append(" AND COALESCE(l.pincode, '') LIKE ?");
+            whereSql.append(" AND COALESCE(l.pincode, '') LIKE ?");
             params.add("%" + pincode.trim() + "%");
+            hasFilter = true;
         }
         if ("active".equalsIgnoreCase(status)) {
-            sql.append(" AND l.is_active = 1");
+            whereSql.append(" AND l.is_active = 1");
+            hasFilter = true;
         } else if ("inactive".equalsIgnoreCase(status)) {
-            sql.append(" AND l.is_active = 0");
+            whereSql.append(" AND l.is_active = 0");
+            hasFilter = true;
         }
         if (fromDate != null && !fromDate.isBlank()) {
-            sql.append(" AND DATE(l.created_at) >= ?");
+            whereSql.append(" AND DATE(l.created_at) >= ?");
             params.add(fromDate.trim());
+            hasFilter = true;
         }
         if (toDate != null && !toDate.isBlank()) {
-            sql.append(" AND DATE(l.created_at) <= ?");
+            whereSql.append(" AND DATE(l.created_at) <= ?");
             params.add(toDate.trim());
+            hasFilter = true;
         }
 
+        long totalCount = -1L;
+        boolean truncated = false;
+        List<Object> queryParams = new ArrayList<>(params);
+
+        StringBuilder sql = new StringBuilder("""
+            SELECT l.location_id,
+                   l.country,
+                   l.state,
+                   l.district,
+                   l.city,
+                   l.pincode,
+                   l.local_area,
+                   l.district_code,
+                   l.state_code,
+                   l.is_active,
+                   l.is_deleted,
+                   l.created_by,
+                   l.created_at,
+                   l.updated_by,
+                   l.updated_at,
+                   COALESCE(u1.username, CAST(l.created_by AS CHAR)) AS created_by_name,
+                   COALESCE(u2.username, CAST(l.updated_by AS CHAR)) AS updated_by_name
+            FROM location l
+            LEFT JOIN user_name u1 ON u1.userid = l.created_by
+            LEFT JOIN user_name u2 ON u2.userid = l.updated_by
+            """);
+        sql.append(whereSql);
         sql.append(" ORDER BY l.location_id DESC");
 
-        List rows = new ArrayList();
+        if (!hasFilter) {
+            sql.append(" LIMIT ?");
+            queryParams.add(MAX_ROWS);
+        } else {
+            String countSql = "SELECT COUNT(*) FROM location l" + whereSql;
+            Long totalCountObj = jdbcTemplate.queryForObject(countSql, Long.class, params.toArray());
+            totalCount = totalCountObj != null ? totalCountObj : 0L;
+            if (totalCount > MAX_ROWS) {
+                truncated = true;
+                sql.append(" LIMIT ?");
+                queryParams.add(MAX_ROWS);
+            }
+        }
+
+        List rows = new ArrayList<>();
         jdbcTemplate.query(sql.toString(), rs -> {
-            Map m = new LinkedHashMap();
+            Map<String, Object> m = new LinkedHashMap<>();
             long id = rs.getLong("location_id");
             int active = rs.getInt("is_active");
             String country = rs.getString("country");
@@ -200,10 +234,21 @@ public class Location {
             m.put("updatedAt", rs.getTimestamp("updated_at"));
             m.put("updated_at", rs.getTimestamp("updated_at"));
             rows.add(m);
-        }, params.toArray());
+        }, queryParams.toArray());
 
-        return rows;
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("totalCount", hasFilter ? totalCount : rows.size());
+        resp.put("truncated", truncated);
+        if (truncated) {
+            resp.put("message", "Showing first " + MAX_ROWS + " of " + totalCount + " matching records. Refine your filters to view specific entries.");
+        }
+        resp.put("data", rows);
+        return resp;
     }
+
+
+
+
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static Map findByIdJdbc(JdbcTemplate jdbcTemplate, long id) {
