@@ -17,11 +17,17 @@ public class BrandService {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    public List getAll(String brandName,
-                        String brandCode,
-                        String status,
-                        String fromDate,
-                        String toDate) {
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getAll() {
+        return getAll(null, null, null, null, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getAll(String brandName,
+                                      String brandCode,
+                                      String status,
+                                      String fromDate,
+                                      String toDate) {
         return Brand.findAllBrandsJdbc(jdbcTemplate, brandName, brandCode, status, fromDate, toDate);
     }
 

@@ -21,4 +21,11 @@ public class Common {
         System.out.println(Integer.parseInt(setMaxInactiveInterval.toString().trim()));
         return Integer.parseInt(setMaxInactiveInterval.toString().trim());
     }
+
+    public static Integer GetMaxRow() {
+        Object maxRows = getConfig("max_rows");
+        System.out.println("Integer.parseInt(maxRows.toString().trim())");
+        System.out.println(Integer.parseInt(maxRows.toString().trim()));
+        return Integer.parseInt(maxRows.toString().trim());
+    }
 }

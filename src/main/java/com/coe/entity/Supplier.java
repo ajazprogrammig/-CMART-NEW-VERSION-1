@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import static com.coe.util.Common.*;
+
 
 public class Supplier {
 
@@ -90,14 +92,63 @@ public class Supplier {
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    public static List findAllSuppliersJdbc(JdbcTemplate jdbcTemplate,
-                                            String supplierName,
-                                            String supplierCode,
-                                            String mobile,
-                                            String email,
-                                            String status,
-                                            String fromDate,
-                                            String toDate) {
+    public static Map<String, Object> findAllSuppliersJdbc(JdbcTemplate jdbcTemplate,
+                                                           String supplierName,
+                                                           String supplierCode,
+                                                           String mobile,
+                                                           String email,
+                                                           String status,
+                                                           String fromDate,
+                                                           String toDate) {
+        final int MAX_ROWS = GetMaxRow();
+        printLog("MAX_ROWS = " + MAX_ROWS + ".......");
+
+        StringBuilder whereSql = new StringBuilder(" WHERE COALESCE(s.is_deleted, 0) = 0");
+        List<Object> params = new ArrayList<>();
+        boolean hasFilter = false;
+
+        if (supplierName != null && !supplierName.isBlank()) {
+            whereSql.append(" AND LOWER(s.supplier_name) LIKE LOWER(?)");
+            params.add("%" + supplierName.trim() + "%");
+            hasFilter = true;
+        }
+        if (supplierCode != null && !supplierCode.isBlank()) {
+            whereSql.append(" AND LOWER(COALESCE(s.supplier_code, '')) LIKE LOWER(?)");
+            params.add("%" + supplierCode.trim() + "%");
+            hasFilter = true;
+        }
+        if (mobile != null && !mobile.isBlank()) {
+            whereSql.append(" AND COALESCE(s.mobile, '') LIKE ?");
+            params.add("%" + mobile.trim() + "%");
+            hasFilter = true;
+        }
+        if (email != null && !email.isBlank()) {
+            whereSql.append(" AND LOWER(COALESCE(s.email, '')) LIKE LOWER(?)");
+            params.add("%" + email.trim() + "%");
+            hasFilter = true;
+        }
+        if ("active".equalsIgnoreCase(status)) {
+            whereSql.append(" AND COALESCE(s.is_active, 1) = 1");
+            hasFilter = true;
+        } else if ("inactive".equalsIgnoreCase(status)) {
+            whereSql.append(" AND COALESCE(s.is_active, 1) = 0");
+            hasFilter = true;
+        }
+        if (fromDate != null && !fromDate.isBlank()) {
+            whereSql.append(" AND DATE(s.created_at) >= ?");
+            params.add(fromDate.trim());
+            hasFilter = true;
+        }
+        if (toDate != null && !toDate.isBlank()) {
+            whereSql.append(" AND DATE(s.created_at) <= ?");
+            params.add(toDate.trim());
+            hasFilter = true;
+        }
+
+        long totalCount = -1L;
+        boolean truncated = false;
+        List<Object> queryParams = new ArrayList<>(params);
+
         StringBuilder sql = new StringBuilder("""
                 SELECT s.supplier_id,
                        s.supplier_name,
@@ -125,41 +176,23 @@ public class Supplier {
                 LEFT JOIN location l ON l.location_id = s.location_id
                 LEFT JOIN user_name u1 ON u1.userid = s.created_by
                 LEFT JOIN user_name u2 ON u2.userid = s.updated_by
-                WHERE COALESCE(s.is_deleted, 0) = 0
                 """);
-        List params = new ArrayList();
-
-        if (supplierName != null && !supplierName.isBlank()) {
-            sql.append(" AND LOWER(s.supplier_name) LIKE LOWER(?)");
-            params.add("%" + supplierName.trim() + "%");
-        }
-        if (supplierCode != null && !supplierCode.isBlank()) {
-            sql.append(" AND LOWER(COALESCE(s.supplier_code, '')) LIKE LOWER(?)");
-            params.add("%" + supplierCode.trim() + "%");
-        }
-        if (mobile != null && !mobile.isBlank()) {
-            sql.append(" AND COALESCE(s.mobile, '') LIKE ?");
-            params.add("%" + mobile.trim() + "%");
-        }
-        if (email != null && !email.isBlank()) {
-            sql.append(" AND LOWER(COALESCE(s.email, '')) LIKE LOWER(?)");
-            params.add("%" + email.trim() + "%");
-        }
-        if ("active".equalsIgnoreCase(status)) {
-            sql.append(" AND COALESCE(s.is_active, 1) = 1");
-        } else if ("inactive".equalsIgnoreCase(status)) {
-            sql.append(" AND COALESCE(s.is_active, 1) = 0");
-        }
-        if (fromDate != null && !fromDate.isBlank()) {
-            sql.append(" AND DATE(s.created_at) >= ?");
-            params.add(fromDate.trim());
-        }
-        if (toDate != null && !toDate.isBlank()) {
-            sql.append(" AND DATE(s.created_at) <= ?");
-            params.add(toDate.trim());
-        }
-
+        sql.append(whereSql);
         sql.append(" ORDER BY s.supplier_id DESC");
+
+        if (!hasFilter) {
+            sql.append(" LIMIT ?");
+            queryParams.add(MAX_ROWS);
+        } else {
+            String countSql = "SELECT COUNT(*) FROM supplier s" + whereSql;
+            Long totalCountObj = jdbcTemplate.queryForObject(countSql, Long.class, params.toArray());
+            totalCount = totalCountObj != null ? totalCountObj : 0L;
+            if (totalCount > MAX_ROWS) {
+                truncated = true;
+                sql.append(" LIMIT ?");
+                queryParams.add(MAX_ROWS);
+            }
+        }
 
         List rows = new ArrayList();
         jdbcTemplate.query(sql.toString(), rs -> {
@@ -174,11 +207,8 @@ public class Supplier {
             m.put("supplierId", id);
             m.put("supplier_id", id);
             m.put("supplierCode", rs.getString("supplier_code"));
-            m.put("supplier_code", rs.getString("supplier_code"));
             m.put("supplierName", rs.getString("supplier_name"));
-            m.put("supplier_name", rs.getString("supplier_name"));
             m.put("contactPerson", rs.getString("contact_person"));
-            m.put("contact_person", rs.getString("contact_person"));
             m.put("mobile", rs.getString("mobile"));
             m.put("email", rs.getString("email"));
             m.put("locationId", locId);
@@ -196,9 +226,16 @@ public class Supplier {
             m.put("updatedAt", rs.getTimestamp("updated_at"));
             m.put("updated_at", rs.getTimestamp("updated_at"));
             rows.add(m);
-        }, params.toArray());
+        }, queryParams.toArray());
 
-        return rows;
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("totalCount", hasFilter ? totalCount : rows.size());
+        resp.put("truncated", truncated);
+        if (truncated) {
+            resp.put("message", "Showing first " + MAX_ROWS + " of " + totalCount + " matching records. Refine your filters to view specific entries.");
+        }
+        resp.put("data", rows);
+        return resp;
     }
 
     public static String nextSupplierCode(JdbcTemplate jdbcTemplate) {

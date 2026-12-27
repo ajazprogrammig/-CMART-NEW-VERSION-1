@@ -6,6 +6,47 @@
     <title>Username Report - C-Mart</title>
     <link rel="stylesheet" href="/css/welcome.css">
     <link rel="stylesheet" href="/css/report_username.css">
+    <style>
+        #usrReportTable th[data-sort-key] {
+            cursor: pointer;
+            user-select: none;
+        }
+        #usrReportTable th.sort-asc::after {
+            content: " ▲";
+            font-size: 10px;
+        }
+        #usrReportTable th.sort-desc::after {
+            content: " ▼";
+            font-size: 10px;
+        }
+        .usr-rep-pager {
+            display: none;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-top: 12px;
+            font-size: 13.5px;
+            color: #334155;
+        }
+        .usr-rep-pager-btns {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .usr-rep-pager button {
+            padding: 6px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            background: #fff;
+            color: #0f172a;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .usr-rep-pager button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+    </style>
 </head>
 <body>
 <header class="cmart-topbar">
@@ -79,21 +120,22 @@
                     <thead>
                     <tr>
                         <th>SR.NO.</th>
-                        <th>User ID</th>
-                        <th>Username</th>
-                        <th>Email ID</th>
-                        <th>User Type</th>
-                        <th>Location</th>
-                        <th>Status</th>
-                        <th>Created By</th>
-                        <th>Created At</th>
-                        <th>Updated By</th>
-                        <th>Updated At</th>
+                        <th data-sort-key="userid" data-sort-type="number">User ID</th>
+                        <th data-sort-key="username">Username</th>
+                        <th data-sort-key="emailId">Email ID</th>
+                        <th data-sort-key="userTypeName">User Type</th>
+                        <th data-sort-key="locationLabel">Location</th>
+                        <th data-sort-key="status">Status</th>
+                        <th data-sort-key="createdByName">Created By</th>
+                        <th data-sort-key="createdAt" data-sort-type="date">Created At</th>
+                        <th data-sort-key="updatedByName">Updated By</th>
+                        <th data-sort-key="updatedAt" data-sort-type="date">Updated At</th>
                     </tr>
                     </thead>
                     <tbody id="usrReportTableBody"></tbody>
                 </table>
             </div>
+            <div id="usrReportPager" class="usr-rep-pager"></div>
         </div>
     </div>
 </main>

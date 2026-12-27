@@ -8,7 +8,84 @@
     const searchBtn = document.getElementById("repSearchBtn");
     const resetBtn = document.getElementById("repResetBtn");
     const printBtn = document.getElementById("repPrintBtn");
+    const tableEl = document.getElementById("usrReportTable");
     const tbody = document.getElementById("usrReportTableBody");
+    const pagerEl = document.getElementById("usrReportPager");
+
+    const esc = typeof escapeHtml === "function"
+        ? escapeHtml
+        : (v) => String(v ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+
+    let usrTableCtrl = null;
+
+    function normalizeRow(r) {
+        const active = (r.isActive ?? r.is_active) === 1 || String(r.status).toLowerCase() === "active";
+        return {
+            userid: r.userid ?? r.userId ?? "",
+            username: r.username ?? "",
+            emailId: r.emailId ?? r.email_id ?? "",
+            userTypeName: r.userTypeName ?? r.userType ?? "",
+            locationLabel: r.locationLabel ?? r.locationId ?? "",
+            active,
+            status: active ? "Active" : "Inactive",
+            createdByName: r.createdByName ?? r.createdBy ?? "",
+            createdAt: r.createdAt ?? r.created_at ?? "",
+            updatedByName: r.updatedByName ?? r.updatedBy ?? "",
+            updatedAt: r.updatedAt ?? r.updated_at ?? ""
+        };
+    }
+
+    function renderRow(r, idx) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td class="num-col">${idx + 1}</td>
+            <td>${esc(r.userid)}</td>
+            <td>${esc(r.username)}</td>
+            <td>${esc(r.emailId)}</td>
+            <td>${esc(r.userTypeName)}</td>
+            <td>${esc(r.locationLabel)}</td>
+            <td><span class="${r.active ? "usr-badge-active" : "usr-badge-inactive"}">${r.status}</span></td>
+            <td>${esc(r.createdByName)}</td>
+            <td>${esc(r.createdAt)}</td>
+            <td>${esc(r.updatedByName)}</td>
+            <td>${esc(r.updatedAt)}</td>
+        `;
+        return tr;
+    }
+
+    function renderRows(rows) {
+        const normalized = Array.isArray(rows) ? rows.map(normalizeRow) : [];
+        if (!tableEl || !tbody) return;
+
+        if (typeof attachTableSortAndPagination === "function") {
+            if (!usrTableCtrl) {
+                usrTableCtrl = attachTableSortAndPagination({
+                    table: tableEl,
+                    tbody,
+                    pagerEl,
+                    rows: normalized,
+                    pageSize: 20,
+                    defaultSortKey: "userid",
+                    defaultSortDir: "desc",
+                    emptyHtml: `<tr><td colspan="11">No user records found.</td></tr>`,
+                    renderRow
+                });
+            } else {
+                usrTableCtrl.setRows(normalized);
+            }
+            return;
+        }
+
+        if (!normalized.length) {
+            tbody.innerHTML = `<tr><td colspan="11">No user records found.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = normalized.map((r, i) => renderRow(r, i).outerHTML).join("");
+    }
 
     async function loadUserTypes() {
         try {
@@ -17,7 +94,7 @@
             const list = await res.json().catch(() => []);
             if (!Array.isArray(list)) return;
             userTypeEl.innerHTML = `<option value="">All User Types</option>` +
-                list.map((t) => `<option value="${t.id}">${t.userType}</option>`).join("");
+                list.map((t) => `<option value="${esc(t.id)}">${esc(t.userType)}</option>`).join("");
         } catch (_) {
         }
     }
@@ -38,47 +115,24 @@
                 window.location.href = "/";
                 return;
             }
-            const data = res.ok ? await res.json().catch(() => []) : [];
+            const data = await res.json().catch(() => ({}));
+            if (data && data.message && typeof myalert === "function") {
+                await myalert({
+                    title: data.truncated ? "Result Limit Notice" : "Notice",
+                    message: data.message,
+                    type: data.truncated ? "warning" : "info"
+                });
+            }
             const rows = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
             renderRows(rows);
         } catch (err) {
             console.error("Username report load failed:", err);
+            if (pagerEl) {
+                pagerEl.innerHTML = "";
+                pagerEl.style.display = "none";
+            }
             if (tbody) tbody.innerHTML = `<tr><td colspan="11">Failed to load users.</td></tr>`;
         }
-    }
-
-    function renderRows(rows) {
-        if (!tbody) return;
-        if (!rows.length) {
-            tbody.innerHTML = `<tr><td colspan="11">No user records found.</td></tr>`;
-            return;
-        }
-        tbody.innerHTML = rows.map((r, i) => {
-            const id = r.userid ?? r.userId ?? "";
-            const username = r.username ?? "";
-            const email = r.emailId ?? r.email_id ?? "";
-            const userType = r.userTypeName ?? r.userType ?? "";
-            const locationLabel = r.locationLabel ?? r.locationId ?? "";
-            const active = (r.isActive ?? r.is_active) === 1 || String(r.status).toLowerCase() === "active";
-            const createdBy = r.createdByName ?? r.createdBy ?? "";
-            const createdAt = r.createdAt ?? r.created_at ?? "";
-            const updatedBy = r.updatedByName ?? r.updatedBy ?? "";
-            const updatedAt = r.updatedAt ?? r.updated_at ?? "";
-            return `
-                <tr>
-                    <td class="num-col">${i + 1}</td>
-                    <td>${id}</td>
-                    <td>${username}</td>
-                    <td>${email}</td>
-                    <td>${userType}</td>
-                    <td>${locationLabel}</td>
-                    <td><span class="${active ? "usr-badge-active" : "usr-badge-inactive"}">${active ? "Active" : "Inactive"}</span></td>
-                    <td>${createdBy}</td>
-                    <td>${createdAt}</td>
-                    <td>${updatedBy}</td>
-                    <td>${updatedAt}</td>
-                </tr>`;
-        }).join("");
     }
 
     searchBtn?.addEventListener("click", loadReport);
@@ -93,12 +147,11 @@
     });
     printBtn?.addEventListener("click", () => window.print());
 
-    document.getElementById("usrRepLogoutBtn")?.addEventListener("click", async () => {
+    document.getElementById("logoutBtn")?.addEventListener("click", async () => {
         await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
         location.href = "/";
     });
 
-    // API on load
     loadUserTypes();
     loadReport();
 })();

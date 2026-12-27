@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import static com.coe.util.Common.*;
+
 
 public class Username {
 
@@ -99,13 +101,61 @@ public class Username {
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    public static List findAllUsersJdbc(JdbcTemplate jdbcTemplate,
-                                        String userTypeParam,
-                                        String usernameFilter,
-                                        String emailFilter,
-                                        String status,
-                                        String fromDate,
-                                        String toDate) {
+    public static Map<String, Object> findAllUsersJdbc(JdbcTemplate jdbcTemplate,
+                                                       String userTypeParam,
+                                                       String usernameFilter,
+                                                       String emailFilter,
+                                                       String status,
+                                                       String fromDate,
+                                                       String toDate) {
+        final int MAX_ROWS = GetMaxRow();
+        printLog("MAX_ROWS = " + MAX_ROWS + ".......");
+
+        StringBuilder whereSql = new StringBuilder(" WHERE COALESCE(u.is_deleted, 0) = 0");
+        List<Object> params = new ArrayList<>();
+        boolean hasFilter = false;
+
+        if (userTypeParam != null && !userTypeParam.isBlank()) {
+            try {
+                long ut = Long.parseLong(userTypeParam.trim());
+                whereSql.append(" AND u.user_type = ?");
+                params.add(ut);
+                hasFilter = true;
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (usernameFilter != null && !usernameFilter.isBlank()) {
+            whereSql.append(" AND LOWER(u.username) LIKE LOWER(?)");
+            params.add("%" + usernameFilter.trim() + "%");
+            hasFilter = true;
+        }
+        if (emailFilter != null && !emailFilter.isBlank()) {
+            whereSql.append(" AND LOWER(u.email_id) LIKE LOWER(?)");
+            params.add("%" + emailFilter.trim() + "%");
+            hasFilter = true;
+        }
+        if ("active".equalsIgnoreCase(status)) {
+            whereSql.append(" AND u.is_active = 1");
+            hasFilter = true;
+        } else if ("inactive".equalsIgnoreCase(status)) {
+            whereSql.append(" AND u.is_active = 0");
+            hasFilter = true;
+        }
+        if (fromDate != null && !fromDate.isBlank()) {
+            whereSql.append(" AND DATE(u.created_at) >= ?");
+            params.add(fromDate.trim());
+            hasFilter = true;
+        }
+        if (toDate != null && !toDate.isBlank()) {
+            whereSql.append(" AND DATE(u.created_at) <= ?");
+            params.add(toDate.trim());
+            hasFilter = true;
+        }
+
+        long totalCount = -1L;
+        boolean truncated = false;
+        List<Object> queryParams = new ArrayList<>(params);
+
         StringBuilder sql = new StringBuilder("""
                 SELECT u.userid,
                        u.username,
@@ -133,40 +183,23 @@ public class Username {
                 LEFT JOIN location l ON l.location_id = u.location_id
                 LEFT JOIN user_name uc ON uc.userid = u.created_by
                 LEFT JOIN user_name uu ON uu.userid = u.updated_by
-                WHERE COALESCE(u.is_deleted, 0) = 0
                 """);
-        List params = new ArrayList();
+        sql.append(whereSql);
+        sql.append(" ORDER BY u.userid DESC");
 
-        if (userTypeParam != null && !userTypeParam.isBlank()) {
-            try {
-                sql.append(" AND u.user_type = ?");
-                params.add(Long.parseLong(userTypeParam.trim()));
-            } catch (NumberFormatException ignored) {
+        if (!hasFilter) {
+            sql.append(" LIMIT ?");
+            queryParams.add(MAX_ROWS);
+        } else {
+            String countSql = "SELECT COUNT(*) FROM user_name u" + whereSql;
+            Long totalCountObj = jdbcTemplate.queryForObject(countSql, Long.class, params.toArray());
+            totalCount = totalCountObj != null ? totalCountObj : 0L;
+            if (totalCount > MAX_ROWS) {
+                truncated = true;
+                sql.append(" LIMIT ?");
+                queryParams.add(MAX_ROWS);
             }
         }
-        if (usernameFilter != null && !usernameFilter.isBlank()) {
-            sql.append(" AND LOWER(u.username) LIKE LOWER(?)");
-            params.add("%" + usernameFilter.trim() + "%");
-        }
-        if (emailFilter != null && !emailFilter.isBlank()) {
-            sql.append(" AND LOWER(u.email_id) LIKE LOWER(?)");
-            params.add("%" + emailFilter.trim() + "%");
-        }
-        if ("active".equalsIgnoreCase(status)) {
-            sql.append(" AND u.is_active = 1");
-        } else if ("inactive".equalsIgnoreCase(status)) {
-            sql.append(" AND u.is_active = 0");
-        }
-        if (fromDate != null && !fromDate.isBlank()) {
-            sql.append(" AND DATE(u.created_at) >= ?");
-            params.add(fromDate.trim());
-        }
-        if (toDate != null && !toDate.isBlank()) {
-            sql.append(" AND DATE(u.created_at) <= ?");
-            params.add(toDate.trim());
-        }
-
-        sql.append(" ORDER BY u.userid DESC");
 
         List rows = new ArrayList();
         jdbcTemplate.query(sql.toString(), rs -> {
@@ -202,9 +235,16 @@ public class Username {
             m.put("updatedAt", rs.getTimestamp("updated_at"));
             m.put("updated_at", rs.getTimestamp("updated_at"));
             rows.add(m);
-        }, params.toArray());
+        }, queryParams.toArray());
 
-        return rows;
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("totalCount", hasFilter ? totalCount : rows.size());
+        resp.put("truncated", truncated);
+        if (truncated) {
+            resp.put("message", "Showing first " + MAX_ROWS + " of " + totalCount + " matching records. Refine your filters to view specific entries.");
+        }
+        resp.put("data", rows);
+        return resp;
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

@@ -457,3 +457,5 @@ body {
     padding: 10px;
 }
 
+th.sort-asc::after { content: " ▲"; font-size: 11px; }
+th.sort-desc::after { content: " ▼"; font-size: 11px; }

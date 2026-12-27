@@ -17,7 +17,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 import static com.coe.util.Common.*;
@@ -29,7 +28,8 @@ public class Handler {
     private final AuthService authService;
     private final BrandService brandService;
     private final CategoryService categoryService;
-    private final QrcodeService qrcodeService;
+    private final ProductAddAndViewReportService productAddAndViewReportService;
+    private final bilingService billingService;
     private final SaleProductService saleProductService;
     private final SaleUsernameService saleUsernameService;
     private final SalesupplierService salesupplierService;
@@ -38,7 +38,6 @@ public class Handler {
     private final SalelocationService salelocationService;
     private final JdbcTemplate jdbcTemplate;
     private final LocationService locationService;
-    private final ProductService productService;
     private final RequestGateService requestGateService;
     private final RequestLogService requestLogService;
     private final SupplierService supplierService;
@@ -50,7 +49,8 @@ public class Handler {
                    RequestGateService requestGateService,
                    BrandService brandService,
                    CategoryService categoryService,
-                   QrcodeService qrcodeService,
+                   ProductAddAndViewReportService productAddAndViewReportService,
+                   bilingService billingService,
                    SaleProductService saleProductService,
                    SaleUsernameService saleUsernameService,
                    SalesupplierService salesupplierService,
@@ -60,14 +60,14 @@ public class Handler {
                    JdbcTemplate jdbcTemplate,
                    LocationService locationService,
                    SupplierService supplierService,
-                   ProductService productService,
                    UsernameService usernameService) {
         this.authService = authService;
         this.requestLogService = requestLogService;
         this.requestGateService = requestGateService;
         this.brandService = brandService;
         this.categoryService = categoryService;
-        this.qrcodeService = qrcodeService;
+        this.productAddAndViewReportService = productAddAndViewReportService;
+        this.billingService = billingService;
         this.saleProductService = saleProductService;
         this.saleUsernameService = saleUsernameService;
         this.salesupplierService = salesupplierService;
@@ -77,7 +77,6 @@ public class Handler {
         this.jdbcTemplate = jdbcTemplate;
         this.locationService = locationService;
         this.supplierService = supplierService;
-        this.productService = productService;
         this.usernameService = usernameService;
         this.jsonMapper = new JsonMapper();
     }
@@ -205,7 +204,7 @@ public class Handler {
                 return isLoggedIn(session) ? "sale_username_report" : "redirect:" + ApiRoutes.ROUTE_ROOT;
             }
             if (ApiRoutes.ROUTE_SUPPLIER_SALE.equals(uri)) {
-                return isLoggedIn(session) ? "sale_supplier_report" : "redirect:" + ApiRoutes.ROUTE_ROOT;
+                return isLoggedIn(session) ? "report_supplier" : "redirect:" + ApiRoutes.ROUTE_ROOT;
             }
             if (ApiRoutes.ROUTE_CATEGORY_SALE.equals(uri)) {
                 return isLoggedIn(session) ? "sale_category_report" : "redirect:" + ApiRoutes.ROUTE_ROOT;
@@ -216,7 +215,6 @@ public class Handler {
             if (ApiRoutes.ROUTE_LOCATION_SALE.equals(uri)) {
                 return isLoggedIn(session) ? "sale_location_report" : "redirect:" + ApiRoutes.ROUTE_ROOT;
             }
-
             if (ApiRoutes.ROUTE_QRCODE.equals(uri)) {
                 return (session == null || session.getAttribute(ApiRoutes.SESSION_USER_KEY) == null)
                         ? "redirect:" + ApiRoutes.ROUTE_ROOT : "index";
@@ -229,25 +227,13 @@ public class Handler {
             }
         }
 
-        // 1B. Product Wise, Username Wise, Supplier Wise, Category Wise, Brand Wise & Location Wise Sale APIs
-        if ("GET".equalsIgnoreCase(method) && handleProductSaleApi(uri, request, response)) {
-            return null;
-        }
-        if ("GET".equalsIgnoreCase(method) && handleUsernameSaleApi(uri, request, response)) {
-            return null;
-        }
-        if ("GET".equalsIgnoreCase(method) && handleSupplierSaleApi(uri, request, response)) {
-            return null;
-        }
-        if ("GET".equalsIgnoreCase(method) && handleCategorySaleApi(uri, request, response)) {
-            return null;
-        }
-        if ("GET".equalsIgnoreCase(method) && handleBrandSaleApi(uri, request, response)) {
-            return null;
-        }
-        if ("GET".equalsIgnoreCase(method) && handleLocationSaleApi(uri, request, response)) {
-            return null;
-        }
+        // 1B. Sale APIs
+        if ("GET".equalsIgnoreCase(method) && handleProductSaleApi(uri, request, response)) return null;
+        if ("GET".equalsIgnoreCase(method) && handleUsernameSaleApi(uri, request, response)) return null;
+        if ("GET".equalsIgnoreCase(method) && handleSupplierSaleApi(uri, request, response)) return null;
+        if ("GET".equalsIgnoreCase(method) && handleCategorySaleApi(uri, request, response)) return null;
+        if ("GET".equalsIgnoreCase(method) && handleBrandSaleApi(uri, request, response)) return null;
+        if ("GET".equalsIgnoreCase(method) && handleLocationSaleApi(uri, request, response)) return null;
 
         // 2. Auth & Session routes
         if (ApiRoutes.API_AUTH_LOGIN.equals(uri) && "POST".equalsIgnoreCase(method)) {
@@ -285,15 +271,13 @@ public class Handler {
         }
 
         if (ApiRoutes.API_AUTH_LOGOUT.equals(uri) && "POST".equalsIgnoreCase(method)) {
-            if (session != null) {
-                session.invalidate();
-            }
+            if (session != null) session.invalidate();
             writeJson(response, HttpServletResponse.SC_OK,
                     Map.of("success", true, "redirectUrl", ApiRoutes.ROUTE_ROOT));
             return null;
         }
 
-        // 3. Categories (JDBC via CategoryService)
+        // 3. Categories
         if (uri.startsWith(ApiRoutes.API_CATEGORIES)) {
             Long id = parseTrailingId(uri, ApiRoutes.API_CATEGORIES);
             Map<String, Object> body = readJsonMap(rawBody);
@@ -318,13 +302,12 @@ public class Handler {
             return null;
         }
 
-        // 3B. Brands (JDBC via BrandService)
+        // 3B. Brands
         if (uri.startsWith(ApiRoutes.API_BRANDS)) {
             Long id = parseTrailingId(uri, ApiRoutes.API_BRANDS);
             Map<String, Object> body = readJsonMap(rawBody);
             Integer actorId = RequestGateService.resolveActor(session);
             if ("GET".equalsIgnoreCase(method) && id == null) {
-                printLog("In id == null");
                 writeJson(response, 200, brandService.getAll(
                         request.getParameter("brandName"),
                         request.getParameter("brandCode"),
@@ -333,7 +316,6 @@ public class Handler {
                         request.getParameter("toDate")
                 ));
             } else if ("GET".equalsIgnoreCase(method) && id != null) {
-                printLog("In id != null");
                 sendServiceResponse(response, brandService.getById(id));
             } else if ("POST".equalsIgnoreCase(method) && id == null) {
                 sendServiceResponse(response, brandService.create(body, actorId));
@@ -345,13 +327,12 @@ public class Handler {
             return null;
         }
 
-        // 4. Locations (JDBC via LocationService)
+        // 4. Locations
         if (uri.startsWith(ApiRoutes.API_LOCATIONS)) {
             Long id = parseTrailingId(uri, ApiRoutes.API_LOCATIONS);
             Map<String, Object> body = readJsonMap(rawBody);
             Integer actorId = RequestGateService.resolveActor(session);
             if ("GET".equalsIgnoreCase(method) && id == null) {
-                printLog("On load...");
                 writeJson(response, 200, locationService.getAllLocations(
                         request.getParameter("city"),
                         request.getParameter("state"),
@@ -373,12 +354,20 @@ public class Handler {
             return null;
         }
 
-        // 5. Suppliers -> SupplierService -> Supplier (Plain SQL)
+        // 5. Suppliers
         if (uri.startsWith(ApiRoutes.API_SUPPLIERS)) {
             Long id = parseTrailingId(uri, ApiRoutes.API_SUPPLIERS);
             Map<String, Object> body = readJsonMap(rawBody);
             if ("GET".equalsIgnoreCase(method) && id == null) {
-                writeJson(response, 200, supplierService.getSupplierRowsWithLocation());
+                writeJson(response, 200, supplierService.getSupplierRowsWithLocation(
+                        request.getParameter("supplierName"),
+                        request.getParameter("supplierCode"),
+                        request.getParameter("mobile"),
+                        request.getParameter("email"),
+                        request.getParameter("status"),
+                        request.getParameter("fromDate"),
+                        request.getParameter("toDate")
+                ));
             } else if ("POST".equalsIgnoreCase(method) && id == null) {
                 sendServiceResponse(response, supplierService.createSupplier(body, RequestGateService.resolveActor(session)));
             } else if ("PUT".equalsIgnoreCase(method) && id != null) {
@@ -389,9 +378,10 @@ public class Handler {
             return null;
         }
 
-        // 6. Product Search & Product CRUD (JdbcTemplate-backed ProductService)
+        // 6. Product Add / Update / Search / Report (ProductAddAndViewReportService)
         if (ApiRoutes.API_PRODUCTS_SEARCH.equals(uri) && "GET".equalsIgnoreCase(method)) {
-            sendServiceResponse(response, productService.search(request.getParameter("type"), request.getParameter("query")));
+            sendServiceResponse(response, productAddAndViewReportService.search(
+                    request.getParameter("type"), request.getParameter("query")));
             return null;
         }
 
@@ -403,18 +393,24 @@ public class Handler {
                 body.put("createdBy", actorId);
             }
             if ("GET".equalsIgnoreCase(method) && id == null) {
-                writeJson(response, 200, productService.getAll());
+                writeJson(response, 200, productAddAndViewReportService.getAll(
+                        request.getParameter("batchId"),
+                        request.getParameter("productName"),
+                        request.getParameter("createdBy"),
+                        request.getParameter("fromDate"),
+                        request.getParameter("toDate")
+                ));
             } else if ("POST".equalsIgnoreCase(method) && id == null) {
-                sendServiceResponse(response, productService.create(body));
+                sendServiceResponse(response, productAddAndViewReportService.create(body));
             } else if ("PUT".equalsIgnoreCase(method) && id != null) {
-                sendServiceResponse(response, productService.update(id, body));
+                sendServiceResponse(response, productAddAndViewReportService.update(id, body));
             } else if ("DELETE".equalsIgnoreCase(method) && id != null) {
-                sendServiceResponse(response, productService.delete(id));
+                sendServiceResponse(response, productAddAndViewReportService.delete(id));
             }
             return null;
         }
 
-        // 7. Users (JDBC via UsernameService)
+        // 7. Users
         if (uri.startsWith(ApiRoutes.API_USERS)) {
             Long id = parseTrailingId(uri, ApiRoutes.API_USERS);
             Map<String, Object> body = readJsonMap(rawBody);
@@ -454,7 +450,7 @@ public class Handler {
             return null;
         }
 
-        // 8. Inventory, Billing, Batch Update & Scan Relay (via QrcodeService)
+        // 8. Inventory, Batches, Billing & Scan Relay
         if (handleInventoryAndBilling(method, uri, request, rawBody, session, response)) {
             return null;
         }
@@ -469,6 +465,106 @@ public class Handler {
         printLog("##End");
         printLog("**************************************************");
         return null;
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private boolean handleInventoryAndBilling(String method, String uri, HttpServletRequest request,
+                                              String rawBody, HttpSession session, HttpServletResponse response)
+            throws IOException {
+        if (ApiRoutes.ROUTE_BATCHES_LAST.equals(uri) && "GET".equalsIgnoreCase(method)) {
+            writeJson(response, 200, productAddAndViewReportService.getLastBatch());
+            return true;
+        }
+        if (ApiRoutes.ROUTE_BATCHES_SEARCH.equals(uri) && "GET".equalsIgnoreCase(method)) {
+            writeJson(response, 200, productAddAndViewReportService.getBatches(
+                    request.getParameter("createdBy"),
+                    request.getParameter("productName"),
+                    request.getParameter("batchId"),
+                    request.getParameter("period"),
+                    request.getParameter("fromDate"),
+                    request.getParameter("toDate")
+            ));
+            return true;
+        }
+        if (ApiRoutes.API_BATCHES.equals(uri) && "GET".equalsIgnoreCase(method)) {
+            writeJson(response, 200, productAddAndViewReportService.getBatches(
+                    request.getParameter("createdBy"),
+                    request.getParameter("productName"),
+                    request.getParameter("batchId"),
+                    request.getParameter("period"),
+                    request.getParameter("fromDate"),
+                    request.getParameter("toDate")
+            ));
+            return true;
+        }
+        if (uri.startsWith(ApiRoutes.API_BATCHES + "/") && uri.endsWith("/products")
+                && "GET".equalsIgnoreCase(method)) {
+            String prefix = ApiRoutes.API_BATCHES + "/";
+            String batchId = uri.substring(prefix.length(), uri.length() - "/products".length());
+            writeJson(response, 200, productAddAndViewReportService.getProductsByBatchId(batchId));
+            return true;
+        }
+        if (uri.startsWith(ApiRoutes.API_BATCHES + "/") && ("PUT".equalsIgnoreCase(method) || "POST".equalsIgnoreCase(method))) {
+            String batchId = uri.substring((ApiRoutes.API_BATCHES + "/").length());
+            Integer actorId = RequestGateService.resolveActor(session);
+            sendServiceResponse(response, productAddAndViewReportService.updateBatch(
+                    batchId, readJsonMap(rawBody), actorId
+            ));
+            return true;
+        }
+        if (ApiRoutes.API_INVENTORY_PRODUCTS.equals(uri) && "GET".equalsIgnoreCase(method)) {
+            writeJson(response, 200, productAddAndViewReportService.getProductMaster(request));
+            return true;
+        }
+        if (ApiRoutes.API_INVENTORY_PRODUCTS_BATCH.equals(uri) && "POST".equalsIgnoreCase(method)) {
+            sendServiceResponse(response, productAddAndViewReportService.createProductsBatch(
+                    readJsonMap(rawBody), RequestGateService.resolveActor(session)));
+            return true;
+        }
+        if (uri.startsWith(ApiRoutes.API_INVENTORY_PRODUCTS_SCAN_PREFIX) && "GET".equalsIgnoreCase(method)) {
+            sendServiceResponse(response, billingService.scanByQr(
+                    uri.substring(ApiRoutes.API_INVENTORY_PRODUCTS_SCAN_PREFIX.length())));
+            return true;
+        }
+        if (ApiRoutes.API_SALES.equals(uri) && "POST".equalsIgnoreCase(method)) {
+            sendServiceResponse(response, billingService.createSale(
+                    readJsonMap(rawBody), RequestGateService.resolveActor(session)));
+            return true;
+        }
+        if (ApiRoutes.API_SALES.equals(uri) && "GET".equalsIgnoreCase(method)) {
+            writeJson(response, 200, billingService.getSaleDetails());
+            return true;
+        }
+        if (ApiRoutes.API_PROFIT_LOSS.equals(uri) && "GET".equalsIgnoreCase(method)) {
+            writeJson(response, 200, billingService.getProfitLoss());
+            return true;
+        }
+        if (ApiRoutes.API_STOCK.equals(uri) && "GET".equalsIgnoreCase(method)) {
+            writeJson(response, 200, billingService.getStockSummary());
+            return true;
+        }
+        if (ApiRoutes.API_SCAN_RELAY.equals(uri) && "POST".equalsIgnoreCase(method)) {
+            Map body = readJsonMap(rawBody);
+            sendServiceResponse(response, billingService.pushScannedToWeb(
+                    body,
+                    RequestGateService.resolveActor(session),
+                    session != null ? session.getAttribute("USER_TYPE_ID") : null
+            ));
+            return true;
+        }
+        if (ApiRoutes.API_SCAN_RELAY_LATEST.equals(uri) && "GET".equalsIgnoreCase(method)) {
+            sendServiceResponse(response, billingService.getLatestScannedForWeb(
+                    RequestGateService.resolveActor(session)));
+            return true;
+        }
+        if (ApiRoutes.API_SCAN_RELAY_PENDING.equals(uri) && "GET".equalsIgnoreCase(method)) {
+            Long uidParam = parseLongParam(request.getParameter("userid"));
+            Integer statusParam = parseIntParam(request.getParameter("status"), 0);
+            writeJson(response, 200, billingService.getPendingScanned(
+                    uidParam, statusParam, RequestGateService.resolveActor(session)));
+            return true;
+        }
+        return false;
     }
 
     private boolean handleProductSaleApi(String uri, HttpServletRequest request, HttpServletResponse response)
@@ -492,9 +588,8 @@ public class Handler {
         }
         if (uri.startsWith(ApiRoutes.API_SALE_PRODUCT_PREFIX) && uri.endsWith("/batches")) {
             String tail = uri.substring(ApiRoutes.API_SALE_PRODUCT_PREFIX.length(), uri.length() - "/batches".length());
-            Long productId = parseLongParam(tail);
             writeJson(response, 200, saleProductService.getBatchesForProduct(
-                    productId,
+                    parseLongParam(tail),
                     parseLongParam(request.getParameter("userId")),
                     parseLongParam(request.getParameter("supplierId")),
                     parseLongParam(request.getParameter("categoryId")),
@@ -544,9 +639,8 @@ public class Handler {
                     ApiRoutes.API_SALE_USERNAME_PREFIX.length(),
                     uri.length() - "/batches".length()
             );
-            Long userId = parseLongParam(tail);
             writeJson(response, 200, saleUsernameService.getBatchesForUsername(
-                    userId,
+                    parseLongParam(tail),
                     parseLongParam(request.getParameter("productId")),
                     parseLongParam(request.getParameter("supplierId")),
                     parseLongParam(request.getParameter("categoryId")),
@@ -591,9 +685,8 @@ public class Handler {
                     ApiRoutes.API_SALE_SUPPLIER_PREFIX.length(),
                     uri.length() - "/batches".length()
             );
-            Long supplierId = parseLongParam(tail);
             writeJson(response, 200, salesupplierService.getBatchesForSupplier(
-                    supplierId,
+                    parseLongParam(tail),
                     parseLongParam(request.getParameter("productId")),
                     parseLongParam(request.getParameter("userId")),
                     parseLongParam(request.getParameter("categoryId")),
@@ -638,9 +731,8 @@ public class Handler {
                     ApiRoutes.API_SALE_CATEGORY_PREFIX.length(),
                     uri.length() - "/batches".length()
             );
-            Long categoryId = parseLongParam(tail);
             writeJson(response, 200, salecategoryService.getBatchesForCategory(
-                    categoryId,
+                    parseLongParam(tail),
                     parseLongParam(request.getParameter("productId")),
                     parseLongParam(request.getParameter("supplierId")),
                     parseLongParam(request.getParameter("userId")),
@@ -685,9 +777,8 @@ public class Handler {
                     ApiRoutes.API_SALE_BRAND_PREFIX.length(),
                     uri.length() - "/batches".length()
             );
-            Long brandId = parseLongParam(tail);
             writeJson(response, 200, salebrandService.getBatchesForBrand(
-                    brandId,
+                    parseLongParam(tail),
                     parseLongParam(request.getParameter("productId")),
                     parseLongParam(request.getParameter("supplierId")),
                     parseLongParam(request.getParameter("userId")),
@@ -732,9 +823,8 @@ public class Handler {
                     ApiRoutes.API_SALE_LOCATION_PREFIX.length(),
                     uri.length() - "/batches".length()
             );
-            Long locationId = parseLongParam(tail);
             writeJson(response, 200, salelocationService.getBatchesForLocation(
-                    locationId,
+                    parseLongParam(tail),
                     parseLongParam(request.getParameter("productId")),
                     parseLongParam(request.getParameter("userId")),
                     parseLongParam(request.getParameter("supplierId")),
@@ -776,107 +866,6 @@ public class Handler {
         if (lower.endsWith(".gif")) return "image/gif";
         if (lower.endsWith(".svg")) return "image/svg+xml";
         return "application/octet-stream";
-    }
-
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private boolean handleInventoryAndBilling(String method, String uri, HttpServletRequest request,
-                                              String rawBody, HttpSession session, HttpServletResponse response)
-            throws IOException {
-        if (ApiRoutes.ROUTE_BATCHES_LAST.equals(uri) && "GET".equalsIgnoreCase(method)) {
-            writeJson(response, 200, qrcodeService.getLastBatch());
-            return true;
-        }
-        if (ApiRoutes.ROUTE_BATCHES_SEARCH.equals(uri) && "GET".equalsIgnoreCase(method)) {
-            writeJson(response, 200, qrcodeService.getBatches(
-                    request.getParameter("createdBy"),
-                    request.getParameter("productName"),
-                    request.getParameter("batchId"),
-                    request.getParameter("period"),
-                    request.getParameter("fromDate"),
-                    request.getParameter("toDate")
-            ));
-            return true;
-        }
-        if (ApiRoutes.API_BATCHES.equals(uri) && "GET".equalsIgnoreCase(method)) {
-            printLog("Here !!");
-            writeJson(response, 200, qrcodeService.getBatches(
-                    request.getParameter("createdBy"),
-                    request.getParameter("productName"),
-                    request.getParameter("batchId"),
-                    request.getParameter("period"),
-                    request.getParameter("fromDate"),
-                    request.getParameter("toDate")
-            ));
-            return true;
-        }
-
-        if (uri.startsWith(ApiRoutes.API_BATCHES + "/") && uri.endsWith("/products") &&
-                "GET".equalsIgnoreCase(method)) {
-            String prefix = ApiRoutes.API_BATCHES + "/";
-            String batchId = uri.substring(prefix.length(), uri.length() - "/products".length());
-            writeJson(response, 200, qrcodeService.getProductsByBatchId(batchId));
-            return true;
-        }
-
-        if (uri.startsWith(ApiRoutes.API_BATCHES + "/") && ("PUT".equalsIgnoreCase(method) || "POST".equalsIgnoreCase(method))) {
-            String batchId = uri.substring((ApiRoutes.API_BATCHES + "/").length());
-            printLog("batchId: " + batchId);
-            Integer actorId = RequestGateService.resolveActor(session);
-            sendServiceResponse(response, qrcodeService.updateBatch(
-                    batchId, readJsonMap(rawBody), actorId
-            ));
-            return true;
-        }
-        if (ApiRoutes.API_INVENTORY_PRODUCTS.equals(uri) && "GET".equalsIgnoreCase(method)) {
-            writeJson(response, 200, qrcodeService.getProductMaster(request));
-            return true;
-        }
-        if (ApiRoutes.API_INVENTORY_PRODUCTS_BATCH.equals(uri) && "POST".equalsIgnoreCase(method)) {
-            sendServiceResponse(response, qrcodeService.createProductsBatch(readJsonMap(rawBody), RequestGateService.resolveActor(session)));
-            return true;
-        }
-        if (uri.startsWith(ApiRoutes.API_INVENTORY_PRODUCTS_SCAN_PREFIX) && "GET".equalsIgnoreCase(method)) {
-            sendServiceResponse(response, qrcodeService.scanByQr(uri.substring(ApiRoutes.API_INVENTORY_PRODUCTS_SCAN_PREFIX.length())));
-            return true;
-        }
-        if (ApiRoutes.API_SALES.equals(uri) && "POST".equalsIgnoreCase(method)) {
-            sendServiceResponse(response, qrcodeService.createSale(readJsonMap(rawBody), RequestGateService.resolveActor(session)));
-            return true;
-        }
-        if (ApiRoutes.API_SALES.equals(uri) && "GET".equalsIgnoreCase(method)) {
-            writeJson(response, 200, qrcodeService.getSaleDetails());
-            return true;
-        }
-        if (ApiRoutes.API_PROFIT_LOSS.equals(uri) && "GET".equalsIgnoreCase(method)) {
-            writeJson(response, 200, qrcodeService.getProfitLoss());
-            return true;
-        }
-        if (ApiRoutes.API_STOCK.equals(uri) && "GET".equalsIgnoreCase(method)) {
-            writeJson(response, 200, qrcodeService.getStockSummary());
-            return true;
-        }
-        if (ApiRoutes.API_SCAN_RELAY.equals(uri) && "POST".equalsIgnoreCase(method)) {
-            Map body = readJsonMap(rawBody);
-            sendServiceResponse(response, qrcodeService.pushScannedToWeb(body,
-                    RequestGateService.resolveActor(session) ,
-                    session.getAttribute("USER_TYPE_ID")));
-            return true;
-        }
-        if (ApiRoutes.API_SCAN_RELAY_LATEST.equals(uri) && "GET".equalsIgnoreCase(method)) {
-            sendServiceResponse(response, qrcodeService.getLatestScannedForWeb(RequestGateService.resolveActor(session)));
-            return true;
-        }
-        if (ApiRoutes.API_SCAN_RELAY_PENDING.equals(uri) && "GET".equalsIgnoreCase(method)) {
-            Long uidParam = parseLongParam(request.getParameter("userid"));
-            Integer statusParam = parseIntParam(request.getParameter("status"), 0);
-            writeJson(response, 200,
-                    qrcodeService.getPendingScanned(uidParam,
-                            statusParam,
-                            RequestGateService.resolveActor(session)
-            ));
-            return true;
-        }
-        return false;
     }
 
     private void sendServiceResponse(HttpServletResponse response, ServiceResponse res) throws IOException {
@@ -925,7 +914,6 @@ public class Handler {
             return new LinkedHashMap();
         }
     }
-
 
     private void writeJson(HttpServletResponse response, int statusCode, Object body) throws IOException {
         response.setStatus(statusCode);

@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import static com.coe.util.Common.*;
+
 
 public class Category {
 
@@ -68,12 +70,51 @@ public class Category {
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    public static List findAllCategoriesJdbc(JdbcTemplate jdbcTemplate,
-                                             String categoryName,
-                                             String categoryCode,
-                                             String status,
-                                             String fromDate,
-                                             String toDate) {
+    public static Map<String, Object> findAllCategoriesJdbc(JdbcTemplate jdbcTemplate,
+                                                            String categoryName,
+                                                            String categoryCode,
+                                                            String status,
+                                                            String fromDate,
+                                                            String toDate) {
+        final int MAX_ROWS = GetMaxRow();
+        printLog("MAX_ROWS = " + MAX_ROWS + ".......");
+
+        StringBuilder whereSql = new StringBuilder(" WHERE COALESCE(c.is_deleted, 0) = 0");
+        List<Object> params = new ArrayList<>();
+        boolean hasFilter = false;
+
+        if (categoryName != null && !categoryName.isBlank()) {
+            whereSql.append(" AND LOWER(c.category_name) LIKE LOWER(?)");
+            params.add("%" + categoryName.trim() + "%");
+            hasFilter = true;
+        }
+        if (categoryCode != null && !categoryCode.isBlank()) {
+            whereSql.append(" AND LOWER(COALESCE(c.category_code, '')) LIKE LOWER(?)");
+            params.add("%" + categoryCode.trim() + "%");
+            hasFilter = true;
+        }
+        if ("active".equalsIgnoreCase(status)) {
+            whereSql.append(" AND c.is_active = 1");
+            hasFilter = true;
+        } else if ("inactive".equalsIgnoreCase(status)) {
+            whereSql.append(" AND c.is_active = 0");
+            hasFilter = true;
+        }
+        if (fromDate != null && !fromDate.isBlank()) {
+            whereSql.append(" AND DATE(c.created_at) >= ?");
+            params.add(fromDate.trim());
+            hasFilter = true;
+        }
+        if (toDate != null && !toDate.isBlank()) {
+            whereSql.append(" AND DATE(c.created_at) <= ?");
+            params.add(toDate.trim());
+            hasFilter = true;
+        }
+
+        long totalCount = -1L;
+        boolean truncated = false;
+        List<Object> queryParams = new ArrayList<>(params);
+
         StringBuilder sql = new StringBuilder("""
             SELECT c.category_id,
                    c.category_code,
@@ -89,33 +130,23 @@ public class Category {
             FROM categories c
             LEFT JOIN user_name u1 ON u1.userid = c.created_by
             LEFT JOIN user_name u2 ON u2.userid = c.updated_by
-            WHERE COALESCE(c.is_deleted, 0) = 0
             """);
-        List params = new ArrayList();
-
-        if (categoryName != null && !categoryName.isBlank()) {
-            sql.append(" AND LOWER(c.category_name) LIKE LOWER(?)");
-            params.add("%" + categoryName.trim() + "%");
-        }
-        if (categoryCode != null && !categoryCode.isBlank()) {
-            sql.append(" AND LOWER(COALESCE(c.category_code, '')) LIKE LOWER(?)");
-            params.add("%" + categoryCode.trim() + "%");
-        }
-        if ("active".equalsIgnoreCase(status)) {
-            sql.append(" AND c.is_active = 1");
-        } else if ("inactive".equalsIgnoreCase(status)) {
-            sql.append(" AND c.is_active = 0");
-        }
-        if (fromDate != null && !fromDate.isBlank()) {
-            sql.append(" AND DATE(c.created_at) >= ?");
-            params.add(fromDate.trim());
-        }
-        if (toDate != null && !toDate.isBlank()) {
-            sql.append(" AND DATE(c.created_at) <= ?");
-            params.add(toDate.trim());
-        }
-
+        sql.append(whereSql);
         sql.append(" ORDER BY c.category_id DESC");
+
+        if (!hasFilter) {
+            sql.append(" LIMIT ?");
+            queryParams.add(MAX_ROWS);
+        } else {
+            String countSql = "SELECT COUNT(*) FROM categories c" + whereSql;
+            Long totalCountObj = jdbcTemplate.queryForObject(countSql, Long.class, params.toArray());
+            totalCount = totalCountObj != null ? totalCountObj : 0L;
+            if (totalCount > MAX_ROWS) {
+                truncated = true;
+                sql.append(" LIMIT ?");
+                queryParams.add(MAX_ROWS);
+            }
+        }
 
         List rows = new ArrayList();
         jdbcTemplate.query(sql.toString(), rs -> {
@@ -140,9 +171,16 @@ public class Category {
             m.put("updatedAt", rs.getTimestamp("updated_at"));
             m.put("updated_at", rs.getTimestamp("updated_at"));
             rows.add(m);
-        }, params.toArray());
+        }, queryParams.toArray());
 
-        return rows;
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("totalCount", hasFilter ? totalCount : rows.size());
+        resp.put("truncated", truncated);
+        if (truncated) {
+            resp.put("message", "Showing first " + MAX_ROWS + " of " + totalCount + " matching records. Refine your filters to view specific entries.");
+        }
+        resp.put("data", rows);
+        return resp;
     }
 
 

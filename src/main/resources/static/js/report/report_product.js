@@ -7,7 +7,9 @@
     const searchBtn = document.getElementById("repSearchBtn");
     const resetBtn = document.getElementById("repResetBtn");
     const printBtn = document.getElementById("repPrintBtn");
+    const tableEl = document.getElementById("qrReportTable");
     const tbody = document.getElementById("qrReportTableBody");
+    const pagerEl = document.getElementById("qrReportPager");
 
     const modal = document.getElementById("batchProductsModal");
     const modalTitle = document.getElementById("batchModalTitle");
@@ -26,6 +28,7 @@
     let activeBatchId = "";
     let activeProducts = [];
     let activeSingleQr = null;
+    let qrTableCtrl = null;
 
     const pick = (r, ...keys) => {
         for (const k of keys) {
@@ -42,6 +45,94 @@
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
 
+    function normalizeBatchRow(r) {
+        const activeVal = pick(r, "isActive", "is_active");
+        return {
+            batchId: String(pick(r, "batchId", "batch_id")),
+            productName: String(pick(r, "productName", "product_name")),
+            categoryName: String(pick(r, "categoryName", "category_name")),
+            brandName: String(pick(r, "brandName", "brand_name")),
+            supplierName: String(pick(r, "supplierName", "supplier_name")),
+            invoiceNo: String(pick(r, "invoiceNo", "invoice_no")),
+            quantityReceived: Number(pick(r, "quantityReceived", "numberOfProduct", "number_of_product") || 0),
+            purchasePrice: Number(pick(r, "purchasePrice", "purchaseAmount", "purchase_amount") || 0),
+            profitPercentage: Number(pick(r, "profitPercentage", "profitPercent", "profit_percent") || 0),
+            mrp: Number(pick(r, "mrp") || 0),
+            discountPercentage: Number(pick(r, "discountPercentage", "discountPercent", "discount_percent") || 0),
+            saleAmount: Number(pick(r, "saleAmount", "sellingPrice", "sale_amount", "selling_price") || 0),
+            discountPercentOnBatch: Number(pick(r, "discountPercentOnBatch", "discount_percent_on_batch") || 0),
+            batchAmount: Number(pick(r, "batchAmount", "batch_amount") || 0),
+            purchaseDate: String(pick(r, "purchaseDate", "purchase_datetime", "purchase_date")),
+            manufacturingDate: String(pick(r, "manufacturingDate", "manufacturing_datetime", "manufacturing_date")),
+            expiryDate: String(pick(r, "expiryDate", "expiry_datetime", "expiry_date")),
+            status: String(pick(r, "status") || (Number(activeVal) === 0 ? "Inactive" : "Active")),
+            createdBy: String(pick(r, "createdBy", "created_by")),
+            createdAt: String(pick(r, "createdAt", "createdDatetime", "created_at", "created_datetime")),
+            updatedBy: String(pick(r, "updatedBy", "updatedByName", "updated_by", "updateBy")),
+            updatedAt: String(pick(r, "updatedAt", "updatedDatetime", "updated_at", "updated_datetime"))
+        };
+    }
+
+    function renderBatchRow(r, i) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td class="num-col">${i + 1}</td>
+            <td><a href="javascript:void(0)" class="qr-batch-link" data-batch="${escapeHtml(r.batchId)}">${escapeHtml(r.batchId)}</a></td>
+            <td>${escapeHtml(r.productName)}</td>
+            <td>${escapeHtml(r.categoryName)}</td>
+            <td>${escapeHtml(r.brandName)}</td>
+            <td>${escapeHtml(r.supplierName)}</td>
+            <td>${escapeHtml(r.invoiceNo)}</td>
+            <td>${escapeHtml(r.quantityReceived)}</td>
+            <td>${escapeHtml(r.purchasePrice)}</td>
+            <td>${escapeHtml(r.profitPercentage)}</td>
+            <td>${escapeHtml(r.mrp)}</td>
+            <td>${escapeHtml(r.discountPercentage)}</td>
+            <td>${escapeHtml(r.saleAmount)}</td>
+            <td>${escapeHtml(r.discountPercentOnBatch)}</td>
+            <td>${escapeHtml(r.batchAmount)}</td>
+            <td>${escapeHtml(r.purchaseDate)}</td>
+            <td>${escapeHtml(r.manufacturingDate)}</td>
+            <td>${escapeHtml(r.expiryDate)}</td>
+            <td>${escapeHtml(r.status)}</td>
+            <td>${escapeHtml(r.createdBy)}</td>
+            <td>${escapeHtml(r.createdAt)}</td>
+            <td>${escapeHtml(r.updatedBy)}</td>
+            <td>${escapeHtml(r.updatedAt)}</td>
+        `;
+        return tr;
+    }
+
+    function renderRows(rows) {
+        if (!tableEl || !tbody) return;
+        const normalized = Array.isArray(rows) ? rows.map(normalizeBatchRow) : [];
+
+        if (typeof attachTableSortAndPagination === "function") {
+            if (!qrTableCtrl) {
+                qrTableCtrl = attachTableSortAndPagination({
+                    table: tableEl,
+                    tbody,
+                    pagerEl,
+                    rows: normalized,
+                    pageSize: 20,
+                    defaultSortKey: "createdAt",
+                    defaultSortDir: "desc",
+                    emptyHtml: `<tr><td colspan="23">No QR records found.</td></tr>`,
+                    renderRow: renderBatchRow
+                });
+            } else {
+                qrTableCtrl.setRows(normalized);
+            }
+            return;
+        }
+
+        if (!normalized.length) {
+            tbody.innerHTML = `<tr><td colspan="23">No QR records found.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = normalized.map((r, i) => renderBatchRow(r, i).outerHTML).join("");
+    }
+
     async function loadReport() {
         try {
             const qs = new URLSearchParams();
@@ -57,52 +148,24 @@
                 window.location.href = "/";
                 return;
             }
-            const data = res.ok ? await res.json().catch(() => []) : [];
+            const data = await res.json().catch(() => ({}));
+            if (data && data.message && typeof myalert === "function") {
+                await myalert({
+                    title: data.truncated ? "Result Limit Notice" : "Notice",
+                    message: data.message,
+                    type: data.truncated ? "warning" : "info"
+                });
+            }
             const rows = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
             renderRows(rows);
         } catch (err) {
             console.error("QR report load failed:", err);
+            if (pagerEl) {
+                pagerEl.innerHTML = "";
+                pagerEl.style.display = "none";
+            }
             if (tbody) tbody.innerHTML = `<tr><td colspan="23">Failed to load QR batches.</td></tr>`;
         }
-    }
-
-    function renderRows(rows) {
-        if (!tbody) return;
-        if (!rows.length) {
-            tbody.innerHTML = `<tr><td colspan="23">No QR records found.</td></tr>`;
-            return;
-        }
-        tbody.innerHTML = rows.map((r, i) => {
-            const batchId = String(pick(r, "batchId", "batch_id"));
-            const activeVal = pick(r, "isActive", "is_active");
-            const statusText = pick(r, "status") || (Number(activeVal) === 0 ? "Inactive" : "Active");
-            return `
-                <tr>
-                    <td class="num-col">${i + 1}</td>
-                    <td><a href="javascript:void(0)" class="qr-batch-link" data-batch="${escapeHtml(batchId)}">${escapeHtml(batchId)}</a></td>
-                    <td>${escapeHtml(pick(r, "productName", "product_name"))}</td>
-                    <td>${escapeHtml(pick(r, "categoryName", "category_name"))}</td>
-                    <td>${escapeHtml(pick(r, "brandName", "brand_name"))}</td>
-                    <td>${escapeHtml(pick(r, "supplierName", "supplier_name"))}</td>
-                    <td>${escapeHtml(pick(r, "invoiceNo", "invoice_no"))}</td>
-                    <td>${escapeHtml(pick(r, "quantityReceived", "numberOfProduct", "number_of_product") || 0)}</td>
-                    <td>${escapeHtml(pick(r, "purchasePrice", "purchaseAmount", "purchase_amount") || 0)}</td>
-                    <td>${escapeHtml(pick(r, "profitPercentage", "profitPercent", "profit_percent") || 0)}</td>
-                    <td>${escapeHtml(pick(r, "mrp") || 0)}</td>
-                    <td>${escapeHtml(pick(r, "discountPercentage", "discountPercent", "discount_percent") || 0)}</td>
-                    <td>${escapeHtml(pick(r, "saleAmount", "sellingPrice", "sale_amount", "selling_price") || 0)}</td>
-                    <td>${escapeHtml(pick(r, "discountPercentOnBatch", "discount_percent_on_batch") || 0)}</td>
-                    <td>${escapeHtml(pick(r, "batchAmount", "batch_amount") || 0)}</td>
-                    <td>${escapeHtml(pick(r, "purchaseDate", "purchase_datetime", "purchase_date"))}</td>
-                    <td>${escapeHtml(pick(r, "manufacturingDate", "manufacturing_datetime", "manufacturing_date"))}</td>
-                    <td>${escapeHtml(pick(r, "expiryDate", "expiry_datetime", "expiry_date"))}</td>
-                    <td>${escapeHtml(statusText)}</td>
-                    <td>${escapeHtml(pick(r, "createdBy", "created_by"))}</td>
-                    <td>${escapeHtml(pick(r, "createdAt", "createdDatetime", "created_at", "created_datetime"))}</td>
-                    <td>${escapeHtml(pick(r, "updatedBy", "updatedByName", "updated_by", "updateBy"))}</td>
-                    <td>${escapeHtml(pick(r, "updatedAt", "updatedDatetime", "updated_at", "updated_datetime"))}</td>
-                </tr>`;
-        }).join("");
     }
 
     async function openBatchProductsModal(batchId) {
@@ -320,7 +383,7 @@
     });
     printBtn?.addEventListener("click", () => window.print());
 
-    document.getElementById("qrRepLogoutBtn")?.addEventListener("click", async () => {
+    document.getElementById("logoutBtn")?.addEventListener("click", async () => {
         await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
         location.href = "/";
     });

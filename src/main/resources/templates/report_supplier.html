@@ -6,6 +6,7 @@
     <title>Supplier Report - C-Mart</title>
     <link rel="stylesheet" href="/css/welcome.css">
     <link rel="stylesheet" href="/css/report_supplier.css">
+
 </head>
 <body>
 <header class="cmart-topbar">
@@ -78,21 +79,22 @@
                     <thead>
                     <tr>
                         <th>SR.NO.</th>
-                        <th>Supplier ID</th>
-                        <th>Code</th>
-                        <th>Supplier Name</th>
-                        <th>Contact Person</th>
-                        <th>Mobile</th>
-                        <th>Email</th>
-                        <th>Location</th>
-                        <th>Status</th>
-                        <th>Created By</th>
-                        <th>Created At</th>
+                        <th data-sort-key="supplierId" data-sort-type="number">Supplier ID</th>
+                        <th data-sort-key="supplierCode">Code</th>
+                        <th data-sort-key="supplierName">Supplier Name</th>
+                        <th data-sort-key="contactPerson">Contact Person</th>
+                        <th data-sort-key="mobile">Mobile</th>
+                        <th data-sort-key="email">Email</th>
+                        <th data-sort-key="locationLabel">Location</th>
+                        <th data-sort-key="status">Status</th>
+                        <th data-sort-key="createdByName">Created By</th>
+                        <th data-sort-key="createdAt" data-sort-type="date">Created At</th>
                     </tr>
                     </thead>
                     <tbody id="supReportTableBody"></tbody>
                 </table>
             </div>
+            <div id="supReportPager" class="sup-rep-pager"></div>
         </div>
     </div>
 </main>

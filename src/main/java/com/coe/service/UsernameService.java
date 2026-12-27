@@ -19,24 +19,26 @@ public class UsernameService {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    @SuppressWarnings("rawtypes")
-    public List getAll() {
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public Map<String, Object> getAll() {
         return getAll(null, null, null, null, null, null);
     }
 
-    @SuppressWarnings("rawtypes")
-    public List getAll(String userTypeParam,
-                       String usernameFilter,
-                       String emailFilter,
-                       String status,
-                       String fromDate,
-                       String toDate) {
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public Map<String, Object> getAll(String userTypeParam,
+                                      String usernameFilter,
+                                      String emailFilter,
+                                      String status,
+                                      String fromDate,
+                                      String toDate) {
         return Username.findAllUsersJdbc(jdbcTemplate, userTypeParam, usernameFilter, emailFilter, status, fromDate, toDate);
     }
 
     @SuppressWarnings("rawtypes")
     public List getAdminUsernames() {
-        return Username.findAllUsersJdbc(jdbcTemplate, "1", null, null, null, null, null);
+        Map<String, Object> result = Username.findAllUsersJdbc(jdbcTemplate, "1", null, null, null, null, null);
+        Object data = result.get("data");
+        return (data instanceof List list) ? list : new ArrayList();
     }
 
     @SuppressWarnings("rawtypes")

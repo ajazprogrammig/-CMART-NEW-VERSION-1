@@ -17,15 +17,17 @@ public class CategoryService {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    public List getAll() {
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getAll() {
         return getAll(null, null, null, null, null);
     }
 
-    public List getAll(String categoryName,
-                        String categoryCode,
-                        String status,
-                        String fromDate,
-                        String toDate) {
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getAll(String categoryName,
+                                      String categoryCode,
+                                      String status,
+                                      String fromDate,
+                                      String toDate) {
         return Category.findAllCategoriesJdbc(jdbcTemplate, categoryName, categoryCode, status, fromDate, toDate);
     }
 

@@ -109,7 +109,7 @@ public class Location {
                                                            String status,
                                                            String fromDate,
                                                            String toDate) {
-        final int MAX_ROWS = 200;
+        final int MAX_ROWS = GetMaxRow();
 
         printLog("MAX_ROWS = " + MAX_ROWS + ".......");
         StringBuilder whereSql = new StringBuilder(" WHERE COALESCE(l.is_deleted, 0) = 0");

@@ -18,19 +18,17 @@ public class SupplierService {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    @SuppressWarnings("rawtypes")
-    public List getSupplierRowsWithLocation() {
+    public Map<String, Object> getSupplierRowsWithLocation() {
         return getSupplierRowsWithLocation(null, null, null, null, null, null, null);
     }
 
-    @SuppressWarnings("rawtypes")
-    public List getSupplierRowsWithLocation(String supplierName,
-                                            String supplierCode,
-                                            String mobile,
-                                            String email,
-                                            String status,
-                                            String fromDate,
-                                            String toDate) {
+    public Map<String, Object> getSupplierRowsWithLocation(String supplierName,
+                                                           String supplierCode,
+                                                           String mobile,
+                                                           String email,
+                                                           String status,
+                                                           String fromDate,
+                                                           String toDate) {
         return Supplier.findAllSuppliersJdbc(
                 jdbcTemplate, supplierName, supplierCode, mobile, email, status, fromDate, toDate
         );

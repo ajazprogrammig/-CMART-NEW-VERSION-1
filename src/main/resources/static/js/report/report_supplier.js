@@ -9,7 +9,84 @@
     const searchBtn = document.getElementById("repSearchBtn");
     const resetBtn = document.getElementById("repResetBtn");
     const printBtn = document.getElementById("repPrintBtn");
+    const tableEl = document.getElementById("supReportTable");
     const tbody = document.getElementById("supReportTableBody");
+    const pagerEl = document.getElementById("supReportPager");
+
+    const esc = typeof escapeHtml === "function"
+        ? escapeHtml
+        : (v) => String(v ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+
+    let supTableCtrl = null;
+
+    function normalizeRow(r) {
+        const active = (r.isActive ?? r.is_active) === 1 || String(r.status).toLowerCase() === "active";
+        return {
+            supplierId: r.supplierId ?? r.supplier_id ?? "",
+            supplierCode: r.supplierCode ?? r.supplier_code ?? "",
+            supplierName: r.supplierName ?? r.supplier_name ?? "",
+            contactPerson: r.contactPerson ?? r.contact_person ?? "",
+            mobile: r.mobile ?? "",
+            email: r.email ?? "",
+            locationLabel: r.locationLabel ?? r.locationId ?? r.location_id ?? "",
+            active,
+            status: active ? "Active" : "Inactive",
+            createdByName: r.createdByName ?? r.createdBy ?? "",
+            createdAt: r.createdAt ?? r.created_at ?? ""
+        };
+    }
+
+    function renderRow(r, idx) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td class="num-col">${idx + 1}</td>
+            <td>${esc(r.supplierId)}</td>
+            <td>${esc(r.supplierCode)}</td>
+            <td>${esc(r.supplierName)}</td>
+            <td>${esc(r.contactPerson)}</td>
+            <td>${esc(r.mobile)}</td>
+            <td>${esc(r.email)}</td>
+            <td>${esc(r.locationLabel)}</td>
+            <td><span class="${r.active ? "sup-badge-active" : "sup-badge-inactive"}">${r.status}</span></td>
+            <td>${esc(r.createdByName)}</td>
+            <td>${esc(r.createdAt)}</td>
+        `;
+        return tr;
+    }
+
+    function renderRows(rows) {
+        const normalized = Array.isArray(rows) ? rows.map(normalizeRow) : [];
+        if (!tableEl || !tbody) return;
+
+        if (typeof attachTableSortAndPagination === "function") {
+            if (!supTableCtrl) {
+                supTableCtrl = attachTableSortAndPagination({
+                    table: tableEl,
+                    tbody,
+                    pagerEl,
+                    rows: normalized,
+                    pageSize: 20,
+                    defaultSortKey: "supplierId",
+                    defaultSortDir: "desc",
+                    emptyHtml: `<tr><td colspan="11">No supplier records found.</td></tr>`,
+                    renderRow
+                });
+            } else {
+                supTableCtrl.setRows(normalized);
+            }
+            return;
+        }
+
+        if (!normalized.length) {
+            tbody.innerHTML = `<tr><td colspan="11">No supplier records found.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = normalized.map((r, i) => renderRow(r, i).outerHTML).join("");
+    }
 
     async function loadReport() {
         try {
@@ -28,47 +105,24 @@
                 window.location.href = "/";
                 return;
             }
-            const data = res.ok ? await res.json().catch(() => []) : [];
+            const data = await res.json().catch(() => ({}));
+            if (data && data.message && typeof myalert === "function") {
+                await myalert({
+                    title: data.truncated ? "Result Limit Notice" : "Notice",
+                    message: data.message,
+                    type: data.truncated ? "warning" : "info"
+                });
+            }
             const rows = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
             renderRows(rows);
         } catch (err) {
             console.error("Supplier report load failed:", err);
+            if (pagerEl) {
+                pagerEl.innerHTML = "";
+                pagerEl.style.display = "none";
+            }
             if (tbody) tbody.innerHTML = `<tr><td colspan="11">Failed to load suppliers.</td></tr>`;
         }
-    }
-
-    function renderRows(rows) {
-        if (!tbody) return;
-        if (!rows.length) {
-            tbody.innerHTML = `<tr><td colspan="11">No supplier records found.</td></tr>`;
-            return;
-        }
-        tbody.innerHTML = rows.map((r, i) => {
-            const id = r.supplierId ?? r.supplier_id ?? "";
-            const code = r.supplierCode ?? r.supplier_code ?? "";
-            const name = r.supplierName ?? r.supplier_name ?? "";
-            const contact = r.contactPerson ?? r.contact_person ?? "";
-            const mobile = r.mobile ?? "";
-            const email = r.email ?? "";
-            const locLabel = r.locationLabel ?? r.locationId ?? r.location_id ?? "";
-            const active = (r.isActive ?? r.is_active) === 1 || String(r.status).toLowerCase() === "active";
-            const createdBy = r.createdByName ?? r.createdBy ?? "";
-            const createdAt = r.createdAt ?? r.created_at ?? "";
-            return `
-                <tr>
-                    <td class="num-col">${i + 1}</td>
-                    <td>${id}</td>
-                    <td>${code}</td>
-                    <td>${name}</td>
-                    <td>${contact}</td>
-                    <td>${mobile}</td>
-                    <td>${email}</td>
-                    <td>${locLabel}</td>
-                    <td><span class="${active ? "sup-badge-active" : "sup-badge-inactive"}">${active ? "Active" : "Inactive"}</span></td>
-                    <td>${createdBy}</td>
-                    <td>${createdAt}</td>
-                </tr>`;
-        }).join("");
     }
 
     searchBtn?.addEventListener("click", loadReport);
@@ -84,11 +138,10 @@
     });
     printBtn?.addEventListener("click", () => window.print());
 
-    document.getElementById("supRepLogoutBtn")?.addEventListener("click", async () => {
+    document.getElementById("logoutBtn")?.addEventListener("click", async () => {
         await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
         location.href = "/";
     });
 
-    // API on load
     loadReport();
 })();
