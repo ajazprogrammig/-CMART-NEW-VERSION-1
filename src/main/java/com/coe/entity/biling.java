@@ -60,20 +60,48 @@ public class biling {
                 pid);
     }
 
+    @SuppressWarnings("rawtypes")
+    public static List findBatchById(JdbcTemplate jdbcTemplate, String batchId) {
+        return jdbcTemplate.queryForList(
+                "SELECT batch_id, purchase_price, quantity_available, batch_status, is_active, is_deleted FROM product_batch WHERE batch_id = ? AND COALESCE(is_deleted, 0) = 0 LIMIT 1",
+                batchId);
+    }
+
     public static void decrementBatchQty(JdbcTemplate jdbcTemplate, String batchId, double nextAvail, String nextStatus) {
         jdbcTemplate.update(
                 "UPDATE product_batch SET quantity_available = ?, batch_status = ?, updated_at = NOW() WHERE batch_id = ?",
                 nextAvail, nextStatus, batchId);
     }
 
-    public static void markScannedQrConsumed(JdbcTemplate jdbcTemplate, String qr) {
-        jdbcTemplate.update("UPDATE scaned_qrcod SET status = 1 WHERE TRIM(q_rcode) = ? AND status = 0", qr);
+    public static void markScannedQrConsumed(JdbcTemplate jdbcTemplate, String qr, int actorId) {
+        jdbcTemplate.update(
+                "UPDATE scaned_qrcod SET status = 1 WHERE TRIM(q_rcode) = ? AND created_by = ? AND status = 0",
+                qr, actorId);
     }
 
-    public static void insertSaleHeader(JdbcTemplate jdbcTemplate, long billNumber, Timestamp billTs, BigDecimal totalAmount, int actorId) {
-        jdbcTemplate.update("INSERT INTO sale (bill_number, bill_date, total_amount, created_by) VALUES (?, ?, ?, ?)",
-                billNumber, billTs, totalAmount, actorId);
+
+    @SuppressWarnings("rawtypes")
+    public static List findBillImageByNumber(JdbcTemplate jdbcTemplate, long billNumber) {
+        return jdbcTemplate.queryForList(
+                "SELECT bill_number, bill_image FROM sale WHERE bill_number = ? LIMIT 1",
+                billNumber
+        );
     }
+
+
+    public static void insertSaleHeader(JdbcTemplate jdbcTemplate,
+                                        long billNumber,
+                                        Timestamp billTs,
+                                        BigDecimal totalAmount,
+                                        byte[] billImage,
+                                        int actorId) {
+        jdbcTemplate.update(
+                "INSERT INTO sale (bill_number, bill_date, total_amount, bill_image, created_by) VALUES (?, ?, ?, ?, ?)",
+                billNumber, billTs, totalAmount, billImage, actorId
+        );
+    }
+
+
 
     @SuppressWarnings("rawtypes")
     public static void insertSaleDetail(JdbcTemplate jdbcTemplate, long billNumber, Map pi, int actorId) {
@@ -168,16 +196,21 @@ public class biling {
 
     @SuppressWarnings("rawtypes")
     public static List findExistingScan(JdbcTemplate jdbcTemplate, String qrCode, long userId) {
-        return jdbcTemplate.queryForList("SELECT id FROM scaned_qrcod WHERE TRIM(q_rcode) = ? AND created_by = ? LIMIT 1", qrCode, userId);
+        return jdbcTemplate.queryForList(
+                "SELECT id FROM scaned_qrcod WHERE TRIM(q_rcode) = ? AND created_by = ? AND status = 0 LIMIT 1",
+                qrCode, userId);
     }
 
     public static void insertScanRelay(JdbcTemplate jdbcTemplate, String qrCode, long nowMillis, long userId) {
-        jdbcTemplate.update("INSERT INTO scaned_qrcod (q_rcode, date_time, status, created_by) VALUES (?, ?, 0, ?)", qrCode, nowMillis, userId);
+        jdbcTemplate.update(
+                "INSERT INTO scaned_qrcod (q_rcode, date_time, status, created_by) VALUES (?, ?, 0, ?)",
+                qrCode, nowMillis, userId);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static List fetchPendingScannedSql(JdbcTemplate jdbcTemplate, Long userid, Integer status) {
         List result = new ArrayList();
+        int targetStatus = status != null ? status : 0;
         jdbcTemplate.query("""
                 SELECT s.id, TRIM(s.q_rcode) AS qr_code, s.date_time, s.status, s.created_by,
                        p.product_id, p.product_name, p.mrp, p.sale_amount
@@ -199,7 +232,7 @@ public class biling {
             item.put("salePrice", rs.getBigDecimal("sale_amount"));
             item.put("quantity", 1);
             result.add(item);
-        }, userid, status != null ? status : 0);
+        }, userid, targetStatus);
         return result;
     }
 

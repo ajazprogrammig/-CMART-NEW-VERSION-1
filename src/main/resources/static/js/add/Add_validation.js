@@ -521,6 +521,3 @@
         RULES
     };
 })();
-```[cite: 16]
-
-Replace karne ke baad server restart/rebuild aur `Ctrl + Shift + R` se hard reload kar lein.

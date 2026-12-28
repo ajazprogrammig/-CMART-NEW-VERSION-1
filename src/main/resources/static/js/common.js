@@ -37,6 +37,125 @@
         return "";
     }
 
+    async function fetchJsonSafe(url, options = {}) {
+        const res = await fetch(url, { credentials: "same-origin", ...options });
+        const rawText = await res.text();
+        let data = {};
+        try {
+            data = rawText ? JSON.parse(rawText) : {};
+        } catch (_) {
+            data = { message: rawText };
+        }
+        return { res, data, rawText };
+    }
+
+    function extractServerErrorMessage(data, fallbackMessage = "Request failed.") {
+        if (typeof data === "string" && data.trim()) return data.trim();
+        if (Array.isArray(data?.errors) && data.errors.length) {
+            return data.errors.join("\n");
+        }
+        const candidates = [
+            data?.message,
+            data?.error,
+            data?.detail,
+            data?.alert,
+            data?.data?.message
+        ];
+        for (const c of candidates) {
+            if (typeof c === "string" && c.trim()) return c.trim();
+        }
+        return fallbackMessage;
+    }
+
+    function extractRawList(data) {
+        if (Array.isArray(data)) return data;
+        return (
+            (Array.isArray(data?.products) && data.products) ||
+            (Array.isArray(data?.items) && data.items) ||
+            (Array.isArray(data?.qrCodes) && data.qrCodes) ||
+            (Array.isArray(data?.data) && data.data) ||
+            []
+        );
+    }
+
+    function extractQrItems(data, fallbackName = "", fallbackMrp = "0.00", fallbackSale = "0.00") {
+        const rawList = extractRawList(data);
+        return rawList.map((item, i) => ({
+            index: i + 1,
+            batchId: item.batchId ?? item.batch_id ?? (Array.isArray(data) ? "" : (data?.batchId ?? data?.batch_id ?? "")),
+            qrCode: item.qrCode ?? item.qr_code ?? item.code ?? `QR-${i + 1}`,
+            productName: item.productName ?? item.product_name ?? fallbackName,
+            mrp: item.mrp ?? fallbackMrp,
+            saleAmount: item.saleAmount ?? item.sale_amount ?? fallbackSale,
+            imgSrc: resolveQrSrc(item)
+        }));
+    }
+
+    function normalizeItemsFromLastPayload(lastJson, fallback = {}) {
+        const candidates = [];
+        if (Array.isArray(lastJson)) candidates.push(...lastJson);
+        if (Array.isArray(lastJson?.products)) candidates.push(...lastJson.products);
+        if (Array.isArray(lastJson?.items)) candidates.push(...lastJson.items);
+        if (Array.isArray(lastJson?.data)) candidates.push(...lastJson.data);
+        if (lastJson?.data && typeof lastJson.data === "object" && !Array.isArray(lastJson.data)) {
+            candidates.push(lastJson.data);
+        }
+        if (lastJson && typeof lastJson === "object" && !Array.isArray(lastJson)) {
+            candidates.push(lastJson);
+        }
+
+        const fallbackName = fallback.productName ?? "";
+        const fallbackMrp = fallback.mrp ?? "0.00";
+        const fallbackSale = fallback.saleAmount ?? "0.00";
+
+        return candidates
+            .map((p, i) => {
+                const imgSrc = resolveQrSrc(p);
+                const batchId = p?.batch_id ?? p?.batchId ?? lastJson?.batch_id ?? lastJson?.batchId ?? "";
+                const qrCode = p?.qr_code ?? p?.qrCode ?? p?.code ?? "";
+                const productName = p?.product_name ?? p?.productName ?? fallbackName;
+                const mrp = p?.mrp ?? fallbackMrp;
+                const saleAmount = p?.sale_amount ?? p?.saleAmount ?? fallbackSale;
+                return {
+                    index: i + 1,
+                    batchId,
+                    qrCode: qrCode || (imgSrc ? `QR-${i + 1}` : ""),
+                    productName,
+                    mrp,
+                    saleAmount,
+                    imgSrc
+                };
+            })
+            .filter((it) => it.imgSrc || it.qrCode);
+    }
+
+    function mapBatchProductsToItems(list, batchId, fallbackName = "", fallbackMrp = "0.00", fallbackSale = "0.00") {
+        return (Array.isArray(list) ? list : []).map((p, i) => ({
+            index: i + 1,
+            batchId: p.batchId ?? p.batch_id ?? batchId,
+            qrCode: p.qrCode ?? p.qr_code ?? `QR-${i + 1}`,
+            productName: p.productName ?? p.product_name ?? fallbackName,
+            mrp: p.mrp ?? fallbackMrp,
+            saleAmount: p.saleAmount ?? p.sale_amount ?? fallbackSale,
+            imgSrc: resolveQrSrc(p)
+        }));
+    }
+
+    function buildStickerCardsHtml(items, batchId) {
+        if (!Array.isArray(items) || !items.length) {
+            return `<div class="no-img">No QR images found for batch ${escapeHtml(batchId)}.</div>`;
+        }
+        return items.map((it) => `
+            <div class="qr-sticker">
+                ${it.imgSrc
+                    ? `<img src="${escapeHtml(it.imgSrc)}" alt="${escapeHtml(it.qrCode)}">`
+                    : `<div class="no-img">No QR Image</div>`}
+                <div class="p-name">${escapeHtml(it.productName)}</div>
+                <div class="p-code">${escapeHtml(it.qrCode)}</div>
+                <div class="p-price">MRP: ₹${escapeHtml(it.mrp)} | Sale: ₹${escapeHtml(it.saleAmount)}</div>
+            </div>`).join("");
+    }
+
     const ALERT_THEMES = {
         info: {
             accent: "#2563eb",
@@ -87,9 +206,7 @@
                 transition: opacity 0.16s ease;
                 font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
             }
-            #cmartMyAlertModal.is-open {
-                opacity: 1;
-            }
+            #cmartMyAlertModal.is-open { opacity: 1; }
             #cmartMyAlertModal .cmart-alert-card {
                 width: 100%;
                 max-width: 440px;
@@ -101,13 +218,8 @@
                 transform: translateY(8px) scale(0.98);
                 transition: transform 0.16s ease;
             }
-            #cmartMyAlertModal.is-open .cmart-alert-card {
-                transform: translateY(0) scale(1);
-            }
-            #cmartMyAlertModal .cmart-alert-bar {
-                height: 4px;
-                background: var(--cmart-accent, #2563eb);
-            }
+            #cmartMyAlertModal.is-open .cmart-alert-card { transform: translateY(0) scale(1); }
+            #cmartMyAlertModal .cmart-alert-bar { height: 4px; background: var(--cmart-accent, #2563eb); }
             #cmartMyAlertModal .cmart-alert-body {
                 display: flex;
                 gap: 14px;
@@ -125,16 +237,8 @@
                 background: var(--cmart-badge-bg, #eff6ff);
                 color: var(--cmart-badge-text, #1d4ed8);
             }
-            #cmartMyAlertModal .cmart-alert-content {
-                min-width: 0;
-                flex: 1;
-            }
-            #cmartMyAlertModal .cmart-alert-title {
-                margin: 0 0 4px;
-                font-size: 16px;
-                font-weight: 700;
-                color: #0f172a;
-            }
+            #cmartMyAlertModal .cmart-alert-content { min-width: 0; flex: 1; }
+            #cmartMyAlertModal .cmart-alert-title { margin: 0 0 4px; font-size: 16px; font-weight: 700; color: #0f172a; }
             #cmartMyAlertModal .cmart-alert-msg {
                 margin: 0;
                 font-size: 14px;
@@ -160,17 +264,6 @@
                 color: #ffffff;
                 background: var(--cmart-accent, #2563eb);
                 cursor: pointer;
-                transition: filter 0.14s ease, transform 0.08s ease;
-            }
-            #cmartMyAlertModal .cmart-alert-ok:hover {
-                filter: brightness(0.94);
-            }
-            #cmartMyAlertModal .cmart-alert-ok:active {
-                transform: scale(0.98);
-            }
-            #cmartMyAlertModal .cmart-alert-ok:focus-visible {
-                outline: 2px solid #0f172a;
-                outline-offset: 2px;
             }
         `;
         document.head.appendChild(style);
@@ -275,6 +368,59 @@
                 okBtn.focus();
             });
         });
+    }
+
+    function notifyAlert(message, type = "info", title = "") {
+        const msg = String(message ?? "").trim();
+        return myalert({
+            title: title || undefined,
+            message: msg,
+            type
+        });
+    }
+
+    function openQrPrintWindow(batchId, items) {
+        const cardsHtml = buildStickerCardsHtml(items, batchId);
+        const win = window.open("", "_blank", "width=960,height=720");
+        if (!win) {
+            notifyAlert("Please allow popups in your browser to print QR images.", "warning", "Popup Blocked");
+            return false;
+        }
+        win.document.write(`
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>Print QR - ${escapeHtml(batchId)}</title>
+                <style>
+                    @page { size: A4 portrait; margin: 10mm; }
+                    body { font-family: Arial, sans-serif; margin: 0; background: #fff; color: #0f172a; }
+                    .sheet-head { font-size: 13px; font-weight: 700; margin-bottom: 10px; }
+                    .sheet-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+                    .qr-sticker {
+                        width: 46mm;
+                        border: 1px dashed #94a3b8;
+                        border-radius: 6px;
+                        padding: 6px;
+                        text-align: center;
+                        page-break-inside: avoid;
+                        break-inside: avoid;
+                    }
+                    .qr-sticker img { width: 34mm; height: 34mm; object-fit: contain; display: block; margin: 0 auto 4px; }
+                    .p-name { font-size: 11px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                    .p-code { font-size: 9.5px; color: #334155; overflow-wrap: anywhere; }
+                    .p-price { font-size: 10px; font-weight: 600; margin-top: 2px; }
+                    .no-img { font-size: 12px; color: #475569; padding: 16px; }
+                </style>
+            </head>
+            <body>
+                <div class="sheet-head">Batch: ${escapeHtml(batchId)}</div>
+                <div class="sheet-grid">${cardsHtml}</div>
+                <script>window.onload = () => { window.print(); };<\/script>
+            </body>
+            </html>
+        `);
+        win.document.close();
+        return true;
     }
 
     function attachTableSortAndPagination({
@@ -585,7 +731,16 @@
         setFieldText,
         toDatetimeLocal,
         resolveQrSrc,
+        fetchJsonSafe,
+        extractServerErrorMessage,
+        extractRawList,
+        extractQrItems,
+        normalizeItemsFromLastPayload,
+        mapBatchProductsToItems,
+        buildStickerCardsHtml,
+        openQrPrintWindow,
         myalert,
+        notifyAlert,
         attachTableSortAndPagination,
         showConfirmSavePopup,
         showWaitingCircle,

@@ -278,8 +278,8 @@ window.CmartBillingModule = (() => {
                 const win = window.open("", "_blank", "width=460,height=640");
                 if (!win) return;
                 win.document.write(
-                    '<html><body style="margin:0;padding:16px;text-align:center;font-family:sans-serif;">' +
-                    '<img src="' + receiptImg.src + '" style="max-width:100%;height:auto;">' +
+                    '<html><head><style>@page{margin:8mm;}body{margin:0;text-align:center;}img{width:100%;max-width:560px;height:auto;}</style></head>' +
+                    '<body><img src="' + receiptImg.src + '">' +
                     '<script>window.onload=function(){window.print();window.close();};<\/script></body></html>'
                 );
                 win.document.close();
@@ -547,39 +547,36 @@ window.CmartBillingModule = (() => {
             });
         }
         if (sellBtn) {
-            sellBtn.addEventListener("click", async () => {
-                if (cart.length === 0) {
-                    showMsg("Cart is empty. Scan or enter a QR code first.", true);
-                    return;
-                }
-                const snapshotItems = cart.map((c) => ({ ...c }));
-                const res = await requestJsonSafe("/api/sales", {
-                    method: "POST",
-                    body: JSON.stringify({ items: snapshotItems })
-                });
-                if (!res.ok) {
-                    showMsg("Sale failed (" + res.status + "): " + (await res.text()), true);
-                    return;
-                }
-                const saved = await res.json();
-                const billNo = saved.billNumber;
-                const imgUrl = generateBillReceiptDataUrl({
-                    billNumber: billNo,
-                    billDate: saved.billDate || new Date().toLocaleString("en-IN"),
-                    cashier: saved.cashier || "admin",
-                    items: snapshotItems,
-                    totalAmount: saved.totalAmount
-                });
-                saveBillImage(billNo, imgUrl);
-                showBillImage(billNo, imgUrl);
+                    sellBtn.addEventListener("click", async () => {
+                        if (cart.length === 0) {
+                            showMsg("Cart is empty. Scan or enter a QR code first.", true);
+                            return;
+                        }
+                        const snapshotItems = cart.map((c) => ({ ...c }));
+                        const res = await requestJsonSafe("/api/sales", {
+                            method: "POST",
+                            body: JSON.stringify({ items: snapshotItems })
+                        });
+                        if (!res.ok) {
+                            showMsg("Sale failed (" + res.status + "): " + (await res.text()), true);
+                            return;
+                        }
+                        const saved = await res.json();
+                        const billNo = saved.billNumber;
+                        const serverImgUrl = saved.billImageBase64 || null;
 
-                showMsg("Bill #" + billNo + " saved! Total Amount: ₹" + Number(saved.totalAmount).toFixed(2), false);
-                cart.length = 0;
-                handledScanIds.clear();
-                lastHandledScanAt = 0;
-                renderCart();
-            });
-        }
+                        if (serverImgUrl) {
+                            saveBillImage(billNo, serverImgUrl);
+                            showBillImage(billNo, serverImgUrl);
+                        }
+
+                        showMsg("Bill #" + billNo + " saved! Total Amount: ₹" + Number(saved.totalAmount).toFixed(2), false);
+                        cart.length = 0;
+                        handledScanIds.clear();
+                        lastHandledScanAt = 0;
+                        renderCart();
+                    });
+                }
 
         renderCart();
         pollRelayedScan();

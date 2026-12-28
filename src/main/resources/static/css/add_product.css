@@ -249,3 +249,15 @@
         grid-template-columns: 1fr;
     }
 }
+
+.qr-qty-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.qr-hint {
+    font-size: 12px;
+    color: #64748b;
+    white-space: nowrap;
+}
+

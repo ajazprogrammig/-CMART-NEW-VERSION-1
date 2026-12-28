@@ -81,11 +81,9 @@
                 username: username,
                 emailId: emailId,
                 password: password,
-                passwordHash: password,
-                userType: Number(typeSelect ? typeSelect.value : 1) || 1,
-                userTypeId: Number(typeSelect ? typeSelect.value : 1) || 1,
-                locationId: Number(locationSelect ? locationSelect.value : 1) || 1,
-                isActive: Number(statusSelect ? statusSelect.value : 1)
+                userType: Number(typeSelect.value),
+                locationId: Number(locationSelect.value),
+                isActive: Number(statusSelect.value)
             };
 
             try {

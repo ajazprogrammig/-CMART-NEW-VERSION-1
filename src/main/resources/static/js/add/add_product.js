@@ -43,81 +43,47 @@
         setFieldValue,
         setFieldText,
         toDatetimeLocal,
-        resolveQrSrc,
+        fetchJsonSafe,
+        extractServerErrorMessage,
+        extractQrItems,
+        normalizeItemsFromLastPayload,
+        mapBatchProductsToItems,
+        openQrPrintWindow,
+        notifyAlert,
         showConfirmSavePopup,
         showWaitingCircle,
         hideWaitingCircle,
-        showSavedSuccessPopup,
-        showBarcodeValidationPopup
+        showSavedSuccessPopup
     } = window.CmartCommon || window;
 
-    const MIN_WAIT_MS = 10000;
     const SUCCESS_TEXT = "Saved product - Save Successfully!!";
     let batchesCache = [];
     let lastSavedBatchId = "";
     let isUpdatingBatch = false;
 
-    function extractQrItems(data, fallbackName, fallbackMrp, fallbackSale) {
-        const rawList =
-            (Array.isArray(data?.products) && data.products) ||
-            (Array.isArray(data?.items) && data.items) ||
-            (Array.isArray(data?.qrCodes) && data.qrCodes) ||
-            (Array.isArray(data?.data) && data.data) ||
-            [];
-
-        return rawList.map((item, i) => ({
-            index: i + 1,
-            qrCode: item.qrCode ?? item.qr_code ?? item.code ?? `QR-${i + 1}`,
-            productName: item.productName ?? item.product_name ?? fallbackName,
-            mrp: item.mrp ?? fallbackMrp,
-            saleAmount: item.saleAmount ?? item.sale_amount ?? fallbackSale,
-            imgSrc: resolveQrSrc(item)
-        }));
+    function resetAddFormAfterSave() {
+        addForm?.reset();
+        [
+            productNameEl, invoiceNoEl, qtyEl, purchaseEl, profitEl,
+            discMrpEl, discBatchEl, purchaseDateEl, mfgDateEl, expDateEl
+        ].forEach((el) => {
+            if (el) el.value = "";
+        });
+        if (qtyEl) qtyEl.value = "1";
+        recalcAdd();
+        removeOverlay("cmartGeneratedQrPanel");
+        if (msgEl) {
+            msgEl.style.display = "none";
+            msgEl.textContent = "";
+        }
     }
 
-    function normalizeItemsFromLastPayload(lastJson) {
-        const candidates = [];
-        if (Array.isArray(lastJson?.products)) candidates.push(...lastJson.products);
-        if (Array.isArray(lastJson?.items)) candidates.push(...lastJson.items);
-        if (Array.isArray(lastJson?.data)) candidates.push(...lastJson.data);
-        if (lastJson?.data && typeof lastJson.data === "object" && !Array.isArray(lastJson.data)) {
-            candidates.push(lastJson.data);
-        }
-        if (lastJson && typeof lastJson === "object" && !Array.isArray(lastJson)) {
-            candidates.push(lastJson);
-        }
-
-        return candidates
-            .map((p, i) => {
-                const imgSrc = resolveQrSrc(p);
-                const batchId = p?.batch_id ?? p?.batchId ?? lastJson?.batch_id ?? lastJson?.batchId ?? "";
-                const qrCode = p?.qr_code ?? p?.qrCode ?? p?.code ?? "";
-                const productName = p?.product_name ?? p?.productName ?? productNameEl?.value.trim() ?? "";
-                const mrp = p?.mrp ?? mrpLabelEl?.textContent ?? "0.00";
-                const saleAmount = p?.sale_amount ?? p?.saleAmount ?? saleLabelEl?.textContent ?? "0.00";
-                return {
-                    index: i + 1,
-                    batchId,
-                    qrCode: qrCode || (imgSrc ? `QR-${i + 1}` : ""),
-                    productName,
-                    mrp,
-                    saleAmount,
-                    imgSrc
-                };
-            })
-            .filter((it) => it.imgSrc || it.qrCode);
-    }
-
-    function mapBatchProductsToItems(list, batchId, fallbackName, fallbackMrp, fallbackSale) {
-        return (Array.isArray(list) ? list : []).map((p, i) => ({
-            index: i + 1,
-            batchId: p.batchId ?? p.batch_id ?? batchId,
-            qrCode: p.qrCode ?? p.qr_code ?? `QR-${i + 1}`,
-            productName: p.productName ?? p.product_name ?? fallbackName ?? "",
-            mrp: p.mrp ?? fallbackMrp ?? "0.00",
-            saleAmount: p.saleAmount ?? p.sale_amount ?? fallbackSale ?? "0.00",
-            imgSrc: resolveQrSrc(p)
-        }));
+    function getFallbackPriceMeta() {
+        return {
+            productName: productNameEl?.value.trim() || "",
+            mrp: mrpLabelEl?.textContent || "0.00",
+            saleAmount: saleLabelEl?.textContent || "0.00"
+        };
     }
 
     async function fetchBatchQrItems(batchId, fallbackName, fallbackMrp, fallbackSale) {
@@ -125,12 +91,9 @@
         if (!targetId) return [];
 
         try {
-            const res = await fetch(`/api/batches/${encodeURIComponent(targetId)}/products`, {
-                credentials: "same-origin"
-            });
+            const { res, data } = await fetchJsonSafe(`/api/batches/${encodeURIComponent(targetId)}/products`);
             if (res.ok) {
-                const json = await res.json().catch(() => []);
-                const list = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
+                const list = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
                 const mapped = mapBatchProductsToItems(list, targetId, fallbackName, fallbackMrp, fallbackSale);
                 if (mapped.length) return mapped;
             }
@@ -139,10 +102,13 @@
         }
 
         try {
-            const lastRes = await fetch("/api/batches/last", { credentials: "same-origin" });
-            if (lastRes.ok) {
-                const lastJson = await lastRes.json().catch(() => ({}));
-                const lastItems = normalizeItemsFromLastPayload(lastJson);
+            const { res, data } = await fetchJsonSafe("/api/batches/last");
+            if (res.ok) {
+                const lastItems = normalizeItemsFromLastPayload(data, {
+                    productName: fallbackName,
+                    mrp: fallbackMrp,
+                    saleAmount: fallbackSale
+                });
                 if (lastItems.length) return lastItems;
             }
         } catch (err) {
@@ -152,76 +118,18 @@
         return [];
     }
 
-    function buildStickerCardsHtml(items, batchId) {
-        if (!items.length) {
-            return `<div class="no-img">No QR images found for batch ${escapeHtml(batchId)}.</div>`;
-        }
-        return items.map((it) => `
-            <div class="qr-sticker">
-                ${it.imgSrc
-                    ? `<img src="${escapeHtml(it.imgSrc)}" alt="${escapeHtml(it.qrCode)}">`
-                    : `<div class="no-img">No QR Image</div>`}
-                <div class="p-name">${escapeHtml(it.productName)}</div>
-                <div class="p-code">${escapeHtml(it.qrCode)}</div>
-                <div class="p-price">MRP: ₹${escapeHtml(it.mrp)} | Sale: ₹${escapeHtml(it.saleAmount)}</div>
-            </div>`).join("");
-    }
-
-    function openQrPrintWindow(batchId, items) {
-        const cardsHtml = buildStickerCardsHtml(items, batchId);
-        const win = window.open("", "_blank", "width=960,height=720");
-        if (!win) {
-            showBarcodeValidationPopup("Popup Blocked", "Please allow popups in your browser to print QR images.");
-            return;
-        }
-        win.document.write(`
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <title>Print QR - ${escapeHtml(batchId)}</title>
-                <style>
-                    @page { size: A4 portrait; margin: 10mm; }
-                    body { font-family: Arial, sans-serif; margin: 0; background: #fff; color: #0f172a; }
-                    .sheet-head { font-size: 13px; font-weight: 700; margin-bottom: 10px; }
-                    .sheet-grid { display: flex; flex-wrap: wrap; gap: 8px; }
-                    .qr-sticker {
-                        width: 46mm;
-                        border: 1px dashed #94a3b8;
-                        border-radius: 6px;
-                        padding: 6px;
-                        text-align: center;
-                        page-break-inside: avoid;
-                        break-inside: avoid;
-                    }
-                    .qr-sticker img { width: 34mm; height: 34mm; object-fit: contain; display: block; margin: 0 auto 4px; }
-                    .p-name { font-size: 11px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-                    .p-code { font-size: 9.5px; color: #334155; }
-                    .p-price { font-size: 10px; font-weight: 600; margin-top: 2px; }
-                    .no-img { font-size: 12px; color: #475569; padding: 16px; }
-                </style>
-            </head>
-            <body>
-                <div class="sheet-head">Batch: ${escapeHtml(batchId)}</div>
-                <div class="sheet-grid">${cardsHtml}</div>
-                <script>window.onload = () => { window.print(); };<\/script>
-            </body>
-            </html>
-        `);
-        win.document.close();
-    }
-
     async function printQrImagesForBatch(batchId, prefetchedItems = null) {
         let targetBatchId = (batchId || lastSavedBatchId || "").trim();
         let items = Array.isArray(prefetchedItems) ? prefetchedItems : [];
+        const meta = getFallbackPriceMeta();
 
         try {
-            const lastRes = await fetch("/api/batches/last", { credentials: "same-origin" });
-            if (lastRes.status === 401 || lastRes.redirected) {
+            const { res, data: lastJson } = await fetchJsonSafe("/api/batches/last");
+            if (res.status === 401 || res.redirected) {
                 window.location.href = "/";
                 return;
             }
-            if (lastRes.ok) {
-                const lastJson = await lastRes.json().catch(() => ({}));
+            if (res.ok) {
                 const row = Array.isArray(lastJson)
                     ? lastJson[0]
                     : (lastJson?.data && typeof lastJson.data === "object" && !Array.isArray(lastJson.data)
@@ -236,7 +144,7 @@
                     targetBatchId = lastBatchId;
                     lastSavedBatchId = lastBatchId;
                 }
-                const lastItems = normalizeItemsFromLastPayload(lastJson);
+                const lastItems = normalizeItemsFromLastPayload(lastJson, meta);
                 if (lastItems.some((it) => it.imgSrc)) {
                     items = lastItems;
                 }
@@ -250,17 +158,12 @@
         }
 
         if (!targetBatchId) {
-            showBarcodeValidationPopup("Print QR Image", "No saved QR batch found to print.");
+            await notifyAlert("No saved QR batch found to print.", "warning", "Print QR Image");
             return;
         }
 
         if (!items.some((it) => it.imgSrc)) {
-            items = await fetchBatchQrItems(
-                targetBatchId,
-                productNameEl?.value.trim(),
-                mrpLabelEl?.textContent,
-                saleLabelEl?.textContent
-            );
+            items = await fetchBatchQrItems(targetBatchId, meta.productName, meta.mrp, meta.saleAmount);
         }
 
         openQrPrintWindow(targetBatchId, items);
@@ -269,20 +172,21 @@
     function renderGeneratedQrPanel(batchId, items) {
         removeOverlay("cmartGeneratedQrPanel");
 
-        const resolvedBatchId = String(batchId || lastSavedBatchId || "").trim();
+        const list = Array.isArray(items) ? items : [];
+        const resolvedBatchId = String(batchId || list[0]?.batchId || lastSavedBatchId || "").trim();
         const panel = document.createElement("div");
         panel.id = "cmartGeneratedQrPanel";
         panel.className = "qr-card";
         panel.style.cssText = "margin-top:20px;max-width:920px;margin-left:auto;margin-right:auto;";
 
-        const cardsHtml = items.length
-            ? items.map((it) => `
+        const cardsHtml = list.length
+            ? list.map((it) => `
                 <div style="border:1px solid #cbd5e1;border-radius:8px;padding:12px;width:190px;text-align:center;background:#fff;break-inside:avoid;">
                     ${it.imgSrc
                         ? `<img src="${escapeHtml(it.imgSrc)}" alt="${escapeHtml(it.qrCode)}" style="width:145px;height:145px;object-fit:contain;">`
                         : `<div style="height:145px;display:flex;align-items:center;justify-content:center;color:#64748b;font-size:12px;">No QR Image</div>`}
                     <div style="font-weight:700;font-size:13px;margin-top:6px;">${escapeHtml(it.productName)}</div>
-                    <div style="font-size:11.5px;color:#334155;">QR: ${escapeHtml(it.qrCode)}</div>
+                    <div style="font-size:11.5px;color:#334155;overflow-wrap:anywhere;">QR: ${escapeHtml(it.qrCode)}</div>
                     <div style="font-size:11.5px;color:#0f172a;">MRP: ₹${escapeHtml(it.mrp)} | Sale: ₹${escapeHtml(it.saleAmount)}</div>
                 </div>`).join("")
             : `<div style="color:#475569;font-size:13.5px;">Loading QR images for <strong>${escapeHtml(resolvedBatchId || "Batch")}</strong>...</div>`;
@@ -301,15 +205,16 @@
         addCard?.insertAdjacentElement("afterend", panel);
 
         panel.querySelector("#cmartPrintGeneratedQrBtn")?.addEventListener("click", async () => {
-            if (Array.isArray(items) && items.some((it) => it.imgSrc) && resolvedBatchId) {
-                openQrPrintWindow(resolvedBatchId, items);
+            if (list.some((it) => it.imgSrc) && resolvedBatchId) {
+                openQrPrintWindow(resolvedBatchId, list);
                 return;
             }
-            await printQrImagesForBatch(resolvedBatchId, items);
+            await printQrImagesForBatch(resolvedBatchId, list);
         });
 
-        if (!items.some((it) => it.imgSrc) && resolvedBatchId) {
-            fetchBatchQrItems(resolvedBatchId, productNameEl?.value.trim(), mrpLabelEl?.textContent, saleLabelEl?.textContent)
+        if (!list.some((it) => it.imgSrc) && resolvedBatchId) {
+            const meta = getFallbackPriceMeta();
+            fetchBatchQrItems(resolvedBatchId, meta.productName, meta.mrp, meta.saleAmount)
                 .then((fetched) => {
                     if (fetched.some((it) => it.imgSrc)) {
                         renderGeneratedQrPanel(resolvedBatchId, fetched);
@@ -340,7 +245,7 @@
         }
         if (!errors.length) return true;
 
-        showBarcodeValidationPopup("Invalid Price / Discount", errors.join("\n"));
+        notifyAlert(errors.join("\n"), "error", "Invalid Price / Discount");
         return false;
     }
 
@@ -423,10 +328,9 @@
     async function loadLookups() {
         const fetchList = async (url) => {
             try {
-                const res = await fetch(url, { credentials: "same-origin" });
+                const { res, data } = await fetchJsonSafe(url);
                 if (!res.ok) return [];
-                const json = await res.json().catch(() => []);
-                return Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
+                return Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
             } catch (_) {
                 return [];
             }
@@ -464,13 +368,14 @@
             if (searchBatchEl?.value.trim()) qs.set("batchId", searchBatchEl.value.trim());
             if (searchProductEl?.value.trim()) qs.set("productName", searchProductEl.value.trim());
             const url = qs.toString() ? `/api/batches/search?${qs.toString()}` : "/api/batches";
-            const res = await fetch(url, { credentials: "same-origin" });
+            const { res, data } = await fetchJsonSafe(url);
             if (res.status === 401 || res.redirected) {
                 window.location.href = "/";
                 return;
             }
-            const data = res.ok ? await res.json().catch(() => []) : [];
-            batchesCache = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
+            batchesCache = res.ok
+                ? (Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []))
+                : [];
             if (batchesCache.length && !lastSavedBatchId) {
                 lastSavedBatchId = batchesCache[0]?.batch_id ?? batchesCache[0]?.batchId ?? "";
             }
@@ -591,7 +496,7 @@
 
         const productName = productNameEl?.value.trim() || "";
         if (!productName) {
-            showMsg("Product name is required.", true);
+            await notifyAlert("Product name is required.", "warning", "Validation");
             return;
         }
         const calc = recalcAdd();
@@ -626,34 +531,27 @@
             batchAmount: calc.batchAmount
         };
 
-        const startedAt = Date.now();
         showWaitingCircle("Saving product & generating QR codes...");
 
         try {
-            const res = await fetch("/api/inventory-products/batch", {
+            const { res, data } = await fetchJsonSafe("/api/inventory-products/batch", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                credentials: "same-origin",
                 body: JSON.stringify(payload)
             });
-            const data = await res.json().catch(() => ({}));
 
-            const elapsed = Date.now() - startedAt;
-            if (elapsed < MIN_WAIT_MS) {
-                await new Promise((r) => setTimeout(r, MIN_WAIT_MS - elapsed));
-            }
             hideWaitingCircle();
 
             if (!res.ok) {
-                if (Array.isArray(data.errors) && data.errors.length) {
-                    showBarcodeValidationPopup(data.message || "Invalid Price / Discount", data.errors.join("\n"));
-                } else {
-                    showMsg(data.message || "Failed to generate QR batch.", true);
-                }
+                const errMsg = extractServerErrorMessage(data, "Failed to generate QR batch.");
+                await notifyAlert(errMsg, "error", data?.title || "Validation / Server Error");
                 return;
             }
 
-            const batchId = String(data.batchId || data.batch_id || "").trim();
+            const firstRow = Array.isArray(data) ? data[0] : null;
+            const batchId = String(
+                firstRow?.batchId ?? firstRow?.batch_id ?? data?.batchId ?? data?.batch_id ?? ""
+            ).trim();
             if (batchId) lastSavedBatchId = batchId;
 
             let items = extractQrItems(data, productName, calc.mrp.toFixed(2), calc.saleAmount.toFixed(2));
@@ -662,14 +560,21 @@
                 if (fetched.length) items = fetched;
             }
 
-            showSavedSuccessPopup(batchId, () => {
+            const snapshotItems = items.map((it) => ({ ...it }));
+            const snapshotBatchId = batchId;
+
+            showSavedSuccessPopup(snapshotBatchId, () => {
+                resetAddFormAfterSave();
                 showMsg(SUCCESS_TEXT);
-                renderGeneratedQrPanel(batchId, items);
+                renderGeneratedQrPanel(snapshotBatchId, snapshotItems);
+                productNameEl?.focus();
             });
         } catch (err) {
             hideWaitingCircle();
             console.error("Save batch failed:", err);
-            showMsg("Network error while saving product.", true);
+            await notifyAlert("Network error while saving product.", "error", "Network Error");
+        } finally {
+            hideWaitingCircle();
         }
     });
 
@@ -700,22 +605,21 @@
         showWaitingCircle("Updating batch status...");
 
         try {
-            const res = await fetch(`/api/batches/${encodeURIComponent(batchId)}`, {
+            const { res, data } = await fetchJsonSafe(`/api/batches/${encodeURIComponent(batchId)}`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                credentials: "same-origin",
                 body: JSON.stringify({ is_active: isActive })
             });
             if (res.status === 401 || res.redirected) {
-                hideWaitingCircle();
                 window.location.href = "/";
                 return;
             }
-            const data = await res.json().catch(() => ({}));
+
             hideWaitingCircle();
 
             if (!res.ok) {
-                showBarcodeValidationPopup("Update Failed", data.message || "Batch not found or not updated.");
+                const errMsg = extractServerErrorMessage(data, "Batch not found or not updated.");
+                await notifyAlert(errMsg, "error", "Update Failed");
                 return;
             }
             if (modal) modal.style.display = "none";
@@ -727,8 +631,9 @@
         } catch (err) {
             hideWaitingCircle();
             console.error("Failed to update batch status:", err);
-            showBarcodeValidationPopup("Update Failed", "Network error while updating batch.");
+            await notifyAlert("Network error while updating batch.", "error", "Update Failed");
         } finally {
+            hideWaitingCircle();
             isUpdatingBatch = false;
             if (saveEditBtn) saveEditBtn.disabled = false;
         }
@@ -757,10 +662,7 @@
     });
 
     clearBtn?.addEventListener("click", () => {
-        addForm?.reset();
-        recalcAdd();
-        removeOverlay("cmartGeneratedQrPanel");
-        if (msgEl) msgEl.style.display = "none";
+        resetAddFormAfterSave();
     });
 
     printQrBtn?.addEventListener("click", () => {

@@ -28,4 +28,11 @@ public class Common {
         System.out.println(Integer.parseInt(maxRows.toString().trim()));
         return Integer.parseInt(maxRows.toString().trim());
     }
+
+    public static Integer GetMaxBatchSize() {
+        Object MaxBatchSize = getConfig("max_batch_size");
+        System.out.println("Integer.parseInt(MaxBatchSize.toString().trim())");
+        System.out.println(Integer.parseInt(MaxBatchSize.toString().trim()));
+        return Integer.parseInt(MaxBatchSize.toString().trim());
+    }
 }

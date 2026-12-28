@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.coe.util.Common.printLog;
+
 @Service
 public class UsernameService {
 
@@ -99,31 +101,104 @@ public class UsernameService {
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    public ServiceResponse create(Map body, Integer actorId) {
-        String username = str(body, "username", "userName");
-        String emailId = str(body, "emailId", "email_id", "email");
-        String password = str(body, "password");
+    public ServiceResponse create(Map body, Integer actor) {
+        if (body == null) {
+            return new ServiceResponse(400, Map.of("message", "Alert: Request body is required."));
+        }
+        if (!body.containsKey("username")) {
+            return new ServiceResponse(400, Map.of("message", "Alert: Missing required field 'username'."));
+        }
+        if (!body.containsKey("emailId")) {
+            return new ServiceResponse(400, Map.of("message", "Alert: Missing required field 'emailId'."));
+        }
+        if (!body.containsKey("password")) {
+            return new ServiceResponse(400, Map.of("message", "Alert: Missing required field 'password'."));
+        }
+        if (!body.containsKey("userType")) {
+            return new ServiceResponse(400, Map.of("message", "Alert: Missing required field 'userType'."));
+        }
+        if (!body.containsKey("locationId")) {
+            return new ServiceResponse(400, Map.of("message", "Alert: Missing required field 'locationId'."));
+        }
 
-        if (username.isEmpty()) {
-            return new ServiceResponse(400, Map.of("message", "Username is required."));
+        Object rawUsername = body.get("username");
+        Object rawEmailId = body.get("emailId");
+        Object rawPassword = body.get("password");
+        Object rawUserType = body.get("userType");
+        Object rawLocationId = body.get("locationId");
+
+        if (rawUsername == null || String.valueOf(rawUsername).trim().isEmpty()) {
+            return new ServiceResponse(400, Map.of("message", "Alert: Username is required."));
         }
-        if (emailId.isEmpty()) {
-            return new ServiceResponse(400, Map.of("message", "Email ID is required."));
+        if (rawEmailId == null || String.valueOf(rawEmailId).trim().isEmpty()) {
+            return new ServiceResponse(400, Map.of("message", "Alert: Email ID is required."));
         }
-        if (password.isEmpty()) {
-            return new ServiceResponse(400, Map.of("message", "Password is required."));
+        if (rawPassword == null || String.valueOf(rawPassword).trim().isEmpty()) {
+            return new ServiceResponse(400, Map.of("message", "Alert: Password is required."));
+        }
+        if (rawUserType == null || String.valueOf(rawUserType).trim().isEmpty()) {
+            return new ServiceResponse(400, Map.of("message", "Alert: userType is required."));
+        }
+        if (rawLocationId == null || String.valueOf(rawLocationId).trim().isEmpty()) {
+            return new ServiceResponse(400, Map.of("message", "Alert: locationId is required."));
         }
 
-        long userType = parseLong(body, 1L, "userTypeId", "userType", "user_type");
-        long locationId = parseLong(body, 1L, "locationId", "location_id");
+        String username = String.valueOf(rawUsername).trim();
+        String emailId = String.valueOf(rawEmailId).trim();
+        String password = String.valueOf(rawPassword);
+
+        long userType;
+        long locationId;
+        try {
+            userType = Long.parseLong(String.valueOf(rawUserType).trim());
+            locationId = Long.parseLong(String.valueOf(rawLocationId).trim());
+        } catch (NumberFormatException ex) {
+            return new ServiceResponse(400, Map.of("message", "Alert: Invalid userType or locationId."));
+        }
+
+        if (userType <= 0) {
+            return new ServiceResponse(400, Map.of("message", "Alert: userType must be greater than 0."));
+        }
+        if (locationId <= 0) {
+            return new ServiceResponse(400, Map.of("message", "Alert: locationId must be greater than 0."));
+        }
+
         int isActive = parseActive(body, 1);
-        int actor = (actorId != null && actorId > 0) ? actorId : 1;
         String passwordHash = Username.sha256(password);
+
+        Integer userTypeExists = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM usertype WHERE id = ?",
+                Integer.class,
+                userType
+        );
+        if (userTypeExists == null || userTypeExists == 0) {
+            return new ServiceResponse(400, Map.of("message", "Alert: User type does not exist: " + userType));
+        }
+
+        Integer locationExists = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM location WHERE location_id = ? AND COALESCE(is_deleted, 0) = 0",
+                Integer.class,
+                locationId
+        );
+        if (locationExists == null || locationExists == 0) {
+            return new ServiceResponse(400, Map.of("message", "Alert: Location does not exist: " + locationId));
+        }
+
+        if (actor != null && actor > 0) {
+            Integer actorExists = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM user_name WHERE userid = ? AND COALESCE(is_deleted, 0) = 0",
+                    Integer.class,
+                    actor
+            );
+            if (actorExists == null || actorExists == 0) {
+                return new ServiceResponse(400, Map.of("message", "Alert: Created-by user does not exist: " + actor));
+            }
+        }
 
         try {
             Username.insertUserJdbc(jdbcTemplate, username, emailId, passwordHash, userType, locationId, isActive, actor);
         } catch (DuplicateKeyException ex) {
-            return new ServiceResponse(409, Map.of("message", "Username or Email already exists."));
+            return new ServiceResponse(409, Map.of("message", "Alert: Username or Email already exists."));
         }
 
         Long id = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
@@ -137,6 +212,7 @@ public class UsernameService {
         out.put("message", "User saved.");
         return new ServiceResponse(200, out);
     }
+
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     public ServiceResponse update(long userid, Map body, Integer actorId) {

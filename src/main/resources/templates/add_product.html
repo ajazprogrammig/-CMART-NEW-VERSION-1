@@ -87,7 +87,10 @@
                     </div>
                     <div class="qr-row">
                         <label for="qrQtyInput">Quantity (NOP) *</label>
-                        <input type="number" id="qrQtyInput" min="1" value="1" required>
+                        <div class="qr-qty-wrap">
+                            <input type="number" id="qrQtyInput" min="1" max="72" value="1" required>
+                            <small class="qr-hint">(MAX: 72)</small>
+                        </div>
                     </div>
                     <div class="qr-row">
                         <label for="qrPurchaseAmount">Purchase Amount *</label>

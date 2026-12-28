@@ -7,8 +7,10 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
@@ -23,11 +25,19 @@ public class RequestGateService {
     public static final String SESSION_TOKEN_ATTR = "SESSION_TOKEN";
     public static final String SESSION_USER_ID_ATTR = "UserId";
     public static final String SESSION_USER_KEY_ATTR = "LOGGED_IN_USER";
+    private static final String REQ_ACTOR_ATTR = "CMART_RESOLVED_ACTOR";
 
     @PersistenceContext
     private EntityManager em;
 
+    private final JdbcTemplate jdbcTemplate;
+    private final TransactionTemplate transactionTemplate;
     private final JsonMapper jsonMapper = new JsonMapper();
+
+    public RequestGateService(JdbcTemplate jdbcTemplate, PlatformTransactionManager transactionManager) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+    }
 
     public record GateDecision(
             boolean handled,
@@ -48,7 +58,6 @@ public class RequestGateService {
         }
     }
 
-    @Transactional
     public GateDecision enforceIncoming(HttpServletRequest request,
                                         HttpServletResponse response,
                                         HttpSession session,
@@ -56,7 +65,10 @@ public class RequestGateService {
                                         String uri,
                                         String rawBody,
                                         String createdByHeader) {
-        Integer actor = resolveActor(session);
+        Integer actor = resolveActor(request, session);
+        if (request != null && actor != null) {
+            request.setAttribute(REQ_ACTOR_ATTR, actor);
+        }
         printLog("actor");
         printLog(actor + "");
         saveRequestLog(uri, method, rawBody, actor, "INCOMING");
@@ -95,7 +107,6 @@ public class RequestGateService {
         return executeTrueActivity(request, response, session, method, uri, rawBody, actor);
     }
 
-    @Transactional
     public void saveRequestLog(String uri, String method, String payload, Integer createdBy, String direction) {
         String safeEndpoint = (uri == null || uri.isBlank()) ? ApiRoutes.ROUTE_ROOT : uri;
         if (safeEndpoint.length() > 150) {
@@ -107,15 +118,12 @@ public class RequestGateService {
         envelope.put("method", method);
         envelope.put("payload", payload == null ? "" : payload);
 
-        String jsonText;
         try {
-            jsonText = jsonMapper.writeValueAsString(envelope);
-        } catch (Exception e) {
-            jsonText = "{\"direction\":\"" + direction + "\",\"method\":\"" + method + "\"}";
+            jsonMapper.writeValueAsString(envelope);
+        } catch (Exception ignored) {
         }
     }
 
-    @Transactional
     public void recordAndValidateOutgoingResponse(HttpServletRequest request,
                                                   HttpServletResponse response,
                                                   HttpSession session,
@@ -123,12 +131,15 @@ public class RequestGateService {
                                                   String uri,
                                                   Object responseBody,
                                                   String createdByHeader) {
-        Integer actor = resolveActor(session);
+        Integer actor = resolveActor(request, session);
 
-        if (!isLoginUri(uri) && requiresActiveSession(method, uri)) {
+        boolean isLogoutUri = uri != null && uri.endsWith("/auth/logout");
+        if (!isLoginUri(uri) && !isLogoutUri && requiresActiveSession(method, uri)) {
             String token = extractSessionToken(request, session);
             if (token == null || token.isBlank() || !isActiveSessionTokenInDb(token)) {
-                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                if (response != null && !response.isCommitted()) {
+                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                }
             }
         }
 
@@ -142,7 +153,6 @@ public class RequestGateService {
         saveRequestLog(uri, method, serialized, actor, "OUTGOING_RESPONSE");
     }
 
-    @Transactional
     public GateDecision executeTrueActivity(HttpServletRequest request,
                                             HttpServletResponse response,
                                             HttpSession session,
@@ -174,7 +184,7 @@ public class RequestGateService {
             }
 
             Object[] userRow = rows.get(0);
-            Long userId = ((Number) userRow[0]).longValue();
+            final Long userId = ((Number) userRow[0]).longValue();
             String dbUsername = String.valueOf(userRow[1]);
             String dbEmail = String.valueOf(userRow[2]);
             Long userTypeId = ((Number) userRow[3]).longValue();
@@ -185,36 +195,46 @@ public class RequestGateService {
                     .setParameter("ut", userTypeId)
                     .getResultList();
 
-            String sessionToken = UUID.randomUUID().toString().replace("-", "") +
+            String token = UUID.randomUUID().toString().replace("-", "") +
                     UUID.randomUUID().toString().replace("-", "");
-            if (sessionToken.length() > 128) {
-                sessionToken = sessionToken.substring(0, 128);
+            if (token.length() > 128) {
+                token = token.substring(0, 128);
             }
+            final String sessionToken = token;
 
-            String deviceInfo = Optional.ofNullable(request != null ? request.getHeader("User-Agent") : null).orElse("UNKNOWN");
-            if (deviceInfo.length() > 255) {
-                deviceInfo = deviceInfo.substring(0, 255);
+            String rawDeviceInfo = Optional.ofNullable(request != null ? request.getHeader("User-Agent") : null).orElse("UNKNOWN");
+            if (rawDeviceInfo.length() > 255) {
+                rawDeviceInfo = rawDeviceInfo.substring(0, 255);
             }
+            final String deviceInfo = rawDeviceInfo;
 
-            String sessionDetailsJson = "{\"UserId\":" + userId + ",\"username\":\"" + escapeJson(dbUsername) + "\"}";
+            final String sessionDetailsJson = "{\"UserId\":" + userId + ",\"username\":\"" + escapeJson(dbUsername) + "\"}";
 
-            em.createNativeQuery(
-                            "INSERT INTO login (user_id, login_time, session_datails, session_token, is_active, device_info) " +
-                                    "VALUES (:userId, NOW(3), CAST(:sessionDetails AS JSON), :sessionToken, 1, :deviceInfo)")
-                    .setParameter("userId", userId)
-                    .setParameter("sessionDetails", sessionDetailsJson)
-                    .setParameter("sessionToken", sessionToken)
-                    .setParameter("deviceInfo", deviceInfo)
-                    .executeUpdate();
+            transactionTemplate.executeWithoutResult(status ->
+                    em.createNativeQuery(
+                                    "INSERT INTO login (user_id, login_time, session_datails, session_token, is_active, device_info) " +
+                                            "VALUES (:userId, NOW(3), CAST(:sessionDetails AS JSON), :sessionToken, 1, :deviceInfo)")
+                            .setParameter("userId", userId)
+                            .setParameter("sessionDetails", sessionDetailsJson)
+                            .setParameter("sessionToken", sessionToken)
+                            .setParameter("deviceInfo", deviceInfo)
+                            .executeUpdate()
+            );
 
             int maxInactive = resolveMaxInactiveInterval();
             if (session != null) {
-                session.setAttribute(SESSION_USER_KEY_ATTR, dbEmail);
-                session.setAttribute(SESSION_USER_ID_ATTR, userId);
-                session.setAttribute("USER_TYPE_ID", userTypeId);
-                session.setAttribute("ALLOWED_SCREENS", allowedScreens);
-                session.setAttribute(SESSION_TOKEN_ATTR, sessionToken);
-                session.setMaxInactiveInterval(maxInactive);
+                try {
+                    session.setAttribute(SESSION_USER_KEY_ATTR, dbEmail);
+                    session.setAttribute(SESSION_USER_ID_ATTR, userId);
+                    session.setAttribute("USER_TYPE_ID", userTypeId);
+                    session.setAttribute("ALLOWED_SCREENS", allowedScreens);
+                    session.setAttribute(SESSION_TOKEN_ATTR, sessionToken);
+                    session.setMaxInactiveInterval(maxInactive);
+                } catch (IllegalStateException ignored) {
+                }
+            }
+            if (request != null) {
+                request.setAttribute(REQ_ACTOR_ATTR, userId.intValue());
             }
 
             if (response != null) {
@@ -242,11 +262,12 @@ public class RequestGateService {
         if (sessionToken == null || sessionToken.isBlank()) {
             return false;
         }
-        Object countObj = em.createNativeQuery(
-                        "SELECT COUNT(1) FROM login WHERE session_token = :token AND is_active = 1 AND log_out_time IS NULL")
-                .setParameter("token", sessionToken.trim())
-                .getSingleResult();
-        return countObj != null && ((Number) countObj).longValue() > 0;
+        Long count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(1) FROM login WHERE session_token = ? AND is_active = 1 AND log_out_time IS NULL",
+                Long.class,
+                sessionToken.trim()
+        );
+        return count != null && count > 0;
     }
 
     private boolean isLoginUri(String uri) {
@@ -265,21 +286,21 @@ public class RequestGateService {
         return !isLoginUri(uri);
     }
 
-    private boolean isScreenUriAllowedForSession(HttpSession session, String uri) {
+    public boolean isScreenUriAllowedForSession(HttpSession session, String uri) {
         if (session == null || uri == null) return true;
         if (uri.startsWith("/css/") || uri.startsWith("/js/") || uri.startsWith("/images/") || "/".equals(uri)) {
             return true;
         }
-        Object utObj = session.getAttribute("USER_TYPE_ID");
+        Object utObj = safeGetAttribute(session, "USER_TYPE_ID");
         if (utObj == null) return true;
 
         long userTypeId = ((Number) utObj).longValue();
-        @SuppressWarnings("unchecked")
-        List<Object> flags = em.createNativeQuery(
-                        "SELECT is_allowed FROM screen_access WHERE user_type = :ut AND screen_uri = :uri LIMIT 1")
-                .setParameter("ut", userTypeId)
-                .setParameter("uri", uri)
-                .getResultList();
+        List<Object> flags = jdbcTemplate.queryForList(
+                "SELECT is_allowed FROM screen_access WHERE user_type = ? AND screen_uri = ? LIMIT 1",
+                Object.class,
+                userTypeId,
+                uri
+        );
 
         if (!flags.isEmpty() && flags.get(0) != null) {
             Object val = flags.get(0);
@@ -306,11 +327,9 @@ public class RequestGateService {
                 }
             }
         }
-        if (session != null) {
-            Object attr = session.getAttribute(SESSION_TOKEN_ATTR);
-            if (attr != null && !attr.toString().isBlank()) {
-                return attr.toString().trim();
-            }
+        Object attr = safeGetAttribute(session, SESSION_TOKEN_ATTR);
+        if (attr != null && !attr.toString().isBlank()) {
+            return attr.toString().trim();
         }
         return null;
     }
@@ -370,28 +389,53 @@ public class RequestGateService {
             return Set.of("brandName", "brandCode", "isActive");
         }
         if (ApiRoutes.API_USERS.equals(uri)) {
-            return Set.of("username", "emailId", "password", "passwordHash", "userType", "userTypeId", "locationId", "isActive");
-
+            return Set.of("username", "emailId", "password", "userType", "locationId", "isActive");
         }
-
         if (ApiRoutes.API_SCAN_RELAY.equals(uri)) {
             return Set.of("qrCode", "q_rcode", "productId", "productName", "mrp", "salePrice", "userid", "status");
         }
         return null;
     }
 
+    private static Object safeGetAttribute(HttpSession session, String name) {
+        if (session == null) return null;
+        try {
+            return session.getAttribute(name);
+        } catch (IllegalStateException ignored) {
+            return null;
+        }
+    }
+
     public static Integer resolveActor(HttpSession session) {
-        if (session != null) {
-            Object uid = session.getAttribute(SESSION_USER_ID_ATTR);
-            if (uid != null) {
-                if (uid instanceof Number num) return num.intValue();
-                String s = uid.toString().trim();
-                if (!s.isEmpty()) {
-                    try {
-                        return Integer.parseInt(s);
-                    } catch (NumberFormatException ignored) {
-                        return null;
-                    }
+        Object uid = safeGetAttribute(session, SESSION_USER_ID_ATTR);
+        if (uid != null) {
+            if (uid instanceof Number num) return num.intValue();
+            String s = uid.toString().trim();
+            if (!s.isEmpty()) {
+                try {
+                    return Integer.parseInt(s);
+                } catch (NumberFormatException ignored) {
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Integer resolveActor(HttpServletRequest request, HttpSession session) {
+        Integer fromSession = resolveActor(session);
+        if (fromSession != null) {
+            return fromSession;
+        }
+        if (request != null) {
+            Object reqActor = request.getAttribute(REQ_ACTOR_ATTR);
+            if (reqActor instanceof Number num) {
+                return num.intValue();
+            }
+            if (reqActor != null) {
+                try {
+                    return Integer.parseInt(reqActor.toString().trim());
+                } catch (NumberFormatException ignored) {
                 }
             }
         }
