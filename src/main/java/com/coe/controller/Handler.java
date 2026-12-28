@@ -225,7 +225,7 @@ public class Handler {
             }
             if (ApiRoutes.ROUTE_SUPPLIER_SALE.equals(uri)) {
                 return sendView(request, response, session, method, uri, createdByHeader,
-                        isLoggedIn(session) ? "report_supplier" : "redirect:" + ApiRoutes.ROUTE_ROOT);
+                        isLoggedIn(session) ? "sale_supplier_report" : "redirect:" + ApiRoutes.ROUTE_ROOT);
             }
             if (ApiRoutes.ROUTE_CATEGORY_SALE.equals(uri)) {
                 return sendView(request, response, session, method, uri, createdByHeader,
