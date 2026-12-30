@@ -69,31 +69,6 @@
         location: null
     };
 
-    const escapeHtml = (v) => String(v ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-
-    const toNum = (v) => {
-        const n = Number(String(v ?? 0).replace(/[₹,\s]/g, ""));
-        return Number.isFinite(n) ? n : 0;
-    };
-
-    const formatLocalDate = (d) => {
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, "0");
-        const day = String(d.getDate()).padStart(2, "0");
-        return `${y}-${m}-${day}`;
-    };
-
-    const toList = (val) => {
-        if (Array.isArray(val)) return val;
-        if (val instanceof Set) return Array.from(val);
-        if (val && typeof val === "object") return Object.keys(val);
-        return [];
-    };
-
     const showCommonWaiting = (text = "Please wait...") => {
         const fn = window.CmartCommon?.showWaitingCircle || window.showWaitingCircle;
         if (typeof fn === "function") fn(text);
@@ -103,13 +78,6 @@
         const fn = window.CmartCommon?.hideWaitingCircle || window.hideWaitingCircle;
         if (typeof fn === "function") fn();
     };
-
-    function unwrapRows(payload) {
-        if (Array.isArray(payload)) return payload;
-        if (Array.isArray(payload?.rows)) return payload.rows;
-        if (Array.isArray(payload?.data)) return payload.data;
-        return [];
-    }
 
     function syncModeButtons() {
         document.querySelectorAll(".sp-mode-btn").forEach((b) => {
@@ -131,20 +99,6 @@
         }
         window.alert(message);
         return Promise.resolve();
-    }
-
-    async function handlePayloadNotice(payload, fallbackTitle = "Notice") {
-        if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
-        const notice = typeof payload.notice === "string" ? payload.notice.trim() : "";
-        if (!notice && !payload.truncated) return false;
-
-        hideCommonWaiting();
-        const message = notice
-            || `Showing first ${payload.maxRows ?? ""} of ${payload.totalCount ?? ""} records. Apply filters to narrow results.`;
-        const alertType = payload.alertType || "info";
-        const title = payload.truncated ? "Result Limit Notice" : fallbackTitle;
-        await showPopupAlert(message, alertType, title);
-        return true;
     }
 
     function validateDropdownFilters() {
@@ -581,31 +535,6 @@
         return out;
     }
 
-    function resolveDateRange() {
-        const mode = dateEl?.value || "";
-        const now = new Date();
-        const todayStr = formatLocalDate(now);
-
-        if (mode === "daily") {
-            return { startDate: todayStr, endDate: todayStr };
-        }
-        if (mode === "weekly") {
-            const start = new Date(now);
-            start.setDate(now.getDate() - 6);
-            return { startDate: formatLocalDate(start), endDate: todayStr };
-        }
-        if (mode === "monthly") {
-            const start = new Date(now.getFullYear(), now.getMonth(), 1);
-            return { startDate: formatLocalDate(start), endDate: todayStr };
-        }
-        if (mode === "custom") {
-            const from = dateFromEl?.value || "";
-            const to = dateToEl?.value || from;
-            return { startDate: from, endDate: to };
-        }
-        return { startDate: "", endDate: "" };
-    }
-
     function buildFilterParams() {
         const qs = new URLSearchParams();
         const productIds = selectedIds("product", dd.product?.getValues());
@@ -622,7 +551,7 @@
         if (brandIds.length) qs.set("brandId", brandIds.join(","));
         if (locationIds.length) qs.set("locationId", locationIds.join(","));
 
-        const { startDate, endDate } = resolveDateRange();
+        const { startDate, endDate } = resolveDateRange(dateEl?.value, dateFromEl?.value, dateToEl?.value);
         if (startDate) qs.set("start_date", startDate);
         if (endDate) qs.set("end_date", endDate);
 
@@ -829,42 +758,31 @@
         }).join("");
     }
 
-        function averageNumericColumn(rows, key, decimals = 2, suffix = "%") {
-            const list = Array.isArray(rows) ? rows : [];
-            if (!list.length) return "";
-            const sum = list.reduce((acc, r) => {
-                const n = Number(String(r?.[key] ?? 0).replace(/[₹,\s%]/g, ""));
-                return acc + (Number.isFinite(n) ? n : 0);
-            }, 0);
-            return `${(sum / list.length).toFixed(decimals)}${suffix}`;
-        }
-
-        function renderModalTableFooter(rows) {
-            const renderFooterFn = window.CmartCommon?.renderTableSummaryFooter || window.renderTableSummaryFooter;
-            if (typeof renderFooterFn !== "function") return;
-            renderFooterFn({
-                table: modalTable,
-                tfoot: modalFoot,
-                rows,
-                columns: [
-                    { type: "label", text: "Total", align: "center" },
-                    { type: "label", text: "" },
-                    { type: "distinct", key: "qrCode", suffix: "" },
-                    { type: "distinct", key: "productName", suffix: "" },
-                    { type: "distinct", key: "categoryName", suffix: "" },
-                    { type: "distinct", key: "brandName", suffix: "" },
-                    { type: "sum", key: "purchaseAmount", prefix: "₹", decimals: 2 },
-                    { type: "custom", render: (list) => averageNumericColumn(list, "profitPercent", 2, "%") },
-                    { type: "sum", key: "mrp", prefix: "₹", decimals: 2 },
-                    { type: "custom", render: (list) => averageNumericColumn(list, "discountPercent", 2, "%") },
-                    { type: "sum", key: "saleAmount", prefix: "₹", decimals: 2 },
-                    { type: "custom", render: (list) => averageNumericColumn(list, "discountPercentOnBatch", 2, "%") },
-                    { type: "sum", key: "batchAmount", prefix: "₹", decimals: 2 },
-                    { type: "distinct", key: "status", suffix: "" }
-                ]
-            });
-        }
-
+    function renderModalTableFooter(rows) {
+        const renderFooterFn = window.CmartCommon?.renderTableSummaryFooter || window.renderTableSummaryFooter;
+        if (typeof renderFooterFn !== "function") return;
+        renderFooterFn({
+            table: modalTable,
+            tfoot: modalFoot,
+            rows,
+            columns: [
+                { type: "label", text: "Total", align: "center" },
+                { type: "label", text: "" },
+                { type: "distinct", key: "qrCode", suffix: "" },
+                { type: "distinct", key: "productName", suffix: "" },
+                { type: "distinct", key: "categoryName", suffix: "" },
+                { type: "distinct", key: "brandName", suffix: "" },
+                { type: "sum", key: "purchaseAmount", prefix: "₹", decimals: 2 },
+                { type: "custom", render: (list) => averageNumericColumn(list, "profitPercent", 2, "%") },
+                { type: "sum", key: "mrp", prefix: "₹", decimals: 2 },
+                { type: "custom", render: (list) => averageNumericColumn(list, "discountPercent", 2, "%") },
+                { type: "sum", key: "saleAmount", prefix: "₹", decimals: 2 },
+                { type: "custom", render: (list) => averageNumericColumn(list, "discountPercentOnBatch", 2, "%") },
+                { type: "sum", key: "batchAmount", prefix: "₹", decimals: 2 },
+                { type: "distinct", key: "status", suffix: "" }
+            ]
+        });
+    }
 
     function renderModalProductsTable(products) {
         const list = Array.isArray(products) ? products : [];
@@ -1041,45 +959,15 @@
         if (typeof Chart === "undefined") return;
 
         const amountDatasets = [
-            {
-                label: "Sale Amount (₹)",
-                data: plotRows.map((x) => x.sale),
-                backgroundColor: "#16a34a",
-                yAxisID: "yAmt"
-            },
-            {
-                label: "Purchase Cost (₹)",
-                data: plotRows.map((x) => x.totalPurchase),
-                backgroundColor: "#475569",
-                yAxisID: "yAmt"
-            },
-            {
-                label: "Profit / Loss (₹)",
-                data: plotRows.map((x) => x.profitLoss),
-                backgroundColor: plotRows.map((x) => (x.profitLoss >= 0 ? "#0ea5e9" : "#dc2626")),
-                yAxisID: "yAmt"
-            }
+            { label: "Sale Amount (₹)", data: plotRows.map((x) => x.sale), backgroundColor: "#16a34a", yAxisID: "yAmt" },
+            { label: "Purchase Cost (₹)", data: plotRows.map((x) => x.totalPurchase), backgroundColor: "#475569", yAxisID: "yAmt" },
+            { label: "Profit / Loss (₹)", data: plotRows.map((x) => x.profitLoss), backgroundColor: plotRows.map((x) => (x.profitLoss >= 0 ? "#0ea5e9" : "#dc2626")), yAxisID: "yAmt" }
         ];
 
         const marginDatasets = [
-            {
-                label: "Profit (%)",
-                data: plotRows.map((x) => x.profitPct),
-                backgroundColor: "#f59e0b",
-                yAxisID: "yPct"
-            },
-            {
-                label: "Discount (%) On MRP",
-                data: plotRows.map((x) => x.discMrp),
-                backgroundColor: "#ec4899",
-                yAxisID: "yPct"
-            },
-            {
-                label: "Discount (%) On Batch",
-                data: plotRows.map((x) => x.discBatch),
-                backgroundColor: "#fb7185",
-                yAxisID: "yPct"
-            }
+            { label: "Profit (%)", data: plotRows.map((x) => x.profitPct), backgroundColor: "#f59e0b", yAxisID: "yPct" },
+            { label: "Discount (%) On MRP", data: plotRows.map((x) => x.discMrp), backgroundColor: "#ec4899", yAxisID: "yPct" },
+            { label: "Discount (%) On Batch", data: plotRows.map((x) => x.discBatch), backgroundColor: "#fb7185", yAxisID: "yPct" }
         ];
 
         const isMarginMode = chartMode === "percent";
@@ -1101,147 +989,145 @@
                 interaction: { mode: "index", intersect: false },
                 scales: {
                     x: { ticks: { maxRotation: 20, autoSkip: false } },
-                    yAmt: {
-                        display: !isMarginMode,
-                        position: "left",
-                        beginAtZero: true
-                    },
-                    yPct: {
-                        display: isMarginMode,
-                        position: "right",
-                        beginAtZero: true,
-                        suggestedMax: 100,
-                        grid: { drawOnChartArea: isMarginMode }
-                    }
+                    yAmt: { display: !isMarginMode, position: "left", beginAtZero: true },
+                    yPct: { display: isMarginMode, position: "right", beginAtZero: true, suggestedMax: 100, grid: { drawOnChartArea: isMarginMode } }
                 }
             }
         });
     }
 
     async function handleSaleClick(link) {
-            const productId = link.dataset.productId || "";
-            const productName = link.dataset.productName || "";
-            if (!productId) return;
+        const productId = link.dataset.productId || "";
+        const productName = link.dataset.productName || "";
+        if (!productId) return;
 
-            let rows = [];
-            let noticePayload = null;
-            let requestFailed = false;
+        let rows = [];
+        let noticePayload = null;
+        let requestFailed = false;
 
-            showCommonWaiting("Loading bill details...");
-            try {
-                const qs = buildFilterParams();
-                qs.delete("productIds");
-                qs.delete("productId");
-                const url = `/api/sale/product/${encodeURIComponent(productId)}/bills${qs.toString() ? "?" + qs.toString() : ""}`;
-                const res = await fetch(url, { credentials: "same-origin" });
-                if (res.status === 401 || res.redirected) {
-                    window.location.href = "/";
-                    return;
-                }
-                if (!res.ok) {
-                    requestFailed = true;
-                } else {
-                    const data = await res.json().catch(() => ({}));
-                    rows = unwrapRows(data);
-                    if (data && !Array.isArray(data) && data.notice) noticePayload = data;
-                }
-            } catch (err) {
-                console.error("Failed to fetch sale bills:", err);
-                requestFailed = true;
-                noticePayload = { notice: "Unable to load bill details right now.", alertType: "info" };
-            } finally {
-                hideCommonWaiting();
-            }
-
-            if (!rows.length) {
-                if (noticePayload) {
-                    await handlePayloadNotice(noticePayload, "Bill Notice");
-                } else {
-                    await showPopupAlert(
-                        requestFailed ? "Bill details endpoint is not available." : "No bill records found.",
-                        "info",
-                        "Bill Details"
-                    );
-                }
+        showCommonWaiting("Loading bill details...");
+        try {
+            const qs = buildFilterParams();
+            qs.delete("productIds");
+            qs.delete("productId");
+            const url = `/api/sale/product/${encodeURIComponent(productId)}/bills${qs.toString() ? "?" + qs.toString() : ""}`;
+            const res = await fetch(url, { credentials: "same-origin" });
+            if (res.status === 401 || res.redirected) {
+                window.location.href = "/";
                 return;
             }
-
-            document.getElementById("spSaleBillModal")?.remove();
-            const billCache = new Map();
-            const totalSale = rows.reduce((s, r) => s + toNum(r.saleAmount), 0);
-
-            const rowsHtml = rows.map((r, i) => {
-                const billNo = String(r.billNo ?? (i + 1)).trim();
-                const username = resolveUsernameForBatch(r, productId);
-                const rowProductName = r.productName ?? productName ?? "-";
-                const imgSrc = resolveBillImageSrc(r);
-                const key = String(i);
-
-                billCache.set(key, {
-                    billNo,
-                    username,
-                    productName: rowProductName,
-                    imgSrc
-                });
-
-                return `
-                    <tr>
-                        <td style="padding:8px;border-bottom:1px solid #e2e8f0;">
-                            <a href="javascript:void(0)" class="sp-bill-link" data-bill-key="${escapeHtml(key)}" style="color:#2563eb;font-weight:700;text-decoration:underline;">${escapeHtml(billNo)}</a>
-                        </td>
-                        <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(username)}</td>
-                        <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(rowProductName)}</td>
-                        <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${toNum(r.mrp).toFixed(2)}</td>
-                        <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${toNum(r.saleAmount).toFixed(2)}</td>
-                    </tr>`;
-            }).join("");
-
-            const backdrop = document.createElement("div");
-            backdrop.id = "spSaleBillModal";
-            backdrop.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.58);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px;";
-            backdrop.innerHTML = `
-                <div style="background:#fff;color:#0f172a;width:100%;max-width:820px;border-radius:10px;padding:20px;box-shadow:0 18px 40px rgba(0,0,0,0.3);max-height:88vh;display:flex;flex-direction:column;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-                        <h3 style="margin:0;font-size:18px;font-weight:700;">Sale — ${escapeHtml(productName)}</h3>
-                        <button type="button" id="spBillCloseTop" style="border:none;background:#e2e8f0;color:#0f172a;border-radius:6px;padding:6px 12px;font-weight:700;cursor:pointer;">✕</button>
-                    </div>
-                    <div style="overflow:auto;border:1px solid #cbd5e1;border-radius:8px;">
-                        <table style="width:100%;border-collapse:collapse;font-size:13px;">
-                            <thead style="background:#0f172a;color:#fff;position:sticky;top:0;">
-                                <tr>
-                                    <th style="padding:9px;text-align:left;">Bill No</th>
-                                    <th style="padding:9px;text-align:left;">Username</th>
-                                    <th style="padding:9px;text-align:left;">Product Name</th>
-                                    <th style="padding:9px;text-align:right;">MRP</th>
-                                    <th style="padding:9px;text-align:right;">Sale Amt</th>
-                                </tr>
-                            </thead>
-                            <tbody>${rowsHtml}</tbody>
-                            <tfoot style="background:#f1f5f9;font-weight:700;">
-                                <tr>
-                                    <td colspan="4" style="padding:10px;text-align:right;">Total</td>
-                                    <td style="padding:10px;text-align:right;">₹${totalSale.toFixed(2)}</td>
-                                </tr>
-                            </tfoot>
-                        </table>
-                    </div>
-                    <div style="display:flex;justify-content:flex-end;margin-top:14px;">
-                        <button type="button" id="spBillCloseBottom" style="background:#e2e8f0;color:#0f172a;border:none;border-radius:6px;padding:9px 16px;font-weight:600;cursor:pointer;">Close</button>
-                    </div>
-                </div>
-            `;
-            document.body.appendChild(backdrop);
-            const close = () => backdrop.remove();
-            backdrop.querySelector("#spBillCloseTop")?.addEventListener("click", close);
-            backdrop.querySelector("#spBillCloseBottom")?.addEventListener("click", close);
-            backdrop.addEventListener("click", (e) => { if (e.target === backdrop) close(); });
-            backdrop.querySelector("tbody")?.addEventListener("click", (e) => {
-                const billLink = e.target.closest(".sp-bill-link");
-                if (!billLink) return;
-                const meta = billCache.get(billLink.dataset.billKey || "");
-                if (meta) openBillImagePrintModal(meta);
-            });
+            if (!res.ok) {
+                requestFailed = true;
+            } else {
+                const data = await res.json().catch(() => ({}));
+                rows = unwrapRows(data);
+                if (data && !Array.isArray(data) && data.notice) noticePayload = data;
+            }
+        } catch (err) {
+            console.error("Failed to fetch sale bills:", err);
+            requestFailed = true;
+            noticePayload = { notice: "Unable to load bill details right now.", alertType: "info" };
+        } finally {
+            hideCommonWaiting();
         }
+
+        if (!rows.length) {
+            if (noticePayload) {
+                await handlePayloadNotice(noticePayload, "Bill Notice");
+            } else {
+                await showPopupAlert(
+                    requestFailed ? "Bill details endpoint is not available." : "No bill records found.",
+                    "info",
+                    "Bill Details"
+                );
+            }
+            return;
+        }
+
+        document.getElementById("spSaleBillModal")?.remove();
+        const billCache = new Map();
+        const totalSale = rows.reduce((s, r) => s + toNum(r.saleAmount), 0);
+
+        const rowsHtml = rows.map((r, i) => {
+            const billNo = String(r.billNo ?? (i + 1)).trim();
+            const username = resolveUsernameForBatch(r, productId);
+            const rowProductName = r.productName ?? productName ?? "-";
+            const imgSrc = resolveBillImageSrc(r);
+            const key = String(i);
+
+            billCache.set(key, {
+                billNo,
+                username,
+                productName: rowProductName,
+                imgSrc
+            });
+
+            return `
+                <tr>
+                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;">
+                        <a href="javascript:void(0)" class="sp-bill-link" data-bill-key="${escapeHtml(key)}" style="color:#2563eb;font-weight:700;text-decoration:underline;">${escapeHtml(billNo)}</a>
+                    </td>
+                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(username)}</td>
+                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(rowProductName)}</td>
+                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${toNum(r.mrp).toFixed(2)}</td>
+                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${toNum(r.saleAmount).toFixed(2)}</td>
+                </tr>`;
+        }).join("");
+
+        const backdrop = document.createElement("div");
+        backdrop.id = "spSaleBillModal";
+        backdrop.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.58);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px;";
+        backdrop.innerHTML = `
+            <div style="background:#fff;color:#0f172a;width:100%;max-width:820px;border-radius:10px;padding:20px;box-shadow:0 18px 40px rgba(0,0,0,0.3);max-height:88vh;display:flex;flex-direction:column;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                    <h3 style="margin:0;font-size:18px;font-weight:700;">Sale — ${escapeHtml(productName)}</h3>
+                    <button type="button" id="spBillCloseTop" style="border:none;background:#e2e8f0;color:#0f172a;border-radius:6px;padding:6px 12px;font-weight:700;cursor:pointer;">✕</button>
+                </div>
+                <div style="overflow:auto;border:1px solid #cbd5e1;border-radius:8px;">
+                    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                        <thead style="background:#0f172a;color:#fff;position:sticky;top:0;">
+                            <tr>
+                                <th style="padding:9px;text-align:left;">Bill No</th>
+                                <th style="padding:9px;text-align:left;">Username</th>
+                                <th style="padding:9px;text-align:left;">Product Name</th>
+                                <th style="padding:9px;text-align:right;">MRP</th>
+                                <th style="padding:9px;text-align:right;">Sale Amt</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                        <tfoot style="background:#f1f5f9;font-weight:700;">
+                            <tr>
+                                <td colspan="4" style="padding:10px;text-align:right;">Total</td>
+                                <td style="padding:10px;text-align:right;">₹${totalSale.toFixed(2)}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                <div style="display:flex;justify-content:flex-end;margin-top:14px;">
+                    <button type="button" id="spBillCloseBottom" style="background:#e2e8f0;color:#0f172a;border:none;border-radius:6px;padding:9px 16px;font-weight:600;cursor:pointer;">Close</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(backdrop);
+        const close = () => backdrop.remove();
+        backdrop.querySelector("#spBillCloseTop")?.addEventListener("click", close);
+        backdrop.querySelector("#spBillCloseBottom")?.addEventListener("click", close);
+        backdrop.addEventListener("click", (e) => { if (e.target === backdrop) close(); });
+        backdrop.querySelector("tbody")?.addEventListener("click", (e) => {
+            const billLink = e.target.closest(".sp-bill-link");
+            if (!billLink) return;
+            const meta = billCache.get(billLink.dataset.billKey || "");
+            if (meta) {
+                openBillImagePrintModal({
+                    modalId: "spBillImageModal",
+                    billNo: meta.billNo,
+                    username: meta.username,
+                    productName: meta.productName,
+                    imgSrc: meta.imgSrc
+                });
+            }
+        });
+    }
 
     async function toggleBatchSubTable(btn) {
         const productId = btn.dataset.productId;
@@ -1399,94 +1285,6 @@
         await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
         window.location.href = "/";
     });
-
-    function resolveBillImageSrc(row) {
-            const raw = row?.billImageBase64 ?? "";
-            if (!raw || typeof raw !== "string") return "";
-            const s = raw.trim();
-            if (!s) return "";
-            if (s.startsWith("data:") || s.startsWith("http://") || s.startsWith("https://") || s.startsWith("/")) {
-                return s;
-            }
-            return `data:image/png;base64,${s}`;
-        }
-
-    function openBillImagePrintModal(billMeta) {
-            document.getElementById("spBillImageModal")?.remove();
-
-            const billNo = billMeta.billNo || "-";
-            const username = billMeta.username || "-";
-            const productName = billMeta.productName || "-";
-            const imgSrc = billMeta.imgSrc || "";
-
-            const backdrop = document.createElement("div");
-            backdrop.id = "spBillImageModal";
-            backdrop.style.cssText =
-                "position:fixed;inset:0;background:rgba(15,23,42,0.68);display:flex;" +
-                "align-items:center;justify-content:center;z-index:100001;padding:16px;";
-
-            backdrop.innerHTML = `
-                <div style="background:#fff;color:#0f172a;width:100%;max-width:760px;border-radius:10px;padding:18px 20px;box-shadow:0 20px 45px rgba(0,0,0,0.35);max-height:92vh;display:flex;flex-direction:column;gap:12px;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-                        <h3 style="margin:0;font-size:17px;font-weight:700;">Bill Image — ${escapeHtml(billNo)}</h3>
-                        <div style="display:flex;gap:8px;align-items:center;">
-                            <button type="button" id="spPrintBillImgBtn" style="background:#2563eb;color:#fff;border:none;border-radius:6px;padding:7px 14px;font-weight:600;cursor:pointer;">Print Bill</button>
-                            <button type="button" id="spBillImgCloseBtn" style="background:#e2e8f0;color:#0f172a;border:none;border-radius:6px;padding:6px 12px;font-weight:700;cursor:pointer;">✕</button>
-                        </div>
-                    </div>
-                    <div style="font-size:12.5px;color:#334155;display:flex;gap:16px;flex-wrap:wrap;">
-                        <span><strong>Bill No:</strong> ${escapeHtml(billNo)}</span>
-                        <span><strong>Username:</strong> ${escapeHtml(username)}</span>
-                        <span><strong>Product:</strong> ${escapeHtml(productName)}</span>
-                    </div>
-                    <div style="overflow:auto;border:1px solid #cbd5e1;border-radius:8px;padding:12px;background:#f8fafc;text-align:center;min-height:240px;display:flex;align-items:center;justify-content:center;">
-                        ${imgSrc
-                            ? `<img id="spBillPreviewImg" src="${escapeHtml(imgSrc)}" alt="Bill ${escapeHtml(billNo)}" style="max-width:100%;max-height:68vh;object-fit:contain;background:#fff;border:1px solid #e2e8f0;">`
-                            : `<div style="color:#64748b;font-size:13.5px;">Bill image not available for Bill No: ${escapeHtml(billNo)}.</div>`}
-                    </div>
-                </div>
-            `;
-
-            document.body.appendChild(backdrop);
-
-            const close = () => backdrop.remove();
-            backdrop.querySelector("#spBillImgCloseBtn")?.addEventListener("click", close);
-            backdrop.addEventListener("click", (e) => {
-                if (e.target === backdrop) close();
-            });
-
-            backdrop.querySelector("#spPrintBillImgBtn")?.addEventListener("click", () => {
-                if (!imgSrc) {
-                    showPopupAlert("No bill image available to print.", "info", "Print Bill");
-                    return;
-                }
-                const win = window.open("", "_blank", "width=900,height=760");
-                if (!win) {
-                    showPopupAlert("Please allow popups to print the bill image.", "warning", "Popup Blocked");
-                    return;
-                }
-                win.document.write(`
-                    <!DOCTYPE html>
-                    <html>
-                    <head>
-                        <title>Bill - ${escapeHtml(billNo)}</title>
-                        <style>
-                            @page { size: A4 portrait; margin: 10mm; }
-                            body { margin: 0; font-family: Arial, sans-serif; text-align: center; color: #0f172a; }
-                            .head { font-size: 13px; font-weight: 700; margin-bottom: 10px; }
-                            img { max-width: 100%; max-height: 92vh; object-fit: contain; }
-                        </style>
-                    </head>
-                    <body>
-                        <div class="head">Bill No: ${escapeHtml(billNo)} | User: ${escapeHtml(username)}</div>
-                        <img src="${escapeHtml(imgSrc)}" alt="Bill ${escapeHtml(billNo)}">
-                        <script>window.onload = () => { window.print(); };<\/script>
-                    </body>
-                    </html>
-                `);
-                win.document.close();
-            });
-        }
 
     loadInitialDropdowns();
 })();

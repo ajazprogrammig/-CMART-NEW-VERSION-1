@@ -28,6 +28,61 @@
         return s.length >= 16 ? s.slice(0, 16) : s;
     }
 
+    function toNum(v) {
+        const n = Number(String(v ?? 0).replace(/[₹,\s%]/g, ""));
+        return Number.isFinite(n) ? n : 0;
+    }
+
+    function formatLocalDate(d) {
+        const date = d instanceof Date ? d : new Date();
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, "0");
+        const day = String(date.getDate()).padStart(2, "0");
+        return `${y}-${m}-${day}`;
+    }
+
+    function toList(val) {
+        if (Array.isArray(val)) return val;
+        if (val instanceof Set) return Array.from(val);
+        if (val && typeof val === "object") return Object.keys(val);
+        return [];
+    }
+
+    function unwrapRows(payload) {
+        if (Array.isArray(payload)) return payload;
+        if (Array.isArray(payload?.rows)) return payload.rows;
+        if (Array.isArray(payload?.data)) return payload.data;
+        return [];
+    }
+
+    function averageNumericColumn(rows, key, decimals = 2, suffix = "%") {
+        const list = Array.isArray(rows) ? rows : [];
+        if (!list.length) return "";
+        const sum = list.reduce((acc, r) => acc + toNum(r?.[key]), 0);
+        return `${(sum / list.length).toFixed(decimals)}${suffix}`;
+    }
+
+    function resolveDateRange(mode, fromVal = "", toVal = "") {
+        const now = new Date();
+        const todayStr = formatLocalDate(now);
+        if (mode === "daily") return { startDate: todayStr, endDate: todayStr };
+        if (mode === "weekly") {
+            const start = new Date(now);
+            start.setDate(now.getDate() - 6);
+            return { startDate: formatLocalDate(start), endDate: todayStr };
+        }
+        if (mode === "monthly") {
+            const start = new Date(now.getFullYear(), now.getMonth(), 1);
+            return { startDate: formatLocalDate(start), endDate: todayStr };
+        }
+        if (mode === "custom") {
+            const from = fromVal || "";
+            const to = toVal || from;
+            return { startDate: from, endDate: to };
+        }
+        return { startDate: "", endDate: "" };
+    }
+
     function resolveQrSrc(item) {
         const raw = item?.qrImageBase64 ?? item?.qr_image_base64 ?? item?.qrImage ?? "";
         if (!raw) return "";
@@ -35,6 +90,25 @@
             return raw.startsWith("data:") ? raw : `data:image/png;base64,${raw}`;
         }
         return "";
+    }
+
+    function resolveBillImageSrc(row) {
+        const raw = row?.billImageBase64
+            ?? row?.bill_image_base64
+            ?? row?.billImage
+            ?? row?.bill_image
+            ?? row?.imageBase64
+            ?? row?.billImageUrl
+            ?? row?.bill_image_url
+            ?? row?.billUrl
+            ?? "";
+        if (!raw || typeof raw !== "string") return "";
+        const s = raw.trim();
+        if (!s) return "";
+        if (s.startsWith("data:") || s.startsWith("http://") || s.startsWith("https://") || s.startsWith("/")) {
+            return s;
+        }
+        return `data:image/png;base64,${s}`;
     }
 
     async function fetchJsonSafe(url, options = {}) {
@@ -376,6 +450,99 @@
             title: title || undefined,
             message: msg,
             type
+        });
+    }
+
+    async function handlePayloadNotice(payload, fallbackTitle = "Notice") {
+        if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
+        const notice = typeof payload.notice === "string" ? payload.notice.trim() : "";
+        if (!notice && !payload.truncated) return false;
+
+        hideWaitingCircle();
+        const message = notice
+            || `Showing first ${payload.maxRows ?? ""} of ${payload.totalCount ?? ""} records. Apply filters to narrow results.`;
+        await myalert({
+            title: payload.truncated ? "Result Limit Notice" : fallbackTitle,
+            message,
+            type: payload.alertType || "info"
+        });
+        return true;
+    }
+
+    function openBillImagePrintModal({
+        modalId = "cmartBillImageModal",
+        billNo = "-",
+        username = "-",
+        productName = "-",
+        imgSrc = ""
+    } = {}) {
+        removeOverlay(modalId);
+
+        const backdrop = document.createElement("div");
+        backdrop.id = modalId;
+        backdrop.style.cssText =
+            "position:fixed;inset:0;background:rgba(15,23,42,0.68);display:flex;" +
+            "align-items:center;justify-content:center;z-index:100001;padding:16px;";
+
+        backdrop.innerHTML = `
+            <div style="background:#fff;color:#0f172a;width:100%;max-width:760px;border-radius:10px;padding:18px 20px;box-shadow:0 20px 45px rgba(0,0,0,0.35);max-height:92vh;display:flex;flex-direction:column;gap:12px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                    <h3 style="margin:0;font-size:17px;font-weight:700;">Bill Image — ${escapeHtml(billNo)}</h3>
+                    <div style="display:flex;gap:8px;align-items:center;">
+                        <button type="button" data-action="print" style="background:#2563eb;color:#fff;border:none;border-radius:6px;padding:7px 14px;font-weight:600;cursor:pointer;">Print Bill</button>
+                        <button type="button" data-action="close" style="background:#e2e8f0;color:#0f172a;border:none;border-radius:6px;padding:6px 12px;font-weight:700;cursor:pointer;">✕</button>
+                    </div>
+                </div>
+                <div style="font-size:12.5px;color:#334155;display:flex;gap:16px;flex-wrap:wrap;">
+                    <span><strong>Bill No:</strong> ${escapeHtml(billNo)}</span>
+                    <span><strong>Username:</strong> ${escapeHtml(username)}</span>
+                    <span><strong>Product:</strong> ${escapeHtml(productName)}</span>
+                </div>
+                <div style="overflow:auto;border:1px solid #cbd5e1;border-radius:8px;padding:12px;background:#f8fafc;text-align:center;min-height:240px;display:flex;align-items:center;justify-content:center;">
+                    ${imgSrc
+                        ? `<img src="${escapeHtml(imgSrc)}" alt="Bill ${escapeHtml(billNo)}" style="max-width:100%;max-height:68vh;object-fit:contain;background:#fff;border:1px solid #e2e8f0;">`
+                        : `<div style="color:#64748b;font-size:13.5px;">Bill image not available for Bill No: ${escapeHtml(billNo)}.</div>`}
+                </div>
+            </div>
+        `;
+
+        document.body.appendChild(backdrop);
+
+        const close = () => backdrop.remove();
+        backdrop.querySelector('[data-action="close"]')?.addEventListener("click", close);
+        backdrop.addEventListener("click", (e) => {
+            if (e.target === backdrop) close();
+        });
+        backdrop.querySelector('[data-action="print"]')?.addEventListener("click", () => {
+            if (!imgSrc) {
+                myalert({ title: "Print Bill", message: "No bill image available to print.", type: "info" });
+                return;
+            }
+            const win = window.open("", "_blank", "width=900,height=760");
+            if (!win) {
+                myalert({ title: "Popup Blocked", message: "Please allow popups to print the bill image.", type: "warning" });
+                return;
+            }
+            win.document.write(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <title>Bill - ${escapeHtml(billNo)}</title>
+                    <style>
+                        @page { size: A4 portrait; margin: 10mm; }
+                        body { margin: 0; font-family: Arial, sans-serif; text-align: center; color: #0f172a; }
+                        .head { font-size: 13px; font-weight: 700; margin-bottom: 10px; }
+                        img { max-width: 100%; max-height: 92vh; object-fit: contain; }
+                    </style>
+                </head>
+                <body>
+                    <div class="head">Bill No: ${escapeHtml(billNo)} | User: ${escapeHtml(username)}</div>
+                    <img src="${escapeHtml(imgSrc)}" alt="Bill ${escapeHtml(billNo)}">
+                    <script>window.onload = () => { window.print(); };<\/script>
+                </body>
+                </html>
+            `);
+            win.document.close();
         });
     }
 
@@ -778,7 +945,14 @@
         setFieldValue,
         setFieldText,
         toDatetimeLocal,
+        toNum,
+        formatLocalDate,
+        toList,
+        unwrapRows,
+        averageNumericColumn,
+        resolveDateRange,
         resolveQrSrc,
+        resolveBillImageSrc,
         fetchJsonSafe,
         extractServerErrorMessage,
         extractRawList,
@@ -786,9 +960,11 @@
         normalizeItemsFromLastPayload,
         mapBatchProductsToItems,
         buildStickerCardsHtml,
+        openBillImagePrintModal,
         openQrPrintWindow,
         myalert,
         notifyAlert,
+        handlePayloadNotice,
         attachTableSortAndPagination,
         renderTableSummaryFooter,
         showConfirmSavePopup,
