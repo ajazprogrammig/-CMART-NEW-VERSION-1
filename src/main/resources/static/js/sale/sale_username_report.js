@@ -29,7 +29,19 @@
     const printSingleQrBtn = document.getElementById("suPrintSingleQrBtn");
     const closeSingleQrBtn = document.getElementById("suCloseSingleQrBtn");
 
-    let initRows = [];
+    const common = window.CmartCommon || window;
+    const escapeHtml = common.escapeHtml;
+    const toNum = common.toNum;
+    const toList = common.toList;
+    const unwrapRows = common.unwrapRows;
+    const averageNumericColumn = common.averageNumericColumn;
+    const resolveDateRange = common.resolveDateRange;
+    const handlePayloadNotice = common.handlePayloadNotice;
+    const resolveBillImageSrc = common.resolveBillImageSrc;
+    const openBillImagePrintModal = common.openBillImagePrintModal;
+
+    let allRows = [];
+    let dropdownTree = { Username: {} };
     let dropdownIndex = null;
     let suChart = null;
     let suChartMode = "amount"; // "amount" | "percent"
@@ -50,6 +62,15 @@
         location: "suLocationDd"
     };
 
+    const ddAttrs = {
+        username: ["data-options", "data-username-product"],
+        product: ["data-options", "data-product-supplier"],
+        supplier: ["data-options", "data-supplier-category"],
+        category: ["data-options", "data-category-brand"],
+        brand: ["data-options", "data-brand-location"],
+        location: ["data-options"]
+    };
+
     const dd = {
         username: null,
         product: null,
@@ -59,40 +80,13 @@
         location: null
     };
 
-    const escapeHtml = (v) => String(v ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-
-    const toNum = (v) => {
-        const n = Number(String(v ?? 0).replace(/[₹,\s%]/g, ""));
-        return Number.isFinite(n) ? n : 0;
-    };
-
-    const formatLocalDate = (d) => {
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, "0");
-        const day = String(d.getDate()).padStart(2, "0");
-        return `${y}-${m}-${day}`;
-    };
-
     const showCommonWaiting = (text = "Please wait...") => {
-        const fn = window.CmartCommon?.showWaitingCircle || window.showWaitingCircle;
-        if (typeof fn === "function") fn(text);
+        if (typeof common.showWaitingCircle === "function") common.showWaitingCircle(text);
     };
 
     const hideCommonWaiting = () => {
-        const fn = window.CmartCommon?.hideWaitingCircle || window.hideWaitingCircle;
-        if (typeof fn === "function") fn();
+        if (typeof common.hideWaitingCircle === "function") common.hideWaitingCircle();
     };
-
-    function unwrapRows(payload) {
-        if (Array.isArray(payload)) return payload;
-        if (Array.isArray(payload?.rows)) return payload.rows;
-        if (Array.isArray(payload?.data)) return payload.data;
-        return [];
-    }
 
     function syncModeButtons() {
         document.querySelectorAll(".su-mode-btn").forEach((b) => {
@@ -108,26 +102,47 @@
     }
 
     function showPopupAlert(message, type = "warning", title = "Required Filters") {
-        const alertFn = window.CmartCommon?.myalert || window.myalert;
-        if (typeof alertFn === "function") {
-            return alertFn({ title, message, type });
+        if (typeof common.myalert === "function") {
+            return common.myalert({ title, message, type });
         }
         window.alert(message);
         return Promise.resolve();
     }
 
-    async function handlePayloadNotice(payload, fallbackTitle = "Notice") {
-        if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
-        const notice = typeof payload.notice === "string" ? payload.notice.trim() : "";
-        if (!notice && !payload.truncated) return false;
+    function validateDropdownFilters() {
+        const checks = [
+            { key: "username", label: "1. Username" },
+            { key: "product", label: "2. Product" },
+            { key: "supplier", label: "3. Supplier" },
+            { key: "category", label: "4. Category" },
+            { key: "brand", label: "5. Brand" },
+            { key: "location", label: "6. Location" }
+        ];
 
-        hideCommonWaiting();
-        const message = notice
-            || `Showing first ${payload.maxRows ?? ""} of ${payload.totalCount ?? ""} records. Apply filters to narrow results.`;
-        const alertType = payload.alertType || "info";
-        const title = payload.truncated ? "Result Limit Notice" : fallbackTitle;
-        await showPopupAlert(message, alertType, title);
-        return true;
+        const missing = checks
+            .filter(({ key }) => !(dd[key]?.getValues?.() ?? []).length)
+            .map(({ label }) => label);
+
+        const dateVal = dateEl?.value?.trim() || "";
+        if (!dateVal) {
+            missing.push("7. Date");
+        } else if (dateVal === "custom") {
+            if (!dateFromEl?.value) missing.push("7. Date (From)");
+            if (!dateToEl?.value) missing.push("7. Date (To)");
+        }
+
+        if (!statusEl?.value?.trim()) {
+            missing.push("8. Status");
+        }
+
+        if (!missing.length) return true;
+
+        showPopupAlert(
+            `Please select the following before searching:\n• ${missing.join("\n• ")}`,
+            "warning",
+            "Required Filters"
+        );
+        return false;
     }
 
     function syncCustomDateVisibility() {
@@ -169,7 +184,131 @@
         applySelectState(statusEl, false);
     }
 
-    function buildDropdownIndex(rows) {
+    function extractUsernameTree(payload) {
+        if (!payload || typeof payload !== "object") return { Username: {} };
+        if (payload.Username && typeof payload.Username === "object") return payload;
+        if (payload.rows && typeof payload.rows === "object" && !Array.isArray(payload.rows) && payload.rows.Username) {
+            return payload.rows;
+        }
+        if (payload.data?.Username && typeof payload.data.Username === "object") return payload.data;
+        if (payload.data?.rows?.Username && typeof payload.data.rows.Username === "object") return payload.data.rows;
+        if (payload.dropdownTree?.Username && typeof payload.dropdownTree.Username === "object") return payload.dropdownTree;
+        if (payload.result?.Username && typeof payload.result.Username === "object") return payload.result;
+        return { Username: {} };
+    }
+
+    function buildDropdownIndexFromTree(payload) {
+        const userTree = payload?.Username && typeof payload.Username === "object" ? payload.Username : {};
+        const usernameSet = new Set();
+        const u2p = new Map();
+        const p2s = new Map();
+        const s2c = new Map();
+        const c2b = new Map();
+        const b2l = new Map();
+
+        const upSet = new Map();
+        const upsSet = new Map();
+        const upscSet = new Map();
+        const upscbSet = new Map();
+
+        const ids = {
+            username: new Map(),
+            product: new Map(),
+            supplier: new Map(),
+            category: new Map(),
+            brand: new Map(),
+            location: new Map()
+        };
+
+        const addEdge = (map, key, val) => {
+            let bucket = map.get(key);
+            if (!bucket) {
+                bucket = new Set();
+                map.set(key, bucket);
+            }
+            bucket.add(val);
+        };
+
+        const saveId = (levelMap, label, node) => {
+            const rawId = node && typeof node === "object" ? node.id : null;
+            if (rawId != null && Number(rawId) > 0) levelMap.set(label, Number(rawId));
+        };
+
+        for (const [username, uNode] of Object.entries(userTree)) {
+            const productsObj = uNode?.children && typeof uNode.children === "object" ? uNode.children : uNode;
+            if (!productsObj || typeof productsObj !== "object") continue;
+            usernameSet.add(username);
+            saveId(ids.username, username, uNode);
+
+            for (const [productName, pNode] of Object.entries(productsObj)) {
+                const suppliersObj = pNode?.children && typeof pNode.children === "object" ? pNode.children : pNode;
+                if (!suppliersObj || typeof suppliersObj !== "object") continue;
+                saveId(ids.product, productName, pNode);
+                addEdge(u2p, username, productName);
+
+                for (const [supplierName, sNode] of Object.entries(suppliersObj)) {
+                    const categoriesObj = sNode?.children && typeof sNode.children === "object" ? sNode.children : sNode;
+                    if (!categoriesObj || typeof categoriesObj !== "object") continue;
+                    saveId(ids.supplier, supplierName, sNode);
+                    addEdge(p2s, productName, supplierName);
+                    addEdge(upSet, `${username}\0${productName}`, supplierName);
+
+                    for (const [categoryName, cNode] of Object.entries(categoriesObj)) {
+                        const brandsObj = cNode?.children && typeof cNode.children === "object" ? cNode.children : cNode;
+                        if (!brandsObj || typeof brandsObj !== "object") continue;
+                        saveId(ids.category, categoryName, cNode);
+                        addEdge(s2c, supplierName, categoryName);
+                        addEdge(upsSet, `${username}\0${productName}\0${supplierName}`, categoryName);
+
+                        for (const [brandName, bNode] of Object.entries(brandsObj)) {
+                            const locations = Array.isArray(bNode)
+                                ? bNode
+                                : (Array.isArray(bNode?.children) ? bNode.children : (Array.isArray(bNode?.locations) ? bNode.locations : []));
+                            saveId(ids.brand, brandName, bNode);
+                            addEdge(c2b, categoryName, brandName);
+                            const upscKey = `${username}\0${productName}\0${supplierName}\0${categoryName}`;
+                            addEdge(upscSet, upscKey, brandName);
+
+                            const upscbKey = `${upscKey}\0${brandName}`;
+                            for (const item of locations) {
+                                const loc = typeof item === "string" ? item : item?.label;
+                                if (!loc) continue;
+                                if (item && typeof item === "object") saveId(ids.location, loc, item);
+                                addEdge(b2l, brandName, loc);
+                                addEdge(upscbSet, upscbKey, loc);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        const toArr = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+        const collect = (map, prefixes) => {
+            const out = new Set();
+            for (const prefix of prefixes) {
+                for (const item of map.get(prefix) ?? []) out.add(item);
+            }
+            return Array.from(out);
+        };
+
+        return {
+            Username: Array.from(usernameSet),
+            ids,
+            byUsername: u2p,
+            byProduct: p2s,
+            bySupplier: s2c,
+            byCategory: c2b,
+            byBrand: b2l,
+            getProducts: (uList) => collect(u2p, toArr(uList)),
+            getSuppliers: (uList, pList) => collect(upSet, toArr(uList).flatMap((u) => toArr(pList).map((p) => `${u}\0${p}`))),
+            getCategories: (uList, pList, sList) => collect(upsSet, toArr(uList).flatMap((u) => toArr(pList).flatMap((p) => toArr(sList).map((s) => `${u}\0${p}\0${s}`)))),
+            getBrands: (uList, pList, sList, cList) => collect(upscSet, toArr(uList).flatMap((u) => toArr(pList).flatMap((p) => toArr(sList).flatMap((s) => toArr(cList).map((c) => `${u}\0${p}\0${s}\0${c}`))))),
+            getLocations: (uList, pList, sList, cList, bList) => collect(upscbSet, toArr(uList).flatMap((u) => toArr(pList).flatMap((p) => toArr(sList).flatMap((s) => toArr(cList).flatMap((c) => toArr(bList).map((b) => `${u}\0${p}\0${s}\0${c}\0${b}`))))))
+        };
+    }
+
+    function buildDropdownIndexFromRows(rows) {
         const ids = {
             username: new Map(),
             product: new Map(),
@@ -179,74 +318,67 @@
             location: new Map()
         };
         const users = new Set();
+        const u2p = new Map();
+        const p2s = new Map();
+        const s2c = new Map();
+        const c2b = new Map();
+        const b2l = new Map();
+
+        const addEdge = (map, key, val) => {
+            if (!key || !val) return;
+            let set = map.get(key);
+            if (!set) { set = new Set(); map.set(key, set); }
+            set.add(val);
+        };
 
         for (const r of rows) {
             const uLabel = String(r.username ?? "").trim();
-            if (uLabel) {
-                users.add(uLabel);
-                if (Number(r.userId) > 0) ids.username.set(uLabel, Number(r.userId));
-            }
             const pLabel = String(r.productName ?? "").trim();
-            if (pLabel && Number(r.productId) > 0) ids.product.set(pLabel, Number(r.productId));
             const sLabel = String(r.supplierName ?? "").trim();
-            if (sLabel && Number(r.supplierId) > 0) ids.supplier.set(sLabel, Number(r.supplierId));
             const cLabel = String(r.categoryName ?? "").trim();
-            if (cLabel && Number(r.categoryId) > 0) ids.category.set(cLabel, Number(r.categoryId));
             const bLabel = String(r.brandName ?? "").trim();
-            if (bLabel && Number(r.brandId) > 0) ids.brand.set(bLabel, Number(r.brandId));
             const lLabel = String(r.locationLabel ?? "").trim();
+
+            if (uLabel) { users.add(uLabel); if (Number(r.userId) > 0) ids.username.set(uLabel, Number(r.userId)); }
+            if (pLabel && Number(r.productId) > 0) ids.product.set(pLabel, Number(r.productId));
+            if (sLabel && Number(r.supplierId) > 0) ids.supplier.set(sLabel, Number(r.supplierId));
+            if (cLabel && Number(r.categoryId) > 0) ids.category.set(cLabel, Number(r.categoryId));
+            if (bLabel && Number(r.brandId) > 0) ids.brand.set(bLabel, Number(r.brandId));
             if (lLabel && Number(r.locationId) > 0) ids.location.set(lLabel, Number(r.locationId));
+
+            addEdge(u2p, uLabel, pLabel);
+            addEdge(p2s, pLabel, sLabel);
+            addEdge(s2c, sLabel, cLabel);
+            addEdge(c2b, cLabel, bLabel);
+            addEdge(b2l, bLabel, lLabel);
         }
 
-        const filterRows = (predicate) => rows.filter(predicate);
         const collectLabels = (subset, key) => Array.from(
             new Set(subset.map((r) => String(r[key] ?? "").trim()).filter(Boolean))
         );
 
         return {
-            usernames: Array.from(users),
+            Username: Array.from(users),
             ids,
-            getProducts: (uList) => {
-                if (!uList.length) return [];
-                return collectLabels(filterRows((r) => uList.includes(String(r.username ?? ""))), "productName");
-            },
-            getSuppliers: (uList, pList) => {
-                if (!uList.length || !pList.length) return [];
-                return collectLabels(filterRows((r) =>
-                    uList.includes(String(r.username ?? "")) && pList.includes(String(r.productName ?? ""))
-                ), "supplierName");
-            },
-            getCategories: (uList, pList, sList) => {
-                if (!uList.length || !pList.length || !sList.length) return [];
-                return collectLabels(filterRows((r) =>
-                    uList.includes(String(r.username ?? ""))
-                    && pList.includes(String(r.productName ?? ""))
-                    && sList.includes(String(r.supplierName ?? ""))
-                ), "categoryName");
-            },
-            getBrands: (uList, pList, sList, cList) => {
-                if (!uList.length || !pList.length || !sList.length || !cList.length) return [];
-                return collectLabels(filterRows((r) =>
-                    uList.includes(String(r.username ?? ""))
-                    && pList.includes(String(r.productName ?? ""))
-                    && sList.includes(String(r.supplierName ?? ""))
-                    && cList.includes(String(r.categoryName ?? ""))
-                ), "brandName");
-            },
-            getLocations: (uList, pList, sList, cList, bList) => {
-                if (!uList.length || !pList.length || !sList.length || !cList.length || !bList.length) return [];
-                return collectLabels(filterRows((r) =>
-                    uList.includes(String(r.username ?? ""))
-                    && pList.includes(String(r.productName ?? ""))
-                    && sList.includes(String(r.supplierName ?? ""))
-                    && cList.includes(String(r.categoryName ?? ""))
-                    && bList.includes(String(r.brandName ?? ""))
-                ), "locationLabel");
-            }
+            byUsername: u2p,
+            byProduct: p2s,
+            bySupplier: s2c,
+            byCategory: c2b,
+            byBrand: b2l,
+            getProducts: (uList) => !uList.length ? []
+                : collectLabels(rows.filter((r) => uList.includes(String(r.username ?? ""))), "productName"),
+            getSuppliers: (uList, pList) => (!uList.length || !pList.length) ? []
+                : collectLabels(rows.filter((r) => uList.includes(String(r.username ?? "")) && pList.includes(String(r.productName ?? ""))), "supplierName"),
+            getCategories: (uList, pList, sList) => (!uList.length || !pList.length || !sList.length) ? []
+                : collectLabels(rows.filter((r) => uList.includes(String(r.username ?? "")) && pList.includes(String(r.productName ?? "")) && sList.includes(String(r.supplierName ?? ""))), "categoryName"),
+            getBrands: (uList, pList, sList, cList) => (!uList.length || !pList.length || !sList.length || !cList.length) ? []
+                : collectLabels(rows.filter((r) => uList.includes(String(r.username ?? "")) && pList.includes(String(r.productName ?? "")) && sList.includes(String(r.supplierName ?? "")) && cList.includes(String(r.categoryName ?? ""))), "brandName"),
+            getLocations: (uList, pList, sList, cList, bList) => (!uList.length || !pList.length || !sList.length || !cList.length || !bList.length) ? []
+                : collectLabels(rows.filter((r) => uList.includes(String(r.username ?? "")) && pList.includes(String(r.productName ?? "")) && sList.includes(String(r.supplierName ?? "")) && cList.includes(String(r.categoryName ?? "")) && bList.includes(String(r.brandName ?? ""))), "locationLabel")
         };
     }
 
-    const toOptions = (values) => values.map((v) => ({ value: v, label: v }));
+    const toOptions = (values) => (Array.isArray(values) ? values : []).map((v) => ({ value: v, label: v }));
 
     function setDropdownEnabled(key, inst, enabled, placeholder) {
         const container = document.getElementById(ddContainers[key]);
@@ -263,6 +395,34 @@
         }
     }
 
+    function clearDropdownTagState(key) {
+        const host = document.getElementById(ddContainers[key]);
+        if (!host) return;
+        for (const attr of ddAttrs[key] || []) host.removeAttribute(attr);
+    }
+
+    function setTagAttr(host, attr, list) {
+        if (!host) return;
+        const items = toList(list);
+        if (!items.length) host.removeAttribute(attr);
+        else host.setAttribute(attr, `[${items.join(", ")}]`);
+    }
+
+    function syncTag(key, attr, values, map) {
+        const host = document.getElementById(ddContainers[key]);
+        if (!host || !dropdownIndex) return;
+        const list = toList(values);
+        if (!list.length) {
+            clearDropdownTagState(key);
+            return;
+        }
+        setTagAttr(host, "data-options", list);
+        if (attr && map) {
+            const mapped = Array.from(new Set(list.flatMap((v) => toList(map.get(v)))));
+            setTagAttr(host, attr, mapped);
+        }
+    }
+
     function disableAndClearFrom(keys) {
         const labels = {
             product: "-- Select Product --",
@@ -273,20 +433,23 @@
         };
         for (const k of keys) {
             setDropdownEnabled(k, dd[k], false, labels[k]);
+            clearDropdownTagState(k);
         }
         syncDateAndStatusState();
     }
 
     function cascadeFromUsername() {
-        const u = dd.username?.getValues() ?? [];
-        if (!u.length || !dropdownIndex) {
+        const selectedUsers = dd.username?.getValues() ?? [];
+        syncTag("username", "data-username-product", selectedUsers, dropdownIndex?.byUsername);
+        if (!selectedUsers.length || !dropdownIndex) {
             disableAndClearFrom(["product", "supplier", "category", "brand", "location"]);
             return;
         }
-        const products = dropdownIndex.getProducts(u);
-        const prev = (dd.product?.getValues() ?? []).filter((x) => products.includes(x));
+        const products = dropdownIndex.getProducts(selectedUsers);
+        const prevProducts = (dd.product?.getValues() ?? []).filter((p) => products.includes(p));
         setDropdownEnabled("product", dd.product, products.length > 0, "-- Select Product --");
-        dd.product.setItems(toOptions(products), prev);
+        dd.product.setItems(toOptions(products), prevProducts);
+        syncTag("product", "data-product-supplier", products, dropdownIndex.byProduct);
         cascadeFromProduct();
     }
 
@@ -298,9 +461,10 @@
             return;
         }
         const suppliers = dropdownIndex.getSuppliers(u, p);
-        const prev = (dd.supplier?.getValues() ?? []).filter((x) => suppliers.includes(x));
+        const prev = (dd.supplier?.getValues() ?? []).filter((s) => suppliers.includes(s));
         setDropdownEnabled("supplier", dd.supplier, suppliers.length > 0, "-- Select Supplier --");
         dd.supplier.setItems(toOptions(suppliers), prev);
+        syncTag("supplier", "data-supplier-category", suppliers, dropdownIndex.bySupplier);
         cascadeFromSupplier();
     }
 
@@ -313,9 +477,10 @@
             return;
         }
         const categories = dropdownIndex.getCategories(u, p, s);
-        const prev = (dd.category?.getValues() ?? []).filter((x) => categories.includes(x));
+        const prev = (dd.category?.getValues() ?? []).filter((c) => categories.includes(c));
         setDropdownEnabled("category", dd.category, categories.length > 0, "-- Select Category --");
         dd.category.setItems(toOptions(categories), prev);
+        syncTag("category", "data-category-brand", categories, dropdownIndex.byCategory);
         cascadeFromCategory();
     }
 
@@ -329,9 +494,10 @@
             return;
         }
         const brands = dropdownIndex.getBrands(u, p, s, c);
-        const prev = (dd.brand?.getValues() ?? []).filter((x) => brands.includes(x));
+        const prev = (dd.brand?.getValues() ?? []).filter((b) => brands.includes(b));
         setDropdownEnabled("brand", dd.brand, brands.length > 0, "-- Select Brand --");
         dd.brand.setItems(toOptions(brands), prev);
+        syncTag("brand", "data-brand-location", brands, dropdownIndex.byBrand);
         cascadeFromBrand();
     }
 
@@ -346,9 +512,10 @@
             return;
         }
         const locations = dropdownIndex.getLocations(u, p, s, c, b);
-        const prev = (dd.location?.getValues() ?? []).filter((x) => locations.includes(x));
+        const prev = (dd.location?.getValues() ?? []).filter((l) => locations.includes(l));
         setDropdownEnabled("location", dd.location, locations.length > 0, "-- Select Location --");
         dd.location.setItems(toOptions(locations), prev);
+        syncTag("location", null, locations, null);
         syncDateAndStatusState();
     }
 
@@ -360,7 +527,10 @@
             ["supplier", "suSupplier", "-- Select Supplier --", "Search supplier...", cascadeFromSupplier],
             ["category", "suCategory", "-- Select Category --", "Search category...", cascadeFromCategory],
             ["brand", "suBrand", "-- Select Brand --", "Search brand...", cascadeFromBrand],
-            ["location", "suLocation", "-- Select Location --", "Search location...", syncDateAndStatusState]
+            ["location", "suLocation", "-- Select Location --", "Search location...", () => {
+                syncTag("location", null, dd.location?.getValues() ?? [], null);
+                syncDateAndStatusState();
+            }]
         ];
         for (const [key, id, placeholder, searchPlaceholder, onChange] of defs) {
             dd[key] = window.CmartDropdown.create({
@@ -388,14 +558,24 @@
                 return;
             }
             const payload = res.ok ? await res.json() : {};
-            initRows = unwrapRows(payload);
-            dropdownIndex = buildDropdownIndex(initRows);
+            dropdownTree = extractUsernameTree(payload);
+            const hasTreeUsers = dropdownTree && typeof dropdownTree.Username === "object"
+                && Object.keys(dropdownTree.Username).length > 0;
 
-            dd.username?.setItems(toOptions(dropdownIndex.usernames), []);
+            dropdownIndex = hasTreeUsers
+                ? buildDropdownIndexFromTree(dropdownTree)
+                : buildDropdownIndexFromRows(unwrapRows(payload));
+
+            Object.keys(ddContainers).forEach(clearDropdownTagState);
+            setTagAttr(document.getElementById(ddContainers.username), "data-options", dropdownIndex.Username);
+            dd.username?.setItems(toOptions(dropdownIndex.Username), []);
             cascadeFromUsername();
+            syncDateAndStatusState();
 
             if (loadHint) {
-                loadHint.textContent = `${dropdownIndex.usernames.length} users loaded`;
+                loadHint.textContent = dropdownIndex.Username.length
+                    ? `${dropdownIndex.Username.length} users loaded`
+                    : "0 users loaded";
             }
             await handlePayloadNotice(payload, "Dropdown Notice");
         } catch (err) {
@@ -419,29 +599,6 @@
         return out;
     }
 
-    function resolveDateRange() {
-        const mode = dateEl?.value || "";
-        const now = new Date();
-        const todayStr = formatLocalDate(now);
-
-        if (mode === "daily") return { startDate: todayStr, endDate: todayStr };
-        if (mode === "weekly") {
-            const start = new Date(now);
-            start.setDate(now.getDate() - 6);
-            return { startDate: formatLocalDate(start), endDate: todayStr };
-        }
-        if (mode === "monthly") {
-            const start = new Date(now.getFullYear(), now.getMonth(), 1);
-            return { startDate: formatLocalDate(start), endDate: todayStr };
-        }
-        if (mode === "custom") {
-            const from = dateFromEl?.value || "";
-            const to = dateToEl?.value || from;
-            return { startDate: from, endDate: to };
-        }
-        return { startDate: "", endDate: "" };
-    }
-
     function buildFilterParams() {
         const qs = new URLSearchParams();
         const userIds = selectedIds("username", dd.username?.getValues());
@@ -458,24 +615,16 @@
         if (brandIds.length) qs.set("brandId", brandIds.join(","));
         if (locationIds.length) qs.set("locationId", locationIds.join(","));
 
-        const { startDate, endDate } = resolveDateRange();
+        const { startDate, endDate } = resolveDateRange(dateEl?.value, dateFromEl?.value, dateToEl?.value);
         if (startDate) qs.set("start_date", startDate);
         if (endDate) qs.set("end_date", endDate);
         if (statusEl?.value) qs.set("status", statusEl.value);
         return qs;
     }
 
-    function averageNumericColumn(rows, key, decimals = 2, suffix = "%") {
-        const list = Array.isArray(rows) ? rows : [];
-        if (!list.length) return "";
-        const sum = list.reduce((acc, r) => acc + toNum(r?.[key]), 0);
-        return `${(sum / list.length).toFixed(decimals)}${suffix}`;
-    }
-
     function renderMainTableFooter(rows) {
-        const renderFooterFn = window.CmartCommon?.renderTableSummaryFooter || window.renderTableSummaryFooter;
-        if (typeof renderFooterFn !== "function") return;
-        renderFooterFn({
+        if (typeof common.renderTableSummaryFooter !== "function") return;
+        common.renderTableSummaryFooter({
             table: mainTable,
             tfoot: mainFoot,
             rows,
@@ -512,9 +661,8 @@
             </tr>`).join("");
 
         const tempFoot = document.createElement("tfoot");
-        const renderFooterFn = window.CmartCommon?.renderTableSummaryFooter || window.renderTableSummaryFooter;
-        if (typeof renderFooterFn === "function") {
-            renderFooterFn({
+        if (typeof common.renderTableSummaryFooter === "function") {
+            common.renderTableSummaryFooter({
                 tfoot: tempFoot,
                 rows: batches,
                 columns: [
@@ -556,10 +704,11 @@
 
     function renderMainTable(rows) {
         const list = Array.isArray(rows) ? rows : [];
+        allRows = list;
         renderMainTableFooter(list);
         if (!mainTable || !mainBody) return;
 
-        if (typeof window.attachTableSortAndPagination === "function") {
+        if (typeof common.attachTableSortAndPagination === "function") {
             const renderRow = (r) => {
                 const uid = String(r.userId ?? "");
                 const active = String(r.status).toLowerCase() === "active";
@@ -594,7 +743,7 @@
             };
 
             if (!mainTableCtrl) {
-                mainTableCtrl = window.attachTableSortAndPagination({
+                mainTableCtrl = common.attachTableSortAndPagination({
                     table: mainTable,
                     tbody: mainBody,
                     pagerEl,
@@ -608,18 +757,12 @@
             } else {
                 mainTableCtrl.setRows(list);
             }
-            return;
-        }
-
-        if (!list.length) {
-            mainBody.innerHTML = `<tr><td colspan="4" class="su-empty">No username sale records found.</td></tr>`;
         }
     }
 
     function renderModalTableFooter(rows) {
-        const renderFooterFn = window.CmartCommon?.renderTableSummaryFooter || window.renderTableSummaryFooter;
-        if (typeof renderFooterFn !== "function") return;
-        renderFooterFn({
+        if (typeof common.renderTableSummaryFooter !== "function") return;
+        common.renderTableSummaryFooter({
             table: modalTable,
             tfoot: modalFoot,
             rows,
@@ -648,7 +791,7 @@
         renderModalTableFooter(list);
         if (!modalTable || !modalBody) return;
 
-        if (typeof window.attachTableSortAndPagination === "function") {
+        if (typeof common.attachTableSortAndPagination === "function") {
             const renderRow = (p, idx) => {
                 const tr = document.createElement("tr");
                 tr.innerHTML = `
@@ -671,7 +814,7 @@
             };
 
             if (!modalTableCtrl) {
-                modalTableCtrl = window.attachTableSortAndPagination({
+                modalTableCtrl = common.attachTableSortAndPagination({
                     table: modalTable,
                     tbody: modalBody,
                     pagerEl: modalPagerEl,
@@ -685,11 +828,6 @@
             } else {
                 modalTableCtrl.setRows(list);
             }
-            return;
-        }
-
-        if (!list.length) {
-            modalBody.innerHTML = `<tr><td colspan="14" class="su-empty">No products found for this batch.</td></tr>`;
         }
     }
 
@@ -717,15 +855,14 @@
             showPopupAlert("No QR images available to print for this batch.", "info", "Print QR");
             return;
         }
-        const mapFn = window.CmartCommon?.mapBatchProductsToItems || window.mapBatchProductsToItems;
-        const printFn = window.CmartCommon?.openQrPrintWindow || window.openQrPrintWindow;
-        const items = typeof mapFn === "function" ? mapFn(modalProductsCache, activeModalBatchId) : modalProductsCache;
-        if (typeof printFn === "function") printFn(activeModalBatchId, items);
+        const items = typeof common.mapBatchProductsToItems === "function"
+            ? common.mapBatchProductsToItems(modalProductsCache, activeModalBatchId)
+            : modalProductsCache;
+        if (typeof common.openQrPrintWindow === "function") common.openQrPrintWindow(activeModalBatchId, items);
     }
 
     function printSingleQrSheet() {
-        if (!activeSingleQrItem) return;
-        const printFn = window.CmartCommon?.openQrPrintWindow || window.openQrPrintWindow;
+        if (!activeSingleQrItem || typeof common.openQrPrintWindow !== "function") return;
         const item = {
             index: 1,
             batchId: activeSingleQrItem.batchId || activeModalBatchId,
@@ -735,7 +872,7 @@
             saleAmount: activeSingleQrItem.saleAmount ?? 0,
             imgSrc: activeSingleQrItem.qrImageBase64 || ""
         };
-        if (typeof printFn === "function") printFn(item.qrCode, [item]);
+        common.openQrPrintWindow(item.qrCode, [item]);
     }
 
     function renderUsernameGraph(rows) {
@@ -746,7 +883,6 @@
 
         const list = Array.isArray(rows) ? rows : [];
         lastSearchRows = list;
-
         if (!list.length) {
             card.style.display = "none";
             if (suChart) { suChart.destroy(); suChart = null; }
@@ -757,8 +893,8 @@
         const normalized = list.map((r) => ({
             username: String(r.username ?? "-"),
             sale: toNum(r.sale),
-            purchase: toNum(r.purchaseAmount ?? r.purchase_amount),
-            profitLoss: toNum(r.profitLoss ?? r.profit_loss),
+            purchase: toNum(r.purchaseAmount),
+            profitLoss: toNum(r.profitLoss),
             profitPct: toNum(r.profitPercent),
             discMrp: toNum(r.discountPercent),
             discBatch: toNum(r.discountPercentOnBatch)
@@ -782,24 +918,24 @@
                 ? `${normalized.length} MPOS user(s) — showing Profit & Discount (%) for top ${plotRows.length}`
                 : `${normalized.length} MPOS user(s) — showing Sale & Profit/Loss for top ${plotRows.length}`;
         }
-
         canvas.style.minWidth = `${Math.max(680, plotRows.length * 110)}px`;
         if (typeof Chart === "undefined") return;
 
-        const amountDatasets = [
-            { label: "Sale Amt (₹)", data: plotRows.map((x) => x.sale), backgroundColor: "#2563eb", yAxisID: "yAmt" },
-            { label: "Profit / Loss (₹)", data: plotRows.map((x) => x.profitLoss), backgroundColor: plotRows.map((x) => (x.profitLoss >= 0 ? "#16a34a" : "#dc2626")), yAxisID: "yAmt" }
-        ];
-        const marginDatasets = [
-            { label: "Profit (%)", data: plotRows.map((x) => x.profitPct), backgroundColor: "#f59e0b", yAxisID: "yPct" },
-            { label: "Discount (%) On MRP", data: plotRows.map((x) => x.discMrp), backgroundColor: "#ec4899", yAxisID: "yPct" },
-            { label: "Discount (%) On Batch", data: plotRows.map((x) => x.discBatch), backgroundColor: "#fb7185", yAxisID: "yPct" }
-        ];
+        const datasets = isMarginMode
+            ? [
+                { label: "Profit (%)", data: plotRows.map((x) => x.profitPct), backgroundColor: "#f59e0b", yAxisID: "yPct" },
+                { label: "Discount (%) On MRP", data: plotRows.map((x) => x.discMrp), backgroundColor: "#ec4899", yAxisID: "yPct" },
+                { label: "Discount (%) On Batch", data: plotRows.map((x) => x.discBatch), backgroundColor: "#fb7185", yAxisID: "yPct" }
+            ]
+            : [
+                { label: "Sale Amt (₹)", data: plotRows.map((x) => x.sale), backgroundColor: "#2563eb", yAxisID: "yAmt" },
+                { label: "Profit / Loss (₹)", data: plotRows.map((x) => x.profitLoss), backgroundColor: plotRows.map((x) => (x.profitLoss >= 0 ? "#16a34a" : "#dc2626")), yAxisID: "yAmt" }
+            ];
 
         if (suChart) suChart.destroy();
         suChart = new Chart(canvas.getContext("2d"), {
             type: "bar",
-            data: { labels: plotRows.map((x) => x.username), datasets: isMarginMode ? marginDatasets : amountDatasets },
+            data: { labels: plotRows.map((x) => x.username), datasets },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
@@ -814,6 +950,7 @@
     }
 
     async function searchSales() {
+        if (!validateDropdownFilters()) return;
         expandedBatchesByUser.clear();
         renderMainTableFooter([]);
         if (pagerEl) { pagerEl.innerHTML = ""; pagerEl.style.display = "none"; }
@@ -821,8 +958,7 @@
         showCommonWaiting("Searching username sale records...");
         try {
             const qs = buildFilterParams();
-            const url = qs.toString() ? `/api/sale/username/search?${qs.toString()}` : "/api/sale/username/search";
-            const res = await fetch(url, { credentials: "same-origin" });
+            const res = await fetch(qs.toString() ? `/api/sale/username/search?${qs.toString()}` : "/api/sale/username/search", { credentials: "same-origin" });
             if (res.status === 401 || res.redirected) { window.location.href = "/"; return; }
             const payload = res.ok ? await res.json() : {};
             const safeRows = unwrapRows(payload);
@@ -839,6 +975,120 @@
         } finally {
             hideCommonWaiting();
         }
+    }
+
+    async function handleSaleClick(link) {
+        const userId = link.dataset.userId || "";
+        const username = link.dataset.username || "";
+        if (!userId) return;
+
+        let rows = [];
+        let noticePayload = null;
+        let requestFailed = false;
+
+        showCommonWaiting("Loading bill details...");
+        try {
+            const qs = buildFilterParams();
+            qs.delete("userId");
+            const res = await fetch(`/api/sale/username/${encodeURIComponent(userId)}/bills${qs.toString() ? "?" + qs.toString() : ""}`, { credentials: "same-origin" });
+            if (res.status === 401 || res.redirected) { window.location.href = "/"; return; }
+            if (!res.ok) requestFailed = true;
+            else {
+                const data = await res.json().catch(() => ({}));
+                rows = unwrapRows(data);
+                if (data && !Array.isArray(data) && data.notice) noticePayload = data;
+            }
+        } catch (err) {
+            console.error("Failed to fetch username bills:", err);
+            requestFailed = true;
+            noticePayload = { notice: "Unable to load bill details right now.", alertType: "info" };
+        } finally {
+            hideCommonWaiting();
+        }
+
+        if (!rows.length) {
+            if (noticePayload) await handlePayloadNotice(noticePayload, "Bill Notice");
+            else await showPopupAlert(requestFailed ? "Bill details endpoint is not available." : "No bill records found.", "info", "Bill Details");
+            return;
+        }
+
+        if (typeof common.removeOverlay === "function") common.removeOverlay("suSaleBillModal");
+        else document.getElementById("suSaleBillModal")?.remove();
+
+        const billCache = new Map();
+        const totalSale = rows.reduce((s, r) => s + toNum(r.saleAmount), 0);
+        const rowsHtml = rows.map((r, i) => {
+            const billNo = String(r.billNo ?? (i + 1)).trim();
+            const rowUser = r.username ?? username ?? "-";
+            const rowProduct = r.productName ?? "-";
+            const imgSrc = resolveBillImageSrc(r);
+            const key = String(i);
+            billCache.set(key, { billNo, username: rowUser, productName: rowProduct, imgSrc });
+            return `
+                <tr>
+                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;">
+                        <a href="javascript:void(0)" class="su-bill-link" data-bill-key="${escapeHtml(key)}" style="color:#2563eb;font-weight:700;text-decoration:underline;">${escapeHtml(billNo)}</a>
+                    </td>
+                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(rowUser)}</td>
+                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(rowProduct)}</td>
+                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${toNum(r.mrp).toFixed(2)}</td>
+                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${toNum(r.saleAmount).toFixed(2)}</td>
+                </tr>`;
+        }).join("");
+
+        const backdrop = document.createElement("div");
+        backdrop.id = "suSaleBillModal";
+        backdrop.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.58);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px;";
+        backdrop.innerHTML = `
+            <div style="background:#fff;color:#0f172a;width:100%;max-width:820px;border-radius:10px;padding:20px;box-shadow:0 18px 40px rgba(0,0,0,0.3);max-height:88vh;display:flex;flex-direction:column;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                    <h3 style="margin:0;font-size:18px;font-weight:700;">Bills — ${escapeHtml(username)}</h3>
+                    <button type="button" id="suBillCloseTop" style="border:none;background:#e2e8f0;color:#0f172a;border-radius:6px;padding:6px 12px;font-weight:700;cursor:pointer;">✕</button>
+                </div>
+                <div style="overflow:auto;border:1px solid #cbd5e1;border-radius:8px;">
+                    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                        <thead style="background:#0f172a;color:#fff;position:sticky;top:0;">
+                            <tr>
+                                <th style="padding:9px;text-align:left;">Bill No</th>
+                                <th style="padding:9px;text-align:left;">Username</th>
+                                <th style="padding:9px;text-align:left;">Product Name</th>
+                                <th style="padding:9px;text-align:right;">MRP</th>
+                                <th style="padding:9px;text-align:right;">Sale Amt</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                        <tfoot style="background:#f1f5f9;font-weight:700;">
+                            <tr>
+                                <td colspan="4" style="padding:10px;text-align:right;">Total</td>
+                                <td style="padding:10px;text-align:right;">₹${totalSale.toFixed(2)}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                <div style="display:flex;justify-content:flex-end;margin-top:14px;">
+                    <button type="button" id="suBillCloseBottom" style="background:#e2e8f0;color:#0f172a;border:none;border-radius:6px;padding:9px 16px;font-weight:600;cursor:pointer;">Close</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(backdrop);
+        const close = () => backdrop.remove();
+        backdrop.querySelector("#suBillCloseTop")?.addEventListener("click", close);
+        backdrop.querySelector("#suBillCloseBottom")?.addEventListener("click", close);
+        backdrop.addEventListener("click", (e) => { if (e.target === backdrop) close(); });
+        backdrop.querySelector("tbody")?.addEventListener("click", (e) => {
+            const billLink = e.target.closest(".su-bill-link");
+            if (!billLink) return;
+            const meta = billCache.get(billLink.dataset.billKey || "");
+            if (meta) {
+                openBillImagePrintModal({
+                    modalId: "suBillImageModal",
+                    billNo: meta.billNo,
+                    username: meta.username,
+                    productName: meta.productName,
+                    imgSrc: meta.imgSrc
+                });
+            }
+        });
     }
 
     async function toggleBatchSubTable(btn) {
@@ -866,8 +1116,7 @@
         try {
             const qs = buildFilterParams();
             qs.delete("userId");
-            const url = `/api/sale/username/${encodeURIComponent(userId)}/batches${qs.toString() ? "?" + qs.toString() : ""}`;
-            const res = await fetch(url, { credentials: "same-origin" });
+            const res = await fetch(`/api/sale/username/${encodeURIComponent(userId)}/batches${qs.toString() ? "?" + qs.toString() : ""}`, { credentials: "same-origin" });
             const payload = res.ok ? await res.json() : {};
             const batches = unwrapRows(payload);
             if (!batches.length) {
@@ -922,6 +1171,8 @@
     resetBtn?.addEventListener("click", () => {
         dd.username?.setValues([], true);
         cascadeFromUsername();
+        Object.keys(ddContainers).forEach(clearDropdownTagState);
+        setTagAttr(document.getElementById(ddContainers.username), "data-options", dropdownIndex?.Username || []);
         if (dateEl) dateEl.value = "";
         if (dateFromEl) dateFromEl.value = "";
         if (dateToEl) dateToEl.value = "";
@@ -947,6 +1198,8 @@
     });
 
     mainBody?.addEventListener("click", (e) => {
+        const saleLink = e.target.closest(".su-sale-link");
+        if (saleLink) { handleSaleClick(saleLink); return; }
         const expBtn = e.target.closest(".su-expand-btn");
         if (expBtn) { toggleBatchSubTable(expBtn); return; }
         const batchLink = e.target.closest(".su-batch-link");

@@ -119,5 +119,20 @@ public class Common {
         return out;
     }
 
+    public static int toInt(Map<String, Object> cfg, String key) {
+        if (cfg == null || !cfg.containsKey(key) || cfg.get(key) == null) {
+            throw new IllegalStateException("Missing required config key: " + key);
+        }
+        Object val = cfg.get(key);
+        if (val instanceof Number n) {
+            return n.intValue();
+        }
+        try {
+            return Integer.parseInt(val.toString().trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalStateException("Invalid integer config value for " + key + ": " + val, e);
+        }
+    }
+
 
 }
