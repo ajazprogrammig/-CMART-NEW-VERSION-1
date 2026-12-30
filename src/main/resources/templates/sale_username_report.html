@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Username Wise Sale Report - C-Mart</title>
-    <link rel="stylesheet" href="/css/sale_username_report.css">
+    <link rel="stylesheet" href="/css/sale_username_report.css?v=2">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
 </head>
 <body>
@@ -12,7 +12,6 @@
     <div class="cmart-left-nav">
         <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
 
-        <!-- Hover Dropdown 1: Add -->
         <div class="cmart-dropdown">
             <button type="button" class="cmart-dropbtn">Add ▾</button>
             <div class="cmart-dropdown-menu">
@@ -25,7 +24,6 @@
             </div>
         </div>
 
-        <!-- Hover Dropdown 2: Report -->
         <div class="cmart-dropdown">
             <button type="button" class="cmart-dropbtn">Report ▾</button>
             <div class="cmart-dropdown-menu">
@@ -57,50 +55,49 @@
         <div class="su-filters">
             <div class="su-field">
                 <label for="suUsername">1. Username</label>
-                <select id="suUsername">
-                    <option value="">-- Select Username --</option>
-                </select>
+                <div id="suUsernameDd"></div>
             </div>
             <div class="su-field">
                 <label for="suProduct">2. Product</label>
-                <select id="suProduct" disabled>
-                    <option value="">-- Select Product --</option>
-                </select>
+                <div id="suProductDd"></div>
             </div>
             <div class="su-field">
                 <label for="suSupplier">3. Supplier</label>
-                <select id="suSupplier" disabled>
-                    <option value="">-- Select Supplier --</option>
-                </select>
+                <div id="suSupplierDd"></div>
             </div>
             <div class="su-field">
                 <label for="suCategory">4. Category</label>
-                <select id="suCategory" disabled>
-                    <option value="">-- Select Category --</option>
-                </select>
+                <div id="suCategoryDd"></div>
             </div>
             <div class="su-field">
                 <label for="suBrand">5. Brand</label>
-                <select id="suBrand" disabled>
-                    <option value="">-- Select Brand --</option>
-                </select>
+                <div id="suBrandDd"></div>
             </div>
             <div class="su-field">
                 <label for="suLocation">6. Location</label>
-                <select id="suLocation" disabled>
-                    <option value="">-- Select Location --</option>
-                </select>
+                <div id="suLocationDd"></div>
             </div>
             <div class="su-field">
                 <label for="suDate">7. Date</label>
                 <select id="suDate">
-                    <option value="">-- All Dates --</option>
+                    <option value="">Select Date</option>
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                    <option value="custom">Custom</option>
                 </select>
+                <div id="suCustomDateRange" style="display:none;margin-top:6px;gap:6px;align-items:center;">
+                    <input type="date" id="suDateFrom" aria-label="From date" style="flex:1;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;">
+                    <input type="date" id="suDateTo" aria-label="To date" style="flex:1;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;">
+                </div>
             </div>
             <div class="su-field">
                 <label for="suStatus">8. Status</label>
                 <select id="suStatus">
-                    <option value="">-- All Status --</option>
+                    <option value="">Select Status</option>
+                    <option value="0,1">All</option>
+                    <option value="1">Active</option>
+                    <option value="0">Inactive</option>
                 </select>
             </div>
         </div>
@@ -113,13 +110,12 @@
         <section class="su-chart-card" id="suChartCard" style="display:none;">
             <div class="su-chart-head">
                 <div>
-                    <h3>MPOS User Wise Sale Amt &amp; Profit / Loss</h3>
+                    <h3 id="suChartTitle">MPOS User Wise Sale Amt &amp; Profit / Loss</h3>
                     <span id="suChartSubtitle" class="su-hint">0 users plotted</span>
                 </div>
-                <div class="su-chart-modes">
-                    <button type="button" class="su-mode-btn active" data-mode="both">Sale + Profit/Loss</button>
-                    <button type="button" class="su-mode-btn" data-mode="sale">Sale Amt Only</button>
-                    <button type="button" class="su-mode-btn" data-mode="pl">Profit / Loss Only</button>
+                <div class="su-chart-modes" role="group" aria-label="Chart metric filter">
+                    <button type="button" class="su-mode-btn" data-mode="amount">Amounts (₹)</button>
+                    <button type="button" class="su-mode-btn" data-mode="percent">Margins (%)</button>
                 </div>
             </div>
 
@@ -152,9 +148,9 @@
                 <thead>
                 <tr>
                     <th style="width:52px;"></th>
-                    <th>Username</th>
-                    <th>Sale</th>
-                    <th>Status</th>
+                    <th data-sort-key="username">Username</th>
+                    <th data-sort-key="sale" data-sort-type="number">Sale</th>
+                    <th data-sort-key="status">Status</th>
                 </tr>
                 </thead>
                 <tbody id="suMainBody">
@@ -162,45 +158,70 @@
                     <td colspan="4" class="su-empty">Select filters and click Search.</td>
                 </tr>
                 </tbody>
+                <tfoot id="suMainFoot" style="background:#f1f5f9;font-weight:700;"></tfoot>
             </table>
         </div>
+        <div id="suPagination" class="su-rep-pager" style="display:none;"></div>
     </div>
 </main>
 
-<!-- PRODUCT DETAILS POPUP MODAL -->
+<!-- BATCH PRODUCT DETAILS MODAL -->
 <div id="suProductModal" class="su-modal" style="display:none;">
     <div class="su-modal-card">
         <div class="su-modal-head">
             <h3 id="suModalTitle">Batch Product Details</h3>
-            <button type="button" id="suCloseModalBtn" class="su-close-btn">✕</button>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" id="suPrintBatchQrBtn" class="su-btn-blue">Print QR</button>
+                <button type="button" id="suCloseModalBtn" class="su-close-btn">✕</button>
+            </div>
         </div>
         <div class="su-table-wrap">
-            <table class="su-table su-popup-table">
+            <table class="su-table su-popup-table" id="suModalTable">
                 <thead>
                 <tr>
                     <th>SR.NO.</th>
                     <th>QR Image</th>
-                    <th>QR Code</th>
-                    <th>Product Name</th>
-                    <th>Category</th>
-                    <th>Brand</th>
-                    <th>Purchase Amt</th>
-                    <th>Profit (%)</th>
-                    <th>MRP</th>
-                    <th>Discount (%)</th>
-                    <th>Sale Amount</th>
-                    <th>Batch Disc (%)</th>
-                    <th>Batch Amount</th>
-                    <th>Status</th>
+                    <th data-sort-key="qrCode">QR Code</th>
+                    <th data-sort-key="productName">Product Name</th>
+                    <th data-sort-key="categoryName">Category</th>
+                    <th data-sort-key="brandName">Brand</th>
+                    <th data-sort-key="purchaseAmount" data-sort-type="number">Purchase Amt</th>
+                    <th data-sort-key="profitPercent" data-sort-type="number">Profit (%)</th>
+                    <th data-sort-key="mrp" data-sort-type="number">MRP</th>
+                    <th data-sort-key="discountPercent" data-sort-type="number">Discount (%)</th>
+                    <th data-sort-key="saleAmount" data-sort-type="number">Sale Amount</th>
+                    <th data-sort-key="discountPercentOnBatch" data-sort-type="number">Batch Disc (%)</th>
+                    <th data-sort-key="batchAmount" data-sort-type="number">Batch Amount</th>
+                    <th data-sort-key="status">Status</th>
                 </tr>
                 </thead>
                 <tbody id="suModalBody"></tbody>
+                <tfoot id="suModalFoot" style="background:#f1f5f9;font-weight:700;"></tfoot>
             </table>
+        </div>
+        <div id="suModalPagination" class="su-rep-pager" style="display:none;"></div>
+    </div>
+</div>
+
+<!-- SINGLE QR PREVIEW & PRINT MODAL -->
+<div id="suSingleQrModal" class="su-modal" style="display:none;z-index:100000;">
+    <div class="su-modal-card" style="max-width:420px;">
+        <div class="su-modal-head">
+            <h3 id="suSingleQrTitle">QR Preview</h3>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" id="suPrintSingleQrBtn" class="su-btn-blue">Print QR</button>
+                <button type="button" id="suCloseSingleQrBtn" class="su-close-btn">✕</button>
+            </div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;">
+            <img id="suSingleQrImg" src="" alt="QR Code" style="width:220px;height:220px;object-fit:contain;border:1px solid #cbd5e1;border-radius:8px;padding:8px;">
+            <div id="suSingleQrMeta" style="font-size:13px;color:#0f172a;line-height:1.6;"></div>
         </div>
     </div>
 </div>
 
 <script src="/js/common.js" defer></script>
-<script src="/js/sale/sale_username_report.js" defer></script>
+<script src="/js/dropdown.js" defer></script>
+<script src="/js/sale/sale_username_report.js?v=2" defer></script>
 </body>
 </html>

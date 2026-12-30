@@ -124,4 +124,50 @@ public class SaleProductService {
         }
         return SaleProduct.findProductsByBatchId(jdbcTemplate, batchId);
     }
+
+    public Map<String, Object> getBillsForProduct(HttpServletRequest request, String productId) {
+        List<String> requiredKeys = List.of(
+                "start_date", "end_date",
+                "userId", "supplierId",
+                "categoryId", "brandId", "locationId",
+                "status"
+        );
+        List<String> missing = findMissingParams(request::getParameter, requiredKeys);
+        if (!missing.isEmpty()) {
+            return infoPayload("Please provide valid filter."+missing);
+        }
+
+        String userIds = sanitizeDigitsCsvOrNull(request.getParameter("userId"));
+        if (userIds == null) return infoPayload("Invalid or missing filter: User");
+
+        String supplierIds = sanitizeDigitsCsvOrNull(request.getParameter("supplierId"));
+        if (supplierIds == null) return infoPayload("Invalid or missing filter: Supplier");
+
+        String categoryIds = sanitizeDigitsCsvOrNull(request.getParameter("categoryId"));
+        if (categoryIds == null) return infoPayload("Invalid or missing filter: Category");
+
+        String brandIds = sanitizeDigitsCsvOrNull(request.getParameter("brandId"));
+        if (brandIds == null) return infoPayload("Invalid or missing filter: Brand");
+
+        String locationIds = sanitizeDigitsCsvOrNull(request.getParameter("locationId"));
+        if (locationIds == null) return infoPayload("Invalid or missing filter: Location");
+
+        String status = sanitizeStatusCsvOrNull(request.getParameter("status").trim());
+        if (status == null) return infoPayload("Invalid or missing filter: Status");
+
+        String startDate = sanitizeDateOrEpochOrNull(request.getParameter("start_date").trim());
+        if (startDate == null) return infoPayload("Invalid or missing filter: Start date (YYYY-MM-DD)");
+
+        String endDate = sanitizeDateOrEpochOrNull(request.getParameter("end_date").trim());
+        if (endDate == null) return infoPayload("Invalid or missing filter: End date (YYYY-MM-DD)");
+
+
+        if (productId == null || productId.length() <= 0) {
+            return infoPayload("Invalid product");
+        }
+        return SaleProduct.findProductsBill(
+                jdbcTemplate, productId, userIds, supplierIds, categoryIds, brandIds,
+                locationIds, startDate, endDate, status);
+    }
+
 }

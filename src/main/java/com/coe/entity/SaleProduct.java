@@ -6,7 +6,6 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.sql.Timestamp;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -241,20 +240,6 @@ public class SaleProduct {
         }
     }
 
-    private static void appendInLongClause(StringBuilder sql, List<Object> params, String col, List<Long> ids) {
-        if (ids == null || ids.isEmpty()) return;
-        List<Long> clean = ids.stream().filter(id -> id != null && id > 0).distinct().toList();
-        if (clean.isEmpty()) return;
-        sql.append(" AND ").append(col).append(" IN (");
-        for (int i = 0; i < clean.size(); i++) {
-            if (i > 0) sql.append(", ");
-            sql.append("?");
-            params.add(clean.get(i));
-        }
-        sql.append(")");
-    }
-
-
     public static Map<String, Object> searchProductWiseSale(
             JdbcTemplate jdbcTemplate,
             String productIds,
@@ -444,8 +429,6 @@ public class SaleProduct {
         }
     }
 
-
-
     public static List findProductsByBatchId(JdbcTemplate jdbcTemplate, String batchId) {
         String sql = """
                 SELECT p.product_id,
@@ -505,4 +488,113 @@ public class SaleProduct {
         }, batchId.trim());
         return rows;
     }
+
+    public static Map<String, Object> findProductsBill(
+            JdbcTemplate jdbcTemplate,
+            String productId,
+            String userIds,
+            String supplierIds,
+            String categoryIds,
+            String brandIds,
+            String locationIds,
+            String startDate,
+            String endDate,
+            String status
+    ) {
+        String safeProductIds = sanitizeDigitsCsvOrNull(productId);
+        if (safeProductIds == null) {
+            return infoPayload("Invalid product");
+        }
+
+        Map<String, Object> cfg = AppConfigProperties.getAllConfig();
+        int maxRows = toInt(cfg, "max_rows");
+
+        String fromAndJoins = """
+                FROM sale_details sd
+                INNER JOIN sale
+                        ON sale.bill_number = sd.bill_number
+                INNER JOIN product p
+                        ON p.qr_code = sd.qr_code
+                       AND p.batch_id = sd.batch_id
+                       AND p.is_deleted = 0
+                INNER JOIN product_master pm
+                        ON pm.product_id = p.product_id
+                INNER JOIN product_batch b
+                        ON b.batch_id = sd.batch_id
+                       AND b.is_deleted = 0
+                LEFT JOIN supplier s
+                       ON s.supplier_id = b.supplier_id
+                LEFT JOIN user_name u
+                       ON u.userid = sd.created_by
+                """;
+
+        String whereClause = " WHERE pm.product_id IN(" + safeProductIds + ")"
+                + " AND sd.created_by IN(" + userIds + ")"
+                + " AND b.supplier_id IN(" + supplierIds + ")"
+                + " AND p.category_id IN(" + categoryIds + ")"
+                + " AND p.brand_id IN(" + brandIds + ")"
+                + " AND u.location_id IN(" + locationIds + ")"
+                + " AND pm.is_active IN(" + status + ")"
+                + " AND sd.created_at BETWEEN " + startDate + " AND " + endDate;
+
+        String groupByClause = """
+                 GROUP BY sale.bill_number, pm.product_name, u.username
+                """;
+
+        String countSql = "SELECT COUNT(*) FROM (SELECT sale.bill_number "
+                + fromAndJoins + whereClause + groupByClause + ") cnt_sub";
+
+        String innerSql = """
+                SELECT sale.bill_number,
+                       pm.product_name,
+                       u.username AS username,
+                       SUM(sd.sale_price) AS sale_price,
+                       SUM(p.mrp) AS mrp
+                """ + fromAndJoins + whereClause + groupByClause
+                + " ORDER BY sale.bill_number DESC LIMIT " + maxRows;
+
+        String dataSql = """
+                SELECT t.bill_number,
+                       s_img.bill_image,
+                       t.product_name,
+                       t.username,
+                       t.sale_price,
+                       t.mrp
+                FROM (""" + innerSql + """
+                ) t
+                LEFT JOIN sale s_img
+                       ON s_img.bill_number = t.bill_number
+                ORDER BY t.bill_number DESC
+                """;
+
+        try {
+            Long totalCount = jdbcTemplate.queryForObject(countSql, Long.class);
+
+            printLog("sql\n");
+            printLog(dataSql);
+
+            List rows = new ArrayList<>();
+            jdbcTemplate.query(dataSql, rs -> {
+                byte[] imgBytes = rs.getBytes("bill_image");
+                String billImageBase64 = (imgBytes != null && imgBytes.length > 0)
+                        ? "data:image/png;base64," + Base64.getEncoder().encodeToString(imgBytes)
+                        : "";
+
+                String billNumber = rs.getString("bill_number");
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("billNo", billNumber);
+                m.put("productName", rs.getString("product_name"));
+                m.put("username", rs.getString("username"));
+                m.put("billImageBase64", billImageBase64);
+                m.put("saleAmount", rs.getBigDecimal("sale_price"));
+                m.put("mrp", rs.getBigDecimal("mrp"));
+                rows.add(m);
+            });
+
+            return reportPayload(rows, totalCount);
+        } catch (Exception ex) {
+            return infoPayload("Unable to load bill details right now.\n" + ex.getMessage());
+        }
+    }
+
 }

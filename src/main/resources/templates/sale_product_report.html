@@ -165,34 +165,57 @@
     </div>
 </main>
 
+<!-- BATCH PRODUCT DETAILS MODAL -->
 <div id="spProductModal" class="sp-modal" style="display:none;">
     <div class="sp-modal-card">
         <div class="sp-modal-head">
             <h3 id="spModalTitle">Batch Product Details</h3>
-            <button type="button" id="spCloseModalBtn" class="sp-close-btn">✕</button>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" id="spPrintBatchQrBtn" class="sp-btn-blue">Print QR</button>
+                <button type="button" id="spCloseModalBtn" class="sp-close-btn">✕</button>
+            </div>
         </div>
         <div class="sp-table-wrap">
-            <table class="sp-table sp-popup-table">
+            <table class="sp-table sp-popup-table" id="spModalTable">
                 <thead>
                 <tr>
                     <th>SR.NO.</th>
                     <th>QR Image</th>
-                    <th>QR Code</th>
-                    <th>Product Name</th>
-                    <th>Category</th>
-                    <th>Brand</th>
-                    <th>Purchase Amt</th>
-                    <th>Profit (%)</th>
-                    <th>MRP</th>
-                    <th>Discount (%)</th>
-                    <th>Sale Amount</th>
-                    <th>Batch Disc (%)</th>
-                    <th>Batch Amount</th>
-                    <th>Status</th>
+                    <th data-sort-key="qrCode">QR Code</th>
+                    <th data-sort-key="productName">Product Name</th>
+                    <th data-sort-key="categoryName">Category</th>
+                    <th data-sort-key="brandName">Brand</th>
+                    <th data-sort-key="purchaseAmount" data-sort-type="number">Purchase Amt</th>
+                    <th data-sort-key="profitPercent" data-sort-type="number">Profit (%)</th>
+                    <th data-sort-key="mrp" data-sort-type="number">MRP</th>
+                    <th data-sort-key="discountPercent" data-sort-type="number">Discount (%)</th>
+                    <th data-sort-key="saleAmount" data-sort-type="number">Sale Amount</th>
+                    <th data-sort-key="discountPercentOnBatch" data-sort-type="number">Batch Disc (%)</th>
+                    <th data-sort-key="batchAmount" data-sort-type="number">Batch Amount</th>
+                    <th data-sort-key="status">Status</th>
                 </tr>
                 </thead>
                 <tbody id="spModalBody"></tbody>
+                <tfoot id="spModalFoot" style="background:#f1f5f9;font-weight:700;"></tfoot>
             </table>
+        </div>
+        <div id="spModalPagination" class="qr-rep-pager" style="display:none;"></div>
+    </div>
+</div>
+
+<!-- SINGLE QR PREVIEW & PRINT MODAL -->
+<div id="spSingleQrModal" class="sp-modal" style="display:none;z-index:100000;">
+    <div class="sp-modal-card" style="max-width:420px;">
+        <div class="sp-modal-head">
+            <h3 id="spSingleQrTitle">QR Preview</h3>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" id="spPrintSingleQrBtn" class="sp-btn-blue">Print QR</button>
+                <button type="button" id="spCloseSingleQrBtn" class="sp-close-btn">✕</button>
+            </div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;">
+            <img id="spSingleQrImg" src="" alt="QR Code" style="width:220px;height:220px;object-fit:contain;border:1px solid #cbd5e1;border-radius:8px;padding:8px;">
+            <div id="spSingleQrMeta" style="font-size:13px;color:#0f172a;line-height:1.6;"></div>
         </div>
     </div>
 </div>

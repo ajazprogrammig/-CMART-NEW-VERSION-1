@@ -726,6 +726,15 @@ public class Handler {
                     saleProductService.getProductsForBatch(batchId));
             return true;
         }
+        if (uri.startsWith(ApiRoutes.API_SALE_PRODUCT_PREFIX) && uri.endsWith("/bills")) {
+            String tail = uri.substring(
+                    ApiRoutes.API_SALE_PRODUCT_PREFIX.length(),
+                    uri.length() - "/bills".length()
+            );
+            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
+                    saleProductService.getBillsForProduct(request, tail));
+            return true;
+        }
         return false;
     }
 
