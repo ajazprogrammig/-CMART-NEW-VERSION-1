@@ -1,17 +1,17 @@
 (() => {
-    const productEl = document.getElementById("spProduct");
-    const usernameEl = document.getElementById("spUsername");
-    const supplierEl = document.getElementById("spSupplier");
-    const categoryEl = document.getElementById("spCategory");
-    const brandEl = document.getElementById("spBrand");
-    const locationEl = document.getElementById("spLocation");
     const dateEl = document.getElementById("spDate");
+    const customDateRangeEl = document.getElementById("spCustomDateRange");
+    const dateFromEl = document.getElementById("spDateFrom");
+    const dateToEl = document.getElementById("spDateTo");
     const statusEl = document.getElementById("spStatus");
 
     const searchBtn = document.getElementById("spSearchBtn");
     const resetBtn = document.getElementById("spResetBtn");
     const loadHint = document.getElementById("spLoadHint");
     const mainBody = document.getElementById("spMainBody");
+    const mainTable = mainBody?.closest("table") || document.getElementById("spMainTable");
+    const mainFoot = document.getElementById("spMainFoot");
+    const pagerEl = document.getElementById("spPagination");
 
     const modal = document.getElementById("spProductModal");
     const modalTitle = document.getElementById("spModalTitle");
@@ -19,9 +19,40 @@
     const closeModalBtn = document.getElementById("spCloseModalBtn");
 
     let allRows = [];
+    let dropdownTree = { Product: {} };
+    let dropdownIndex = null;
     let pricingChart = null;
-    let chartMode = "all"; // "all" | "amount" | "percent"
+    let chartMode = "amount"; // "amount" | "percent"
     let lastSearchRows = [];
+    let mainTableCtrl = null;
+    const expandedBatchesByProduct = new Map();
+
+    const ddContainers = {
+        product: "spProductDd",
+        username: "spUsernameDd",
+        supplier: "spSupplierDd",
+        category: "spCategoryDd",
+        brand: "spBrandDd",
+        location: "spLocationDd"
+    };
+
+    const ddAttrs = {
+        product: ["data-options", "data-product-username"],
+        username: ["data-options", "data-username-supplier"],
+        supplier: ["data-options", "data-supplier-categories"],
+        category: ["data-options", "data-categories-brand"],
+        brand: ["data-options", "data-brand-location"],
+        location: ["data-options"]
+    };
+
+    const dd = {
+        product: null,
+        username: null,
+        supplier: null,
+        category: null,
+        brand: null,
+        location: null
+    };
 
     const escapeHtml = (v) => String(v ?? "")
         .replace(/&/g, "&amp;")
@@ -34,40 +65,314 @@
         return Number.isFinite(n) ? n : 0;
     };
 
-    const uniqueOptions = (rows, valKey, labelKey) => {
-        const map = new Map();
-        rows.forEach((r) => {
-            const val = r[valKey];
-            const label = r[labelKey];
-            if (val === undefined || val === null || val === "" || String(val) === "0") return;
-            const key = String(val);
-            if (!map.has(key)) map.set(key, label ? String(label) : key);
-        });
-        return Array.from(map.entries()).map(([value, text]) => ({ value, text }));
+    const formatLocalDate = (d) => {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return `${y}-${m}-${day}`;
     };
 
-    function fillSelect(selectEl, options, placeholder, keepDisabled) {
-        if (!selectEl) return;
-        selectEl.innerHTML = `<option value="">${placeholder}</option>`;
-        if (keepDisabled || !options.length) {
-            selectEl.value = "";
-            selectEl.disabled = true;
-            return;
-        }
-        options.forEach((opt) => {
-            const o = document.createElement("option");
-            o.value = opt.value;
-            o.textContent = opt.text;
-            selectEl.appendChild(o);
-        });
-        selectEl.disabled = false;
+    const toList = (val) => {
+        if (Array.isArray(val)) return val;
+        if (val instanceof Set) return Array.from(val);
+        if (val && typeof val === "object") return Object.keys(val);
+        return [];
+    };
+
+    const showCommonWaiting = (text = "Please wait...") => {
+        const fn = window.CmartCommon?.showWaitingCircle || window.showWaitingCircle;
+        if (typeof fn === "function") fn(text);
+    };
+
+    const hideCommonWaiting = () => {
+        const fn = window.CmartCommon?.hideWaitingCircle || window.hideWaitingCircle;
+        if (typeof fn === "function") fn();
+    };
+
+    function unwrapRows(payload) {
+        if (Array.isArray(payload)) return payload;
+        if (Array.isArray(payload?.rows)) return payload.rows;
+        if (Array.isArray(payload?.data)) return payload.data;
+        return [];
     }
 
-    function resetSelect(selectEl, placeholder) {
-        if (!selectEl) return;
-        selectEl.innerHTML = `<option value="">${placeholder}</option>`;
-        selectEl.value = "";
-        selectEl.disabled = true;
+    function syncModeButtons() {
+        document.querySelectorAll(".sp-mode-btn").forEach((b) => {
+            b.classList.toggle("active", b.dataset.mode === chartMode);
+        });
+    }
+
+    function ensureDatePlaceholder() {
+        const firstOpt = dateEl?.options?.[0];
+        if (firstOpt && firstOpt.value === "") {
+            firstOpt.textContent = "Select Date";
+        }
+    }
+
+    function showPopupAlert(message, type = "warning", title = "Required Filters") {
+        const alertFn = window.CmartCommon?.myalert || window.myalert;
+        if (typeof alertFn === "function") {
+            return alertFn({ title, message, type });
+        }
+        window.alert(message);
+        return Promise.resolve();
+    }
+
+    async function handlePayloadNotice(payload, fallbackTitle = "Notice") {
+        if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
+        const notice = typeof payload.notice === "string" ? payload.notice.trim() : "";
+        if (!notice && !payload.truncated) return false;
+
+        hideCommonWaiting();
+        const message = notice
+            || `Showing first ${payload.maxRows ?? ""} of ${payload.totalCount ?? ""} records. Apply filters to narrow results.`;
+        const alertType = payload.alertType || "info";
+        const title = payload.truncated ? "Result Limit Notice" : fallbackTitle;
+        await showPopupAlert(message, alertType, title);
+        return true;
+    }
+
+    function validateDropdownFilters() {
+        const checks = [
+            { key: "product", label: "1. Product" },
+            { key: "username", label: "2. Username" },
+            { key: "supplier", label: "3. Supplier" },
+            { key: "category", label: "4. Category" },
+            { key: "brand", label: "5. Brand" },
+            { key: "location", label: "6. Location" }
+        ];
+
+        const missing = checks
+            .filter(({ key }) => !(dd[key]?.getValues?.() ?? []).length)
+            .map(({ label }) => label);
+
+        const dateVal = dateEl?.value?.trim() || "";
+        if (!dateVal) {
+            missing.push("7. Date");
+        } else if (dateVal === "custom") {
+            if (!dateFromEl?.value) missing.push("7. Date (From)");
+            if (!dateToEl?.value) missing.push("7. Date (To)");
+        }
+
+        if (!statusEl?.value?.trim()) {
+            missing.push("8. Status");
+        }
+
+        if (!missing.length) return true;
+
+        showPopupAlert(
+            `Please select the following before searching:\n• ${missing.join("\n• ")}`,
+            "warning",
+            "Required Filters"
+        );
+        return false;
+    }
+
+    function syncCustomDateVisibility() {
+        const isCustom = dateEl?.value === "custom";
+        if (!customDateRangeEl) return;
+        customDateRangeEl.style.display = isCustom ? "flex" : "none";
+        if (isCustom && dateFromEl && typeof dateFromEl.showPicker === "function") {
+            dateFromEl.focus();
+            try {
+                dateFromEl.showPicker();
+            } catch (_) {}
+        }
+    }
+
+    function syncDateAndStatusState() {
+        ensureDatePlaceholder();
+        const hasLocation = (dd.location?.getValues?.() ?? []).length > 0;
+
+        const applySelectState = (el, isResetDate = false) => {
+            if (!el) return;
+            el.disabled = !hasLocation;
+            el.style.opacity = hasLocation ? "1" : "0.6";
+            el.style.pointerEvents = hasLocation ? "auto" : "none";
+            el.style.backgroundColor = hasLocation ? "#ffffff" : "#f8fafc";
+            el.style.borderColor = "#cbd5e1";
+            el.style.color = hasLocation ? "#0f172a" : "#64748b";
+
+            if (!hasLocation) {
+                el.value = "";
+                if (isResetDate) {
+                    if (dateFromEl) dateFromEl.value = "";
+                    if (dateToEl) dateToEl.value = "";
+                    syncCustomDateVisibility();
+                }
+            }
+        };
+
+        applySelectState(dateEl, true);
+        applySelectState(statusEl, false);
+    }
+
+    function extractProductTree(payload) {
+        if (!payload || typeof payload !== "object") return { Product: {} };
+        if (payload.Product && typeof payload.Product === "object") return payload;
+        if (payload.rows && typeof payload.rows === "object" && !Array.isArray(payload.rows) && payload.rows.Product) {
+            return payload.rows;
+        }
+        if (payload.data?.Product && typeof payload.data.Product === "object") return payload.data;
+        if (payload.data?.rows?.Product && typeof payload.data.rows.Product === "object") return payload.data.rows;
+        if (payload.dropdownTree?.Product && typeof payload.dropdownTree.Product === "object") return payload.dropdownTree;
+        if (payload.result?.Product && typeof payload.result.Product === "object") return payload.result;
+        return { Product: {} };
+    }
+
+    function buildDropdownIndexFromTree(payload) {
+        const productTree = payload?.Product && typeof payload.Product === "object" ? payload.Product : {};
+        const productSet = new Set();
+        const p2u = new Map();
+        const u2s = new Map();
+        const s2c = new Map();
+        const c2b = new Map();
+        const b2l = new Map();
+
+        const puSet = new Map();
+        const pusSet = new Map();
+        const puscSet = new Map();
+        const puscbSet = new Map();
+
+        const ids = {
+            product: new Map(),
+            username: new Map(),
+            supplier: new Map(),
+            category: new Map(),
+            brand: new Map(),
+            location: new Map()
+        };
+
+        const addEdge = (map, key, val) => {
+            let bucket = map.get(key);
+            if (!bucket) {
+                bucket = new Set();
+                map.set(key, bucket);
+            }
+            bucket.add(val);
+        };
+
+        const saveId = (levelMap, label, node) => {
+            const rawId = node && typeof node === "object" ? node.id : null;
+            if (rawId != null && Number(rawId) > 0) levelMap.set(label, Number(rawId));
+        };
+
+        for (const [productName, pNode] of Object.entries(productTree)) {
+            const usersObj = pNode?.children && typeof pNode.children === "object" ? pNode.children : pNode;
+            if (!usersObj || typeof usersObj !== "object") continue;
+            productSet.add(productName);
+            saveId(ids.product, productName, pNode);
+
+            for (const [username, uNode] of Object.entries(usersObj)) {
+                const suppliersObj = uNode?.children && typeof uNode.children === "object" ? uNode.children : uNode;
+                if (!suppliersObj || typeof suppliersObj !== "object") continue;
+                saveId(ids.username, username, uNode);
+                addEdge(p2u, productName, username);
+
+                for (const [supplierName, sNode] of Object.entries(suppliersObj)) {
+                    const categoriesObj = sNode?.children && typeof sNode.children === "object" ? sNode.children : sNode;
+                    if (!categoriesObj || typeof categoriesObj !== "object") continue;
+                    saveId(ids.supplier, supplierName, sNode);
+                    addEdge(u2s, username, supplierName);
+                    addEdge(puSet, `${productName}\0${username}`, supplierName);
+
+                    for (const [categoryName, cNode] of Object.entries(categoriesObj)) {
+                        const brandsObj = cNode?.children && typeof cNode.children === "object" ? cNode.children : cNode;
+                        if (!brandsObj || typeof brandsObj !== "object") continue;
+                        saveId(ids.category, categoryName, cNode);
+                        addEdge(s2c, supplierName, categoryName);
+                        addEdge(pusSet, `${productName}\0${username}\0${supplierName}`, categoryName);
+
+                        for (const [brandName, bNode] of Object.entries(brandsObj)) {
+                            const locations = Array.isArray(bNode)
+                                ? bNode
+                                : (Array.isArray(bNode?.locations) ? bNode.locations : []);
+                            saveId(ids.brand, brandName, bNode);
+                            addEdge(c2b, categoryName, brandName);
+                            const puscKey = `${productName}\0${username}\0${supplierName}\0${categoryName}`;
+                            addEdge(puscSet, puscKey, brandName);
+
+                            const puscbKey = `${puscKey}\0${brandName}`;
+                            for (const item of locations) {
+                                const loc = typeof item === "string" ? item : item?.label;
+                                if (!loc) continue;
+                                if (item && typeof item === "object") saveId(ids.location, loc, item);
+                                addEdge(b2l, brandName, loc);
+                                addEdge(puscbSet, puscbKey, loc);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        const toArr = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+        const collect = (map, prefixes) => {
+            const out = new Set();
+            for (const prefix of prefixes) {
+                for (const item of map.get(prefix) ?? []) out.add(item);
+            }
+            return Array.from(out);
+        };
+
+        return {
+            Product: Array.from(productSet),
+            ids,
+            byProduct: p2u,
+            byUser: u2s,
+            bySupplier: s2c,
+            byCategory: c2b,
+            byBrand: b2l,
+            getUsers: (pList) => collect(p2u, toArr(pList)),
+            getSuppliers: (pList, uList) => collect(puSet, toArr(pList).flatMap((p) => toArr(uList).map((u) => `${p}\0${u}`))),
+            getCategories: (pList, uList, sList) => collect(pusSet, toArr(pList).flatMap((p) => toArr(uList).flatMap((u) => toArr(sList).map((s) => `${p}\0${u}\0${s}`)))),
+            getBrands: (pList, uList, sList, cList) => collect(puscSet, toArr(pList).flatMap((p) => toArr(uList).flatMap((u) => toArr(sList).flatMap((s) => toArr(cList).map((c) => `${p}\0${u}\0${s}\0${c}`))))),
+            getLocations: (pList, uList, sList, cList, bList) => collect(puscbSet, toArr(pList).flatMap((p) => toArr(uList).flatMap((u) => toArr(sList).flatMap((s) => toArr(cList).flatMap((c) => toArr(bList).map((b) => `${p}\0${u}\0${s}\0${c}\0${b}`))))))
+        };
+    }
+
+    const toOptions = (values) => values.map((v) => ({ value: v, label: v }));
+
+    function setDropdownEnabled(key, inst, enabled, placeholder) {
+        const container = document.getElementById(ddContainers[key]);
+        const trigger = container?.querySelector(".cmart-dd-trigger");
+        if (!trigger || !inst) return;
+        trigger.disabled = !enabled;
+        trigger.style.opacity = enabled ? "1" : "0.6";
+        trigger.style.pointerEvents = enabled ? "auto" : "none";
+        if (!enabled) {
+            inst.close();
+            inst.setItems([], []);
+            const label = container.querySelector(".cmart-dd-selected-text");
+            if (label && placeholder) label.textContent = placeholder;
+        }
+    }
+
+    function clearDropdownTagState(key) {
+        const host = document.getElementById(ddContainers[key]);
+        if (!host) return;
+        for (const attr of ddAttrs[key] || []) host.removeAttribute(attr);
+    }
+
+    function setTagAttr(host, attr, list) {
+        const items = toList(list);
+        if (!items.length) host.removeAttribute(attr);
+        else host.setAttribute(attr, `[${items.join(", ")}]`);
+    }
+
+    function syncTag(key, attr, values, map) {
+        const host = document.getElementById(ddContainers[key]);
+        if (!host || !dropdownIndex) return;
+        const list = toList(values);
+        if (!list.length) {
+            clearDropdownTagState(key);
+            return;
+        }
+        setTagAttr(host, "data-options", list);
+        if (attr && map) {
+            const mapped = Array.from(new Set(list.flatMap((v) => toList(map.get(v)))));
+            setTagAttr(host, attr, mapped);
+        }
     }
 
     function resolveUsernameForBatch(row, fallbackProductId = "") {
@@ -85,243 +390,241 @@
             if (String(initUser).trim()) return String(initUser).trim();
         }
 
-        const selText = usernameEl?.selectedOptions?.[0]?.textContent?.trim() || "";
-        if (selText && !selText.startsWith("--")) return selText;
+        const selUsers = dd.username?.getValues() ?? [];
+        if (selUsers.length) return selUsers.join(", ");
         return "-";
     }
 
+    function disableAndClearFrom(keys) {
+        const labels = {
+            username: "-- Select Username --",
+            supplier: "-- Select Supplier --",
+            category: "-- Select Category --",
+            brand: "-- Select Brand --",
+            location: "-- Select Location --"
+        };
+        for (const k of keys) {
+            setDropdownEnabled(k, dd[k], false, labels[k]);
+            clearDropdownTagState(k);
+        }
+        syncDateAndStatusState();
+    }
+
     function cascadeFromProduct() {
-        const pId = productEl.value;
-        resetSelect(usernameEl, "-- Select Username --");
-        resetSelect(supplierEl, "-- Select Supplier --");
-        resetSelect(categoryEl, "-- Select Category --");
-        resetSelect(brandEl, "-- Select Brand --");
-        resetSelect(locationEl, "-- Select Location --");
-        if (!pId) return;
-        const filtered = allRows.filter((r) => String(r.productId) === pId);
-        fillSelect(usernameEl, uniqueOptions(filtered, "userId", "username"), "-- Select Username --", false);
+        const selectedProducts = dd.product?.getValues() ?? [];
+        syncTag("product", "data-product-username", selectedProducts, dropdownIndex?.byProduct);
+        if (!selectedProducts.length || !dropdownIndex) {
+            disableAndClearFrom(["username", "supplier", "category", "brand", "location"]);
+            return;
+        }
+        const users = dropdownIndex.getUsers(selectedProducts);
+        const prevUsers = (dd.username?.getValues() ?? []).filter((u) => users.includes(u));
+        setDropdownEnabled("username", dd.username, users.length > 0, "-- Select Username --");
+        dd.username.setItems(toOptions(users), prevUsers);
+        syncTag("username", "data-username-supplier", users, dropdownIndex.byUser);
+        cascadeFromUsername();
     }
 
     function cascadeFromUsername() {
-        const pId = productEl.value;
-        const uId = usernameEl.value;
-        resetSelect(supplierEl, "-- Select Supplier --");
-        resetSelect(categoryEl, "-- Select Category --");
-        resetSelect(brandEl, "-- Select Brand --");
-        resetSelect(locationEl, "-- Select Location --");
-        if (!pId || !uId) return;
-        const filtered = allRows.filter((r) => String(r.productId) === pId && String(r.userId) === uId);
-        fillSelect(supplierEl, uniqueOptions(filtered, "supplierId", "supplierName"), "-- Select Supplier --", false);
+        const p = dd.product?.getValues() ?? [];
+        const u = dd.username?.getValues() ?? [];
+        if (!p.length || !u.length || !dropdownIndex) {
+            disableAndClearFrom(["supplier", "category", "brand", "location"]);
+            return;
+        }
+        const suppliers = dropdownIndex.getSuppliers(p, u);
+        const prev = (dd.supplier?.getValues() ?? []).filter((s) => suppliers.includes(s));
+        setDropdownEnabled("supplier", dd.supplier, suppliers.length > 0, "-- Select Supplier --");
+        dd.supplier.setItems(toOptions(suppliers), prev);
+        syncTag("supplier", "data-supplier-categories", suppliers, dropdownIndex.bySupplier);
+        cascadeFromSupplier();
     }
 
     function cascadeFromSupplier() {
-        const pId = productEl.value;
-        const uId = usernameEl.value;
-        const sId = supplierEl.value;
-        resetSelect(categoryEl, "-- Select Category --");
-        resetSelect(brandEl, "-- Select Brand --");
-        resetSelect(locationEl, "-- Select Location --");
-        if (!pId || !uId || !sId) return;
-        const filtered = allRows.filter((r) => String(r.productId) === pId && String(r.userId) === uId && String(r.supplierId) === sId);
-        fillSelect(categoryEl, uniqueOptions(filtered, "categoryId", "categoryName"), "-- Select Category --", false);
+        const p = dd.product?.getValues() ?? [];
+        const u = dd.username?.getValues() ?? [];
+        const s = dd.supplier?.getValues() ?? [];
+        if (!p.length || !u.length || !s.length || !dropdownIndex) {
+            disableAndClearFrom(["category", "brand", "location"]);
+            return;
+        }
+        const categories = dropdownIndex.getCategories(p, u, s);
+        const prev = (dd.category?.getValues() ?? []).filter((c) => categories.includes(c));
+        setDropdownEnabled("category", dd.category, categories.length > 0, "-- Select Category --");
+        dd.category.setItems(toOptions(categories), prev);
+        syncTag("category", "data-categories-brand", categories, dropdownIndex.byCategory);
+        cascadeFromCategory();
     }
 
     function cascadeFromCategory() {
-        const pId = productEl.value;
-        const uId = usernameEl.value;
-        const sId = supplierEl.value;
-        const cId = categoryEl.value;
-        resetSelect(brandEl, "-- Select Brand --");
-        resetSelect(locationEl, "-- Select Location --");
-        if (!pId || !uId || !sId || !cId) return;
-        const filtered = allRows.filter((r) => String(r.productId) === pId && String(r.userId) === uId && String(r.supplierId) === sId && String(r.categoryId) === cId);
-        fillSelect(brandEl, uniqueOptions(filtered, "brandId", "brandName"), "-- Select Brand --", false);
+        const p = dd.product?.getValues() ?? [];
+        const u = dd.username?.getValues() ?? [];
+        const s = dd.supplier?.getValues() ?? [];
+        const c = dd.category?.getValues() ?? [];
+        if (!p.length || !u.length || !s.length || !c.length || !dropdownIndex) {
+            disableAndClearFrom(["brand", "location"]);
+            return;
+        }
+        const brands = dropdownIndex.getBrands(p, u, s, c);
+        const prev = (dd.brand?.getValues() ?? []).filter((b) => brands.includes(b));
+        setDropdownEnabled("brand", dd.brand, brands.length > 0, "-- Select Brand --");
+        dd.brand.setItems(toOptions(brands), prev);
+        syncTag("brand", "data-brand-location", brands, dropdownIndex.byBrand);
+        cascadeFromBrand();
     }
 
     function cascadeFromBrand() {
-        const pId = productEl.value;
-        const uId = usernameEl.value;
-        const sId = supplierEl.value;
-        const cId = categoryEl.value;
-        const bId = brandEl.value;
-        resetSelect(locationEl, "-- Select Location --");
-        if (!pId || !uId || !sId || !cId || !bId) return;
-        const filtered = allRows.filter((r) => String(r.productId) === pId && String(r.userId) === uId && String(r.supplierId) === sId && String(r.categoryId) === cId && String(r.brandId) === bId);
-        fillSelect(locationEl, uniqueOptions(filtered, "locationId", "locationLabel"), "-- Select Location --", false);
+        const p = dd.product?.getValues() ?? [];
+        const u = dd.username?.getValues() ?? [];
+        const s = dd.supplier?.getValues() ?? [];
+        const c = dd.category?.getValues() ?? [];
+        const b = dd.brand?.getValues() ?? [];
+        if (!p.length || !u.length || !s.length || !c.length || !b.length || !dropdownIndex) {
+            disableAndClearFrom(["location"]);
+            return;
+        }
+        const locations = dropdownIndex.getLocations(p, u, s, c, b);
+        const prev = (dd.location?.getValues() ?? []).filter((l) => locations.includes(l));
+        setDropdownEnabled("location", dd.location, locations.length > 0, "-- Select Location --");
+        dd.location.setItems(toOptions(locations), prev);
+        syncTag("location", null, locations, null);
+        syncDateAndStatusState();
+    }
+
+    function initDropdownInstances() {
+        if (!window.CmartDropdown) return;
+        const defs = [
+            ["product", "spProduct", "-- Select Product --", "Search product...", cascadeFromProduct],
+            ["username", "spUsername", "-- Select Username --", "Search username...", cascadeFromUsername],
+            ["supplier", "spSupplier", "-- Select Supplier --", "Search supplier...", cascadeFromSupplier],
+            ["category", "spCategory", "-- Select Category --", "Search category...", cascadeFromCategory],
+            ["brand", "spBrand", "-- Select Brand --", "Search brand...", cascadeFromBrand],
+            ["location", "spLocation", "-- Select Location --", "Search location...", () => {
+                syncTag("location", null, dd.location?.getValues() ?? [], null);
+                syncDateAndStatusState();
+            }]
+        ];
+        for (const [key, id, placeholder, searchPlaceholder, onChange] of defs) {
+            dd[key] = window.CmartDropdown.create({
+                containerId: ddContainers[key],
+                id,
+                placeholder,
+                searchPlaceholder,
+                multiple: true,
+                onChange
+            });
+        }
     }
 
     async function loadInitialDropdowns() {
+        initDropdownInstances();
+        ensureDatePlaceholder();
+        syncCustomDateVisibility();
+        syncDateAndStatusState();
+        syncModeButtons();
+        showCommonWaiting("Loading dropdowns...");
         try {
             const res = await fetch("/api/sale/product/init", { credentials: "same-origin" });
             if (res.status === 401 || res.redirected) {
                 window.location.href = "/";
                 return;
             }
-            const data = res.ok ? await res.json() : {};
-            allRows = Array.isArray(data?.rows) ? data.rows : [];
+            const payload = res.ok ? await res.json() : {};
+            dropdownTree = extractProductTree(payload);
+            dropdownIndex = buildDropdownIndexFromTree(dropdownTree);
 
-            fillSelect(productEl, uniqueOptions(allRows, "productId", "productName"), "-- Select Product --", false);
+            Object.keys(ddContainers).forEach(clearDropdownTagState);
+            setTagAttr(document.getElementById(ddContainers.product), "data-options", dropdownIndex.Product);
+            dd.product?.setItems(toOptions(dropdownIndex.Product), []);
             cascadeFromProduct();
+            syncDateAndStatusState();
 
-            const dates = uniqueOptions(allRows, "saleDate", "saleDate").sort((a, b) => b.value.localeCompare(a.value));
-            fillSelect(dateEl, dates, "-- All Dates --", false);
-            if (dateEl) dateEl.disabled = false;
-
-            const statuses = uniqueOptions(allRows, "productStatus", "productStatus");
-            fillSelect(statusEl, statuses, "-- All Status --", false);
-            if (statusEl) statusEl.disabled = false;
-
-            if (loadHint) loadHint.textContent = `${allRows.length} sale records loaded`;
+            if (loadHint) {
+                loadHint.textContent = dropdownIndex.Product.length
+                    ? `${dropdownIndex.Product.length} products loaded`
+                    : "0 products loaded";
+            }
+            await handlePayloadNotice(payload, "Dropdown Notice");
         } catch (err) {
             console.error("Failed to load sale dropdowns:", err);
             if (loadHint) loadHint.textContent = "Failed to load dropdown data.";
+            hideCommonWaiting();
+            await showPopupAlert("Unable to load filter options right now.", "info", "Notice");
+        } finally {
+            hideCommonWaiting();
         }
+    }
+
+    function selectedIds(levelKey, values) {
+        const map = dropdownIndex?.ids?.[levelKey];
+        if (!map) return [];
+        const out = [];
+        for (const v of values || []) {
+            const id = map.get(v);
+            if (id != null && id > 0 && !out.includes(id)) out.push(id);
+        }
+        return out;
+    }
+
+    function resolveDateRange() {
+        const mode = dateEl?.value || "";
+        const now = new Date();
+        const todayStr = formatLocalDate(now);
+
+        if (mode === "daily") {
+            return { startDate: todayStr, endDate: todayStr };
+        }
+        if (mode === "weekly") {
+            const start = new Date(now);
+            start.setDate(now.getDate() - 6);
+            return { startDate: formatLocalDate(start), endDate: todayStr };
+        }
+        if (mode === "monthly") {
+            const start = new Date(now.getFullYear(), now.getMonth(), 1);
+            return { startDate: formatLocalDate(start), endDate: todayStr };
+        }
+        if (mode === "custom") {
+            const from = dateFromEl?.value || "";
+            const to = dateToEl?.value || from;
+            return { startDate: from, endDate: to };
+        }
+        return { startDate: "", endDate: "" };
     }
 
     function buildFilterParams() {
         const qs = new URLSearchParams();
-        if (productEl?.value) qs.set("productId", productEl.value);
-        if (usernameEl?.value) qs.set("userId", usernameEl.value);
-        if (supplierEl?.value) qs.set("supplierId", supplierEl.value);
-        if (categoryEl?.value) qs.set("categoryId", categoryEl.value);
-        if (brandEl?.value) qs.set("brandId", brandEl.value);
-        if (locationEl?.value) qs.set("locationId", locationEl.value);
-        if (dateEl?.value) qs.set("saleDate", dateEl.value);
+        const productIds = selectedIds("product", dd.product?.getValues());
+        const userIds = selectedIds("username", dd.username?.getValues());
+        const supplierIds = selectedIds("supplier", dd.supplier?.getValues());
+        const categoryIds = selectedIds("category", dd.category?.getValues());
+        const brandIds = selectedIds("brand", dd.brand?.getValues());
+        const locationIds = selectedIds("location", dd.location?.getValues());
+
+        if (productIds.length) qs.set("productId", productIds.join(","));
+        if (userIds.length) qs.set("userId", userIds.join(","));
+        if (supplierIds.length) qs.set("supplierId", supplierIds.join(","));
+        if (categoryIds.length) qs.set("categoryId", categoryIds.join(","));
+        if (brandIds.length) qs.set("brandId", brandIds.join(","));
+        if (locationIds.length) qs.set("locationId", locationIds.join(","));
+
+        const { startDate, endDate } = resolveDateRange();
+        if (startDate) qs.set("start_date", startDate);
+        if (endDate) qs.set("end_date", endDate);
+
         if (statusEl?.value) qs.set("status", statusEl.value);
         return qs;
     }
 
-    function renderSearchGraph(rows) {
-        const card = document.getElementById("spChartCard");
-        const canvas = document.getElementById("spPricingChart");
-        const subtitle = document.getElementById("spChartSubtitle");
-        const wrap = canvas?.parentElement;
-        if (!card || !canvas) return;
-
-        const list = Array.isArray(rows) ? rows : [];
-        lastSearchRows = list;
-
-        if (!list.length) {
-            card.style.display = "none";
-            if (pricingChart) {
-                pricingChart.destroy();
-                pricingChart = null;
-            }
-            return;
-        }
-        card.style.display = "block";
-
-        const normalizedAll = list.map((r) => {
-            const totalPurchase = toNum(r.purchaseAmount ?? r.purchase_amount ?? r.purchasePrice);
-            const avgPurchase = toNum(r.avgPurchaseAmount ?? totalPurchase);
-            const mrp = toNum(r.mrp);
-            const sale = toNum(r.sale ?? r.saleAmount ?? r.sale_amount);
-            const batchAmt = toNum(r.batchAmount ?? r.batch_amount ?? r.sellingPrice);
-            const profitLoss = (r.profitLoss !== undefined || r.profit_loss !== undefined)
-                ? toNum(r.profitLoss ?? r.profit_loss)
-                : 0;
-            const profitPct = toNum(r.profitPercent ?? r.profit_percent);
-            const discMrp = toNum(r.discountPercent ?? r.discount_percent);
-            const discBatch = toNum(r.discountPercentOnBatch ?? r.discount_percent_on_batch);
-            return {
-                label: String(r.productName ?? "-"),
-                avgPurchase,
-                totalPurchase,
-                mrp,
-                sale,
-                batchAmt,
-                profitLoss,
-                profitPct,
-                discMrp,
-                discBatch
-            };
-        });
-
-        const totalSale = normalizedAll.reduce((s, x) => s + x.sale, 0);
-        const totalPurchase = normalizedAll.reduce((s, x) => s + x.totalPurchase, 0);
-        const totalPL = normalizedAll.reduce((s, x) => s + x.profitLoss, 0);
-        const avgDisc = normalizedAll.reduce((s, x) => s + x.discBatch, 0) / normalizedAll.length;
-
-        const kpiSale = document.getElementById("spKpiSale");
-        const kpiPurchase = document.getElementById("spKpiPurchase");
-        const kpiPL = document.getElementById("spKpiProfitLoss");
-        const kpiDisc = document.getElementById("spKpiBatchDisc");
-
-        if (kpiSale) kpiSale.textContent = `₹${totalSale.toFixed(2)}`;
-        if (kpiPurchase) kpiPurchase.textContent = `₹${totalPurchase.toFixed(2)}`;
-        if (kpiPL) {
-            kpiPL.textContent = `${totalPL < 0 ? "-" : ""}₹${Math.abs(totalPL).toFixed(2)}`;
-            kpiPL.className = `sp-kpi-value ${totalPL < 0 ? "sp-kpi-loss" : "sp-kpi-profit"}`;
-        }
-        if (kpiDisc) kpiDisc.textContent = `${avgDisc.toFixed(2)}%`;
-
-        const plotRows = [...normalizedAll].sort((a, b) => b.sale - a.sale).slice(0, 12);
-        if (subtitle) {
-            subtitle.textContent = `${normalizedAll.length} product(s) found — showing top ${plotRows.length} in graph`;
-        }
-
-        if (wrap) {
-            wrap.style.overflowX = "auto";
-            canvas.style.minWidth = `${Math.max(720, plotRows.length * 130)}px`;
-        }
-
-        if (typeof Chart === "undefined") return;
-
-        const amountDatasets = [
-            { label: "Avg Purchase (₹)", data: plotRows.map((x) => x.avgPurchase), backgroundColor: "#475569", yAxisID: "yAmt" },
-            { label: "MRP (₹)", data: plotRows.map((x) => x.mrp), backgroundColor: "#2563eb", yAxisID: "yAmt" },
-            { label: "Sale Amount (₹)", data: plotRows.map((x) => x.sale), backgroundColor: "#16a34a", yAxisID: "yAmt" },
-            { label: "Batch Amt / Item (₹)", data: plotRows.map((x) => x.batchAmt), backgroundColor: "#4f46e5", yAxisID: "yAmt" },
-            {
-                label: "Profit / Loss (₹)",
-                data: plotRows.map((x) => x.profitLoss),
-                backgroundColor: plotRows.map((x) => (x.profitLoss >= 0 ? "#0ea5e9" : "#dc2626")),
-                yAxisID: "yAmt"
-            }
-        ];
-
-        const percentDatasets = [
-            { label: "Profit (%)", data: plotRows.map((x) => x.profitPct), backgroundColor: "#f59e0b", yAxisID: "yPct" },
-            { label: "Discount (%) On MRP", data: plotRows.map((x) => x.discMrp), backgroundColor: "#ec4899", yAxisID: "yPct" },
-            { label: "Discount (%) On Batch", data: plotRows.map((x) => x.discBatch), backgroundColor: "#fb7185", yAxisID: "yPct" }
-        ];
-
-        const datasets =
-            chartMode === "amount" ? amountDatasets :
-            chartMode === "percent" ? percentDatasets :
-            [...amountDatasets, ...percentDatasets];
-
-        if (pricingChart) pricingChart.destroy();
-        pricingChart = new Chart(canvas.getContext("2d"), {
-            type: "bar",
-            data: { labels: plotRows.map((x) => x.label), datasets },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: { mode: "index", intersect: false },
-                scales: {
-                    x: { ticks: { maxRotation: 20, autoSkip: false } },
-                    yAmt: {
-                        display: chartMode !== "percent",
-                        position: "left",
-                        beginAtZero: true,
-                        title: { display: true, text: "Amount / Profit-Loss (₹)" }
-                    },
-                    yPct: {
-                        display: chartMode !== "amount",
-                        position: "right",
-                        beginAtZero: true,
-                        suggestedMax: 100,
-                        grid: { drawOnChartArea: chartMode === "percent" },
-                        title: { display: true, text: "Percentage (%)" }
-                    }
-                }
-            }
-        });
-    }
-
     async function searchSales() {
+        if (!validateDropdownFilters()) return;
+        expandedBatchesByProduct.clear();
+        if (pagerEl) {
+            pagerEl.innerHTML = "";
+            pagerEl.style.display = "none";
+        }
+        renderMainTableFooter([]);
         mainBody.innerHTML = `<tr><td colspan="4" class="sp-empty">Loading...</td></tr>`;
+        showCommonWaiting("Searching sale records...");
         try {
             const qs = buildFilterParams();
             const url = qs.toString() ? `/api/sale/product/search?${qs.toString()}` : "/api/sale/product/search";
@@ -330,23 +633,142 @@
                 window.location.href = "/";
                 return;
             }
-            const rows = res.ok ? await res.json() : [];
-            const safeRows = Array.isArray(rows) ? rows : [];
+            const payload = res.ok ? await res.json() : {};
+            const safeRows = unwrapRows(payload);
+
             renderMainTable(safeRows);
             renderSearchGraph(safeRows);
+            await handlePayloadNotice(payload, "Search Notice");
         } catch (err) {
             console.error("Search failed:", err);
+            renderMainTableFooter([]);
             mainBody.innerHTML = `<tr><td colspan="4" class="sp-empty">Failed to load sale data.</td></tr>`;
             renderSearchGraph([]);
+            hideCommonWaiting();
+            await showPopupAlert("Unable to load sale report right now.", "info", "Notice");
+        } finally {
+            hideCommonWaiting();
         }
     }
 
+    function buildBatchSubTableHtml(batches) {
+        if (!Array.isArray(batches) || !batches.length) {
+            return `<td colspan="4">No batch records found for this product.</td>`;
+        }
+        const bodyHtml = batches.map((b) => `
+            <tr>
+                <td><a href="javascript:void(0)" class="sp-batch-link" data-batch-id="${escapeHtml(b.batchId)}">${escapeHtml(b.batchId)}</a></td>
+                <td>${escapeHtml(b.supplierName)}</td>
+                <td>${escapeHtml(b.invoiceNo)}</td>
+                <td>${escapeHtml(b.purchaseDate)}</td>
+                <td>${escapeHtml(b.manufacturingDate)}</td>
+                <td>${escapeHtml(b.expiryDate)}</td>
+                <td>₹${escapeHtml(b.purchasePrice ?? 0)}</td>
+                <td>₹${escapeHtml(b.mrp ?? 0)}</td>
+                <td>₹${escapeHtml(b.sellingPrice ?? 0)}</td>
+                <td>${escapeHtml(b.quantityReceived ?? 0)}</td>
+                <td>${escapeHtml(b.quantityAvailable ?? 0)}</td>
+                <td>${escapeHtml(b.soldQty ?? 0)}</td>
+                <td>₹${escapeHtml(b.soldAmount ?? 0)}</td>
+                <td>${escapeHtml(b.batchStatus)}</td>
+            </tr>`).join("");
+
+        return `
+            <td colspan="4">
+                <table class="sp-sub-table">
+                    <thead>
+                    <tr>
+                        <th>Batch ID</th><th>Supplier</th><th>Invoice No</th><th>Purchase Date</th>
+                        <th>Mfg Date</th><th>Expiry Date</th><th>Purchase Price</th><th>MRP</th>
+                        <th>Selling Price</th><th>Qty Received</th><th>Qty Available</th><th>Sold Qty</th>
+                        <th>Sold Amount</th><th>Status</th>
+                    </tr>
+                    </thead>
+                    <tbody>${bodyHtml}</tbody>
+                </table>
+            </td>`;
+    }
+
+    function renderMainTableFooter(rows) {
+        const renderFooterFn = window.CmartCommon?.renderTableSummaryFooter || window.renderTableSummaryFooter;
+        if (typeof renderFooterFn !== "function") return;
+        renderFooterFn({
+            table: mainTable,
+            tfoot: mainFoot,
+            rows,
+            columns: [
+                { type: "label", text: "Total", align: "center" },
+                { type: "distinct", key: "productName", suffix: "" },
+                { type: "sum", key: "sale", prefix: "₹", decimals: 2 },
+                { type: "distinct", key: "status", suffix: "" }
+            ]
+        });
+    }
+
     function renderMainTable(rows) {
-        if (!rows.length) {
+        const list = Array.isArray(rows) ? rows : [];
+        allRows = list;
+        renderMainTableFooter(list);
+
+        if (!mainTable || !mainBody) return;
+
+        if (typeof window.attachTableSortAndPagination === "function") {
+            const renderRow = (r) => {
+                const pid = String(r.productId ?? "");
+                const active = String(r.status).toLowerCase() === "active";
+                const isExpanded = expandedBatchesByProduct.has(pid);
+
+                const frag = document.createDocumentFragment();
+                const tr = document.createElement("tr");
+                tr.dataset.productId = pid;
+                tr.innerHTML = `
+                    <td style="text-align:center;">
+                        <button type="button" class="sp-expand-btn ${isExpanded ? "open" : ""}" data-product-id="${escapeHtml(pid)}" title="Show batches">${isExpanded ? "v" : "&gt;"}</button>
+                    </td>
+                    <td>${escapeHtml(r.productName)}</td>
+                    <td>
+                        <a href="javascript:void(0)" class="sp-sale-link"
+                           data-product-id="${escapeHtml(pid)}"
+                           data-product-name="${escapeHtml(r.productName)}"
+                           data-sale="${escapeHtml(r.sale ?? 0)}"
+                           style="color:#2563eb;font-weight:600;text-decoration:underline;">₹${escapeHtml(r.sale ?? 0)}</a>
+                    </td>
+                    <td><span class="sp-badge ${active ? "sp-badge-active" : "sp-badge-inactive"}">${escapeHtml(r.status)}</span></td>
+                `;
+                frag.appendChild(tr);
+
+                if (isExpanded) {
+                    const subRow = document.createElement("tr");
+                    subRow.className = "sp-sub-row";
+                    subRow.innerHTML = buildBatchSubTableHtml(expandedBatchesByProduct.get(pid));
+                    frag.appendChild(subRow);
+                }
+                return frag;
+            };
+
+            if (!mainTableCtrl) {
+                mainTableCtrl = window.attachTableSortAndPagination({
+                    table: mainTable,
+                    tbody: mainBody,
+                    pagerEl,
+                    rows: list,
+                    renderRow,
+                    emptyHtml: `<tr><td colspan="4" class="sp-empty">No product sale records found.</td></tr>`,
+                    pageSize: 20,
+                    defaultSortKey: "sale",
+                    defaultSortDir: "desc"
+                });
+            } else {
+                mainTableCtrl.setRows(list);
+            }
+            return;
+        }
+
+        if (!list.length) {
             mainBody.innerHTML = `<tr><td colspan="4" class="sp-empty">No product sale records found.</td></tr>`;
             return;
         }
-        mainBody.innerHTML = rows.map((r) => {
+        mainBody.innerHTML = list.map((r) => {
             const active = String(r.status).toLowerCase() === "active";
             return `
                 <tr data-product-id="${escapeHtml(r.productId)}">
@@ -366,89 +788,197 @@
         }).join("");
     }
 
-    function openBillDetailPopup(bill, fallbackProductName = "") {
-        document.getElementById("spBillDetailModal")?.remove();
-        const items = Array.isArray(bill?.items) && bill.items.length ? bill.items : [bill];
-        const billNo = bill?.billNo ?? 1;
-        const username = resolveUsernameForBatch(bill);
-        const totalSale = items.reduce((s, it) => s + toNum(it.saleAmount ?? it.sale_amount ?? it.soldAmount ?? it.sellingPrice), 0);
-        const totalBatchAmt = items.reduce((s, it) => s + toNum(it.batchAmount ?? it.batch_amount ?? it.sellingPrice), 0);
+    function renderSearchGraph(rows) {
+        const card = document.getElementById("spChartCard");
+        const canvas = document.getElementById("spPricingChart");
+        const subtitle = document.getElementById("spChartSubtitle");
+        const wrap = canvas?.parentElement;
+        if (!card || !canvas) return;
 
-        const itemsHtml = items.map((it, idx) => `
-            <tr>
-                <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${idx + 1}</td>
-                <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(it.productName ?? it.product_name ?? fallbackProductName)}</td>
-                <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(it.batchId ?? it.batch_id ?? "-")}</td>
-                <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${toNum(it.mrp).toFixed(2)}</td>
-                <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${toNum(it.saleAmount ?? it.sale_amount ?? it.soldAmount ?? it.sellingPrice).toFixed(2)}</td>
-                <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${toNum(it.batchAmount ?? it.batch_amount ?? it.sellingPrice).toFixed(2)}</td>
-            </tr>
-        `).join("");
+        const list = Array.isArray(rows) ? rows : [];
+        lastSearchRows = list;
+        if (!list.length) {
+            card.style.display = "none";
+            if (pricingChart) {
+                pricingChart.destroy();
+                pricingChart = null;
+            }
+            return;
+        }
 
-        const backdrop = document.createElement("div");
-        backdrop.id = "spBillDetailModal";
-        backdrop.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.65);display:flex;align-items:center;justify-content:center;z-index:100000;padding:16px;";
-        backdrop.innerHTML = `
-            <div style="background:#fff;color:#0f172a;width:100%;max-width:820px;border-radius:10px;padding:20px;box-shadow:0 20px 45px rgba(0,0,0,0.35);">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-                    <div>
-                        <h3 style="margin:0;font-size:18px;font-weight:700;">Bill Details — Bill #${escapeHtml(billNo)}</h3>
-                        <div style="font-size:12.5px;color:#475569;">Username: ${escapeHtml(username)}</div>
-                    </div>
-                    <button type="button" id="spBillDetailClose" style="border:none;background:#e2e8f0;color:#0f172a;border-radius:6px;padding:6px 12px;font-weight:700;cursor:pointer;">✕</button>
-                </div>
-                <div style="overflow:auto;border:1px solid #cbd5e1;border-radius:8px;">
-                    <table style="width:100%;border-collapse:collapse;font-size:13px;">
-                        <thead style="background:#0f172a;color:#fff;">
-                            <tr>
-                                <th style="padding:9px;text-align:left;">#</th>
-                                <th style="padding:9px;text-align:left;">Product Name</th>
-                                <th style="padding:9px;text-align:left;">Batch ID</th>
-                                <th style="padding:9px;text-align:right;">MRP</th>
-                                <th style="padding:9px;text-align:right;">Sale Amt</th>
-                                <th style="padding:9px;text-align:right;">Batch Amt (Per Item)</th>
-                            </tr>
-                        </thead>
-                        <tbody>${itemsHtml}</tbody>
-                        <tfoot style="background:#f1f5f9;font-weight:700;">
-                            <tr>
-                                <td colspan="4" style="padding:10px;text-align:right;">Total</td>
-                                <td style="padding:10px;text-align:right;">₹${totalSale.toFixed(2)}</td>
-                                <td style="padding:10px;text-align:right;">₹${totalBatchAmt.toFixed(2)}</td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
-                <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px;">
-                    <button type="button" id="spPrintSingleBillBtn" style="background:#16a34a;color:#fff;border:none;border-radius:6px;padding:9px 18px;font-weight:600;cursor:pointer;">Print Bill</button>
-                    <button type="button" id="spBillDetailCloseBottom" style="background:#e2e8f0;color:#0f172a;border:none;border-radius:6px;padding:9px 16px;font-weight:600;cursor:pointer;">Close</button>
-                </div>
-            </div>
-        `;
-        document.body.appendChild(backdrop);
-        const close = () => backdrop.remove();
-        backdrop.querySelector("#spBillDetailClose")?.addEventListener("click", close);
-        backdrop.querySelector("#spBillDetailCloseBottom")?.addEventListener("click", close);
-        backdrop.addEventListener("click", (e) => { if (e.target === backdrop) close(); });
-        backdrop.querySelector("#spPrintSingleBillBtn")?.addEventListener("click", () => {
-            const win = window.open("", "_blank", "width=820,height=680");
-            if (!win) return;
-            win.document.write(`<!DOCTYPE html><html><head><title>Bill ${escapeHtml(billNo)}</title></head><body><h3>Bill #${escapeHtml(billNo)}</h3><script>window.onload=()=>window.print();<\/script></body></html>`);
-            win.document.close();
+        card.style.display = "block";
+        const normalizedAll = list.map((r) => ({
+            label: String(r.productName ?? "-"),
+            totalPurchase: toNum(r.purchaseAmount),
+            sale: toNum(r.sale),
+            profitLoss: toNum(r.profitLoss),
+            profitPct: toNum(r.profitPercent),
+            discMrp: toNum(r.discountPercent),
+            discBatch: toNum(r.discountPercentOnBatch)
+        }));
+
+        const totalSale = normalizedAll.reduce((s, x) => s + x.sale, 0);
+        const totalPurchase = normalizedAll.reduce((s, x) => s + x.totalPurchase, 0);
+        const totalPL = normalizedAll.reduce((s, x) => s + x.profitLoss, 0);
+        const avgDisc = normalizedAll.reduce((s, x) => s + x.discBatch, 0) / normalizedAll.length;
+
+        const kpiSale = document.getElementById("spKpiSale");
+        const kpiPurchase = document.getElementById("spKpiPurchase");
+        const kpiPL = document.getElementById("spKpiProfitLoss");
+        const kpiDisc = document.getElementById("spKpiBatchDisc");
+        if (kpiSale) kpiSale.textContent = `₹${totalSale.toFixed(2)}`;
+        if (kpiPurchase) kpiPurchase.textContent = `₹${totalPurchase.toFixed(2)}`;
+        if (kpiPL) {
+            kpiPL.textContent = `${totalPL < 0 ? "-" : ""}₹${Math.abs(totalPL).toFixed(2)}`;
+            kpiPL.className = `sp-kpi-value ${totalPL < 0 ? "sp-kpi-loss" : "sp-kpi-profit"}`;
+        }
+        if (kpiDisc) kpiDisc.textContent = `${avgDisc.toFixed(2)}%`;
+
+        const plotRows = [...normalizedAll].sort((a, b) => b.sale - a.sale).slice(0, 12);
+        if (wrap) {
+            wrap.style.overflowX = "auto";
+            canvas.style.minWidth = `${Math.max(720, plotRows.length * 110)}px`;
+        }
+        if (typeof Chart === "undefined") return;
+
+        const amountDatasets = [
+            {
+                label: "Sale Amount (₹)",
+                data: plotRows.map((x) => x.sale),
+                backgroundColor: "#16a34a",
+                yAxisID: "yAmt"
+            },
+            {
+                label: "Purchase Cost (₹)",
+                data: plotRows.map((x) => x.totalPurchase),
+                backgroundColor: "#475569",
+                yAxisID: "yAmt"
+            },
+            {
+                label: "Profit / Loss (₹)",
+                data: plotRows.map((x) => x.profitLoss),
+                backgroundColor: plotRows.map((x) => (x.profitLoss >= 0 ? "#0ea5e9" : "#dc2626")),
+                yAxisID: "yAmt"
+            }
+        ];
+
+        const marginDatasets = [
+            {
+                label: "Profit (%)",
+                data: plotRows.map((x) => x.profitPct),
+                backgroundColor: "#f59e0b",
+                yAxisID: "yPct"
+            },
+            {
+                label: "Discount (%) On MRP",
+                data: plotRows.map((x) => x.discMrp),
+                backgroundColor: "#ec4899",
+                yAxisID: "yPct"
+            },
+            {
+                label: "Discount (%) On Batch",
+                data: plotRows.map((x) => x.discBatch),
+                backgroundColor: "#fb7185",
+                yAxisID: "yPct"
+            }
+        ];
+
+        const isMarginMode = chartMode === "percent";
+        const datasets = isMarginMode ? marginDatasets : amountDatasets;
+
+        if (subtitle) {
+            subtitle.textContent = isMarginMode
+                ? `${normalizedAll.length} product(s) found — showing Profit & Discount (%) for top ${plotRows.length}`
+                : `${normalizedAll.length} product(s) found — showing Sale, Purchase & Profit/Loss for top ${plotRows.length}`;
+        }
+
+        if (pricingChart) pricingChart.destroy();
+        pricingChart = new Chart(canvas.getContext("2d"), {
+            type: "bar",
+            data: { labels: plotRows.map((x) => x.label), datasets },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: "index", intersect: false },
+                scales: {
+                    x: { ticks: { maxRotation: 20, autoSkip: false } },
+                    yAmt: {
+                        display: !isMarginMode,
+                        position: "left",
+                        beginAtZero: true
+                    },
+                    yPct: {
+                        display: isMarginMode,
+                        position: "right",
+                        beginAtZero: true,
+                        suggestedMax: 100,
+                        grid: { drawOnChartArea: isMarginMode }
+                    }
+                }
+            }
         });
     }
 
-    function openSaleBillPopup({ productName, productId = "", rows, fallbackTotalSale }) {
+    async function handleSaleClick(link) {
+        const productId = link.dataset.productId || "";
+        const productName = link.dataset.productName || "";
+        const fallbackTotalSale = link.dataset.sale || 0;
+        if (!productId) return;
+
+        let rows = [];
+        let noticePayload = null;
+        showCommonWaiting("Loading bill details...");
+        try {
+            const qs = buildFilterParams();
+            qs.delete("productIds");
+            qs.delete("productId");
+            const res = await fetch(`/api/sale/product/${encodeURIComponent(productId)}/bills${qs.toString() ? "?" + qs.toString() : ""}`, { credentials: "same-origin" });
+            if (res.ok) {
+                const data = await res.json().catch(() => []);
+                rows = unwrapRows(data);
+                if (data && !Array.isArray(data) && data.notice) noticePayload = data;
+            }
+
+            if (!rows.length) {
+                const bRes = await fetch(`/api/sale/product/${encodeURIComponent(productId)}/batches${qs.toString() ? "?" + qs.toString() : ""}`, { credentials: "same-origin" });
+                if (bRes.ok) {
+                    const batchPayload = await bRes.json().catch(() => ({}));
+                    const batches = unwrapRows(batchPayload);
+                    if (batchPayload && !Array.isArray(batchPayload) && batchPayload.notice) {
+                        noticePayload = batchPayload;
+                    }
+                    rows = batches.map((b, i) => ({
+                        billNo: i + 1,
+                        username: resolveUsernameForBatch(b, productId),
+                        productName,
+                        batchId: b.batchId,
+                        mrp: b.mrp,
+                        saleAmount: b.soldAmount ?? b.sellingPrice,
+                        batchAmount: b.sellingPrice
+                    }));
+                }
+            }
+        } catch (err) {
+            console.error("Failed to fetch sale bills:", err);
+            noticePayload = { notice: "Unable to load bill details right now.", alertType: "info" };
+        } finally {
+            hideCommonWaiting();
+        }
+
+        if (noticePayload && !rows.length) {
+            await handlePayloadNotice(noticePayload, "Bill Notice");
+            return;
+        }
+
         document.getElementById("spSaleBillModal")?.remove();
-        const list = Array.isArray(rows) ? rows : [];
-        const totalSale = list.length
-            ? list.reduce((s, r) => s + toNum(r.saleAmount ?? r.sale_amount ?? r.soldAmount ?? r.sellingPrice), 0)
+        const totalSale = rows.length
+            ? rows.reduce((s, r) => s + toNum(r.saleAmount ?? r.sale_amount ?? r.soldAmount ?? r.sellingPrice), 0)
             : toNum(fallbackTotalSale);
 
-        const rowsHtml = list.length
-            ? list.map((r, i) => `
+        const rowsHtml = rows.length
+            ? rows.map((r, i) => `
                 <tr>
-                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;"><a href="javascript:void(0)" class="sp-bill-link" data-idx="${i}" style="color:#2563eb;font-weight:700;text-decoration:underline;">${i + 1}</a></td>
+                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${i + 1}</td>
                     <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(resolveUsernameForBatch(r, productId))}</td>
                     <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(r.productName ?? r.product_name ?? productName ?? "-")}</td>
                     <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${toNum(r.mrp).toFixed(2)}</td>
@@ -495,56 +1025,6 @@
         backdrop.querySelector("#spBillCloseTop")?.addEventListener("click", close);
         backdrop.querySelector("#spBillCloseBottom")?.addEventListener("click", close);
         backdrop.addEventListener("click", (e) => { if (e.target === backdrop) close(); });
-        backdrop.querySelector("tbody")?.addEventListener("click", (e) => {
-            const link = e.target.closest(".sp-bill-link");
-            if (!link) return;
-            const bill = list[Number(link.dataset.idx)];
-            if (bill) openBillDetailPopup({ ...bill, billNo: Number(link.dataset.idx) + 1 }, productName);
-        });
-    }
-
-    async function handleSaleClick(link) {
-        const productId = link.dataset.productId || "";
-        const productName = link.dataset.productName || "";
-        const fallbackTotalSale = link.dataset.sale || 0;
-        if (!productId) return;
-
-        let rows = [];
-        try {
-            const qs = buildFilterParams();
-            qs.delete("productId");
-            const res = await fetch(`/api/sale/product/${encodeURIComponent(productId)}/bills${qs.toString() ? "?" + qs.toString() : ""}`, { credentials: "same-origin" });
-            if (res.ok) {
-                const data = await res.json().catch(() => []);
-                rows = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
-            }
-        } catch (err) {
-            console.error("Failed to fetch sale bills:", err);
-        }
-
-        if (!rows.length) {
-            try {
-                const qs = buildFilterParams();
-                qs.delete("productId");
-                const bRes = await fetch(`/api/sale/product/${encodeURIComponent(productId)}/batches${qs.toString() ? "?" + qs.toString() : ""}`, { credentials: "same-origin" });
-                if (bRes.ok) {
-                    const batches = await bRes.json().catch(() => []);
-                    if (Array.isArray(batches)) {
-                        rows = batches.map((b, i) => ({
-                            billNo: i + 1,
-                            username: resolveUsernameForBatch(b, productId),
-                            productName,
-                            batchId: b.batchId,
-                            mrp: b.mrp,
-                            saleAmount: b.soldAmount ?? b.sellingPrice,
-                            batchAmount: b.sellingPrice
-                        }));
-                    }
-                }
-            } catch (_) {}
-        }
-
-        openSaleBillPopup({ productName, productId, rows, fallbackTotalSale });
     }
 
     async function toggleBatchSubTable(btn) {
@@ -555,6 +1035,7 @@
         const existingSub = parentRow.nextElementSibling;
         if (existingSub && existingSub.classList.contains("sp-sub-row")) {
             existingSub.remove();
+            expandedBatchesByProduct.delete(productId);
             btn.classList.remove("open");
             btn.textContent = ">";
             return;
@@ -567,53 +1048,32 @@
         subRow.innerHTML = `<td colspan="4">Loading batch details...</td>`;
         parentRow.insertAdjacentElement("afterend", subRow);
 
+        showCommonWaiting("Loading batch details...");
         try {
             const qs = buildFilterParams();
+            qs.delete("productIds");
             qs.delete("productId");
             const url = `/api/sale/product/${encodeURIComponent(productId)}/batches${qs.toString() ? "?" + qs.toString() : ""}`;
             const res = await fetch(url, { credentials: "same-origin" });
-            const batches = res.ok ? await res.json() : [];
+            const payload = res.ok ? await res.json() : {};
+            const batches = unwrapRows(payload);
 
-            if (!Array.isArray(batches) || !batches.length) {
+            if (!batches.length) {
                 subRow.innerHTML = `<td colspan="4">No batch records found for this product.</td>`;
+                await handlePayloadNotice(payload, "Batch Notice");
                 return;
             }
 
-            const bodyHtml = batches.map((b) => `
-                <tr>
-                    <td><a href="javascript:void(0)" class="sp-batch-link" data-batch-id="${escapeHtml(b.batchId)}">${escapeHtml(b.batchId)}</a></td>
-                    <td>${escapeHtml(b.supplierName)}</td>
-                    <td>${escapeHtml(b.invoiceNo)}</td>
-                    <td>${escapeHtml(b.purchaseDate)}</td>
-                    <td>${escapeHtml(b.manufacturingDate)}</td>
-                    <td>${escapeHtml(b.expiryDate)}</td>
-                    <td>₹${escapeHtml(b.purchasePrice ?? 0)}</td>
-                    <td>₹${escapeHtml(b.mrp ?? 0)}</td>
-                    <td>₹${escapeHtml(b.sellingPrice ?? 0)}</td>
-                    <td>${escapeHtml(b.quantityReceived ?? 0)}</td>
-                    <td>${escapeHtml(b.quantityAvailable ?? 0)}</td>
-                    <td>${escapeHtml(b.soldQty ?? 0)}</td>
-                    <td>₹${escapeHtml(b.soldAmount ?? 0)}</td>
-                    <td>${escapeHtml(b.batchStatus)}</td>
-                </tr>`).join("");
-
-            subRow.innerHTML = `
-                <td colspan="4">
-                    <table class="sp-sub-table">
-                        <thead>
-                        <tr>
-                            <th>Batch ID</th><th>Supplier</th><th>Invoice No</th><th>Purchase Date</th>
-                            <th>Mfg Date</th><th>Expiry Date</th><th>Purchase Price</th><th>MRP</th>
-                            <th>Selling Price</th><th>Qty Received</th><th>Qty Available</th><th>Sold Qty</th>
-                            <th>Sold Amount</th><th>Status</th>
-                        </tr>
-                        </thead>
-                        <tbody>${bodyHtml}</tbody>
-                    </table>
-                </td>`;
+            expandedBatchesByProduct.set(productId, batches);
+            subRow.innerHTML = buildBatchSubTableHtml(batches);
+            await handlePayloadNotice(payload, "Result Limit Notice");
         } catch (err) {
             console.error("Batch sub-table load failed:", err);
             subRow.innerHTML = `<td colspan="4">Failed to load batch details.</td>`;
+            hideCommonWaiting();
+            await showPopupAlert("Unable to load batch details right now.", "info", "Notice");
+        } finally {
+            hideCommonWaiting();
         }
     }
 
@@ -623,11 +1083,14 @@
         modalBody.innerHTML = `<tr><td colspan="14" class="sp-empty">Loading...</td></tr>`;
         modal.style.display = "flex";
 
+        showCommonWaiting("Loading product details...");
         try {
             const res = await fetch(`/api/sale/batch/${encodeURIComponent(batchId)}/products`, { credentials: "same-origin" });
-            const products = res.ok ? await res.json() : [];
-            if (!Array.isArray(products) || !products.length) {
+            const payload = res.ok ? await res.json() : [];
+            const products = unwrapRows(payload);
+            if (!products.length) {
                 modalBody.innerHTML = `<tr><td colspan="14" class="sp-empty">No products found for this batch.</td></tr>`;
+                await handlePayloadNotice(payload, "Product Notice");
                 return;
             }
             modalBody.innerHTML = products.map((p, idx) => `
@@ -647,33 +1110,50 @@
                     <td>₹${escapeHtml(p.batchAmount ?? 0)}</td>
                     <td>${escapeHtml(p.status)}</td>
                 </tr>`).join("");
+            await handlePayloadNotice(payload, "Product Notice");
         } catch (err) {
             console.error("Failed to load popup products:", err);
             modalBody.innerHTML = `<tr><td colspan="14" class="sp-empty">Failed to load product details.</td></tr>`;
+            hideCommonWaiting();
+            await showPopupAlert("Unable to load product details right now.", "info", "Notice");
+        } finally {
+            hideCommonWaiting();
         }
     }
 
-    productEl?.addEventListener("change", cascadeFromProduct);
-    usernameEl?.addEventListener("change", cascadeFromUsername);
-    supplierEl?.addEventListener("change", cascadeFromSupplier);
-    categoryEl?.addEventListener("change", cascadeFromCategory);
-    brandEl?.addEventListener("change", cascadeFromBrand);
-
+    dateEl?.addEventListener("change", syncCustomDateVisibility);
     searchBtn?.addEventListener("click", searchSales);
     resetBtn?.addEventListener("click", () => {
-        if (productEl) productEl.value = "";
+        dd.product?.setValues([], true);
         cascadeFromProduct();
+        Object.keys(ddContainers).forEach(clearDropdownTagState);
+        setTagAttr(document.getElementById(ddContainers.product), "data-options", dropdownIndex?.Product || []);
         if (dateEl) dateEl.value = "";
+        if (dateFromEl) dateFromEl.value = "";
+        if (dateToEl) dateToEl.value = "";
+        syncCustomDateVisibility();
         if (statusEl) statusEl.value = "";
-        mainBody.innerHTML = `<tr><td colspan="4" class="sp-empty">Select filters and click Search.</td></tr>`;
+        syncDateAndStatusState();
+        chartMode = "amount";
+        syncModeButtons();
+        expandedBatchesByProduct.clear();
+        renderMainTableFooter([]);
+        if (pagerEl) {
+            pagerEl.innerHTML = "";
+            pagerEl.style.display = "none";
+        }
+        if (mainTableCtrl) {
+            mainTableCtrl.setRows([]);
+        } else {
+            mainBody.innerHTML = `<tr><td colspan="4" class="sp-empty">Select filters and click Search.</td></tr>`;
+        }
         renderSearchGraph([]);
     });
 
     document.querySelectorAll(".sp-mode-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
-            document.querySelectorAll(".sp-mode-btn").forEach((b) => b.classList.remove("active"));
-            btn.classList.add("active");
-            chartMode = btn.dataset.mode || "all";
+            chartMode = btn.dataset.mode === "percent" ? "percent" : "amount";
+            syncModeButtons();
             renderSearchGraph(lastSearchRows);
         });
     });
@@ -690,8 +1170,7 @@
     closeModalBtn?.addEventListener("click", () => { modal.style.display = "none"; });
     modal?.addEventListener("click", (e) => { if (e.target === modal) modal.style.display = "none"; });
 
-    const logoutBtn = document.getElementById("spLogoutBtn") || document.getElementById("logoutBtn");
-    logoutBtn?.addEventListener("click", async () => {
+    document.getElementById("logoutBtn")?.addEventListener("click", async () => {
         await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
         window.location.href = "/";
     });

@@ -29,7 +29,26 @@ public class AppConfigProperties {
                 .orElseGet(Collections::emptyMap);
     }
 
+    public static Map<String, Object> getAllConfig() {
+        return config;
+    }
+
     public static Object getConfig(String key) {
         return config.get(key);
+    }
+
+    public static int getInt(String key, int defaultValue) {
+        Object value = config.get(key);
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        if (value != null) {
+            try {
+                return Integer.parseInt(value.toString().trim());
+            } catch (NumberFormatException ignored) {
+                return defaultValue;
+            }
+        }
+        return defaultValue;
     }
 }

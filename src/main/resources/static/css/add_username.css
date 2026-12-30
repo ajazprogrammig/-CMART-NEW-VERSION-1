@@ -5,13 +5,14 @@
 }
 
 .usr-subbar-inner {
-    max-width: 1120px;
+    max-width: 1320px;
     margin: 0 auto;
     display: flex;
     justify-content: flex-end;
 }
 
-.usr-mode-switch {
+.usr-mode-switch,
+.usr-mode-toggle {
     display: inline-flex;
     background: #f1f5f9;
     border: 1px solid #cbd5e1;
@@ -20,7 +21,8 @@
     gap: 4px;
 }
 
-.usr-mode-btn {
+.usr-mode-btn,
+.usr-mode-toggle button {
     border: none;
     background: transparent;
     color: #334155;
@@ -29,16 +31,27 @@
     font-size: 13.5px;
     font-weight: 600;
     cursor: pointer;
+    white-space: nowrap;
 }
 
-.usr-mode-btn.active {
+.usr-mode-btn.active,
+.usr-mode-toggle button.active {
     background: #2563eb;
     color: #ffffff;
 }
 
+.cmart-main {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    padding: 20px 24px 36px;
+}
+
 .usr-wrap {
     width: 100%;
-    max-width: 1120px;
+    max-width: 1320px;
+    margin: 0 auto;
+    min-width: 0;
 }
 
 .usr-card {
@@ -47,11 +60,17 @@
     border-radius: 12px;
     padding: 26px 30px;
     box-shadow: 0 4px 18px rgba(0, 0, 0, 0.06);
+    min-width: 0;
 }
 
 .usr-card:not(.usr-update-card) {
     max-width: 680px;
     margin: 0 auto;
+}
+
+.usr-update-card {
+    width: 100%;
+    max-width: 100%;
 }
 
 .usr-header {
@@ -114,11 +133,17 @@
     font-weight: 600;
     text-decoration: none;
     cursor: pointer;
+    white-space: nowrap;
 }
 
 .usr-secondary-btn:hover,
 .usr-link-btn:hover {
     background: #f8fafc;
+}
+
+.usr-secondary-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
 }
 
 .usr-msg {
@@ -139,24 +164,84 @@
     color: #991b1b;
 }
 
-.usr-filter-bar {
+.usr-filter-bar,
+.usr-filters {
     display: flex;
+    align-items: center;
     gap: 10px;
     flex-wrap: wrap;
+    margin-top: 12px;
     margin-bottom: 16px;
 }
 
 .usr-filter-bar input,
-.usr-filter-bar select {
-    padding: 9px 12px;
+.usr-filter-bar select,
+.usr-filters input,
+.usr-filters select {
+    height: 38px;
+    padding: 0 12px;
     border: 1px solid #cbd5e1;
     border-radius: 7px;
     font-size: 13.5px;
     min-width: 170px;
+    background: #ffffff;
+    color: #0f172a;
+}
+
+.usr-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #ffffff;
 }
 
 .usr-table {
-    min-width: 920px;
+    width: 100%;
+    min-width: 980px;
+    border-collapse: collapse;
+    font-size: 13.5px;
+}
+
+.usr-table th,
+.usr-table td {
+    padding: 10px 12px;
+    text-align: left;
+    border-bottom: 1px solid #e2e8f0;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.usr-table thead th {
+    background: #0f172a;
+    color: #ffffff;
+    font-weight: 600;
+    position: sticky;
+    top: 0;
+}
+
+.usr-table th[aria-sort="ascending"] .sort-ind::after {
+    content: " ▲";
+    font-size: 11px;
+}
+
+.usr-table th[aria-sort="descending"] .sort-ind::after {
+    content: " ▼";
+    font-size: 11px;
+}
+
+.usr-table td.usr-loc-col {
+    white-space: normal;
+    min-width: 220px;
+    max-width: 340px;
+}
+
+.usr-table tbody tr:nth-child(even) {
+    background: #f8fafc;
+}
+
+.usr-table tbody tr:hover {
+    background: #eff6ff;
 }
 
 .usr-btn-sm {
@@ -199,6 +284,15 @@
     border-radius: 999px;
     font-size: 12px;
     font-weight: 600;
+}
+
+.usr-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 14px;
+    flex-wrap: wrap;
 }
 
 .usr-modal {

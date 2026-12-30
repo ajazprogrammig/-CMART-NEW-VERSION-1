@@ -2,5 +2,20 @@
   "is_print_log": true,
   "set_max_inactive_interval": 1800,
   "max_rows": 200,
-  "max_batch_size": 72
+  "max_batch_size": 72,
+  "max_product": 50000,
+  "max_mpos_user": 30,
+  "max_admin_user": 2,
+  "max_lead_user": 2,
+  "max_suppliers": 1000,
+  "max_categories": 2000,
+  "max_brands": 2000,
+  "max_locations": 1030,
+  "max_warehouses": 5,
+  "max_customers": 100000,
+  "max_concurrent_sessions": 30,
+  "max_payment_methods": 20,
+  "max_tax_groups": 100,
+  "max_units": 200,
+  "max_discount_rules": 500
 }

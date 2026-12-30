@@ -12,7 +12,6 @@
     <div class="cmart-left-nav">
         <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
 
-        <!-- Hover Dropdown 1: Add -->
         <div class="cmart-dropdown">
             <button type="button" class="cmart-dropbtn">Add ▾</button>
             <div class="cmart-dropdown-menu">
@@ -25,7 +24,6 @@
             </div>
         </div>
 
-        <!-- Hover Dropdown 2: Report -->
         <div class="cmart-dropdown">
             <button type="button" class="cmart-dropbtn">Report ▾</button>
             <div class="cmart-dropdown-menu">
@@ -56,51 +54,50 @@
 
         <div class="sp-filters">
             <div class="sp-field">
-                <label for="spProduct">1. Product</label>
-                <select id="spProduct">
-                    <option value="">-- Select Product --</option>
-                </select>
+                <label for="spProduct">Product</label>
+                <div id="spProductDd"></div>
             </div>
             <div class="sp-field">
-                <label for="spUsername">2. Username</label>
-                <select id="spUsername" disabled>
-                    <option value="">-- Select Username --</option>
-                </select>
+                <label for="spUsername">Username</label>
+                <div id="spUsernameDd"></div>
             </div>
             <div class="sp-field">
-                <label for="spSupplier">3. Supplier</label>
-                <select id="spSupplier" disabled>
-                    <option value="">-- Select Supplier --</option>
-                </select>
+                <label for="spSupplier">Supplier</label>
+                <div id="spSupplierDd"></div>
             </div>
             <div class="sp-field">
-                <label for="spCategory">4. Category</label>
-                <select id="spCategory" disabled>
-                    <option value="">-- Select Category --</option>
-                </select>
+                <label for="spCategory">Category</label>
+                <div id="spCategoryDd"></div>
             </div>
             <div class="sp-field">
-                <label for="spBrand">5. Brand</label>
-                <select id="spBrand" disabled>
-                    <option value="">-- Select Brand --</option>
-                </select>
+                <label for="spBrand">Brand</label>
+                <div id="spBrandDd"></div>
             </div>
             <div class="sp-field">
-                <label for="spLocation">6. Location</label>
-                <select id="spLocation" disabled>
-                    <option value="">-- Select Location --</option>
-                </select>
+                <label for="spLocation">Location</label>
+                <div id="spLocationDd"></div>
             </div>
             <div class="sp-field">
-                <label for="spDate">7. Date</label>
+                <label for="spDate">Date</label>
                 <select id="spDate">
-                    <option value="">-- All Dates --</option>
+                    <option value="">Select Date</option>
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                    <option value="custom">Custom</option>
                 </select>
+                <div id="spCustomDateRange" style="display:none;margin-top:6px;gap:6px;align-items:center;">
+                    <input type="date" id="spDateFrom" aria-label="From date" style="flex:1;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;">
+                    <input type="date" id="spDateTo" aria-label="To date" style="flex:1;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;">
+                </div>
             </div>
             <div class="sp-field">
-                <label for="spStatus">8. Status</label>
+                <label for="spStatus">Status</label>
                 <select id="spStatus">
-                    <option value="">-- All Status --</option>
+                    <option value="">Select Status</option>
+                    <option value="0,1">All</option>
+                    <option value="1">Active</option>
+                    <option value="0">Inactive</option>
                 </select>
             </div>
         </div>
@@ -117,7 +114,6 @@
                     <span id="spChartSubtitle" class="sp-hint">0 products plotted</span>
                 </div>
                 <div class="sp-chart-modes" role="group" aria-label="Chart metric filter">
-                    <button type="button" class="sp-mode-btn active" data-mode="all">All Metrics</button>
                     <button type="button" class="sp-mode-btn" data-mode="amount">Amounts (₹)</button>
                     <button type="button" class="sp-mode-btn" data-mode="percent">Margins (%)</button>
                 </div>
@@ -152,9 +148,9 @@
                 <thead>
                 <tr>
                     <th style="width:52px;"></th>
-                    <th>Product Name</th>
-                    <th>Sale</th>
-                    <th>Status</th>
+                    <th data-sort-key="productName">Product Name</th>
+                    <th data-sort-key="sale" data-sort-type="number">Sale</th>
+                    <th data-sort-key="status">Status</th>
                 </tr>
                 </thead>
                 <tbody id="spMainBody">
@@ -162,12 +158,13 @@
                     <td colspan="4" class="sp-empty">Select filters and click Search.</td>
                 </tr>
                 </tbody>
+                <tfoot id="spMainFoot" style="background:#f1f5f9;font-weight:700;"></tfoot>
             </table>
         </div>
+        <div id="spPagination" class="qr-rep-pager" style="display:none;"></div>
     </div>
 </main>
 
-<!-- PRODUCT DETAILS POPUP MODAL -->
 <div id="spProductModal" class="sp-modal" style="display:none;">
     <div class="sp-modal-card">
         <div class="sp-modal-head">
@@ -201,6 +198,7 @@
 </div>
 
 <script src="/js/common.js" defer></script>
+<script src="/js/dropdown.js" defer></script>
 <script src="/js/sale/sale_product_report.js?v=2" defer></script>
 </body>
 </html>

@@ -576,6 +576,54 @@
         };
     }
 
+    function parseNumericValue(val) {
+        if (typeof val === "number") return Number.isFinite(val) ? val : 0;
+        const cleaned = String(val ?? "").replace(/[₹,\s]/g, "").trim();
+        const num = Number(cleaned);
+        return Number.isFinite(num) ? num : 0;
+    }
+
+    function renderTableSummaryFooter({ table, tfoot, rows = [], columns = [] } = {}) {
+        const foot = tfoot || table?.querySelector("tfoot");
+        if (!foot) return;
+
+        const list = Array.isArray(rows) ? rows : [];
+        if (!list.length || !Array.isArray(columns) || !columns.length) {
+            foot.innerHTML = "";
+            return;
+        }
+
+        const cellsHtml = columns.map((col) => {
+            const alignStyle = col.align ? `text-align:${escapeHtml(col.align)};` : "";
+            const styleAttr = alignStyle ? ` style="${alignStyle}"` : "";
+
+            if (col.type === "sum") {
+                const total = list.reduce((acc, r) => acc + parseNumericValue(r?.[col.key]), 0);
+                const decimals = Number.isInteger(col.decimals) ? col.decimals : 2;
+                const formatted = total.toFixed(decimals);
+                return `<td${styleAttr}>${escapeHtml(col.prefix ?? "")}${escapeHtml(formatted)}${escapeHtml(col.suffix ?? "")}</td>`;
+            }
+
+            if (col.type === "distinct") {
+                const uniqueVals = new Set(
+                    list
+                        .map((r) => String(r?.[col.key] ?? "").trim())
+                        .filter(Boolean)
+                );
+                const suffix = col.suffix ?? " distinct";
+                return `<td${styleAttr}>${escapeHtml(col.prefix ?? "")}${uniqueVals.size}${escapeHtml(suffix)}</td>`;
+            }
+
+            if (col.type === "custom" && typeof col.render === "function") {
+                return `<td${styleAttr}>${col.render(list)}</td>`;
+            }
+
+            return `<td${styleAttr}>${escapeHtml(col.text ?? "")}</td>`;
+        }).join("");
+
+        foot.innerHTML = `<tr>${cellsHtml}</tr>`;
+    }
+
     function showConfirmSavePopup({
         title = "Confirm Save",
         message = "Do you want to save product?",
@@ -742,6 +790,7 @@
         myalert,
         notifyAlert,
         attachTableSortAndPagination,
+        renderTableSummaryFooter,
         showConfirmSavePopup,
         showWaitingCircle,
         hideWaitingCircle,

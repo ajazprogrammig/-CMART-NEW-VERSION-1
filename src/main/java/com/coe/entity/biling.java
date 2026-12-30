@@ -6,6 +6,9 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.util.*;
 
+import static com.coe.util.Common.GetMaxRow;
+import static com.coe.util.Common.printLog;
+
 public class biling {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -141,14 +144,33 @@ public class biling {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static List getProfitLossSql(JdbcTemplate jdbcTemplate) {
-        List rows = new ArrayList();
-        jdbcTemplate.query("""
-                SELECT sd.bill_number, s.bill_date, sd.product_id, sd.product_name, sd.quantity,
-                       sd.purchase_price, sd.sale_price, sd.line_total,
-                       (sd.purchase_price * sd.quantity) AS total_cost, sd.profit_loss
-                FROM sale_details sd JOIN sale s ON s.bill_number = sd.bill_number ORDER BY sd.id DESC
-                """, rs -> {
-            Map m = new LinkedHashMap();
+        final int MAX_ROWS = Math.max(1, Math.min(GetMaxRow(), 200));
+        printLog("MAX_ROWS = " + MAX_ROWS + ".......");
+
+        String sql = """
+            SELECT sd.bill_number,
+                   s.bill_date,
+                   sd.product_id,
+                   sd.product_name,
+                   sd.quantity,
+                   sd.purchase_price,
+                   sd.sale_price,
+                   sd.line_total,
+                   (sd.purchase_price * sd.quantity) AS total_cost,
+                   sd.profit_loss
+            FROM sale_details sd
+            INNER JOIN sale s
+                    ON s.bill_number = sd.bill_number
+            ORDER BY sd.id DESC
+            LIMIT ?
+            """;
+
+        List rows = new ArrayList<>(MAX_ROWS);
+        jdbcTemplate.query(sql, rs -> {
+            if (rows.size() >= MAX_ROWS) {
+                return;
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
             m.put("billNumber", rs.getLong("bill_number"));
             m.put("billDate", rs.getTimestamp("bill_date"));
             m.put("productId", rs.getLong("product_id"));
@@ -160,27 +182,55 @@ public class biling {
             m.put("costTotal", rs.getBigDecimal("total_cost"));
             m.put("profitLoss", rs.getBigDecimal("profit_loss"));
             rows.add(m);
-        });
+        }, MAX_ROWS);
         return rows;
     }
 
+
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static List getStockSummarySql(JdbcTemplate jdbcTemplate) {
-        List rows = new ArrayList();
-        jdbcTemplate.query("""
-                SELECT pm.product_id, pm.product_name, COALESCE(MAX(p.mrp), 0) AS mrp,
-                       COALESCE(MAX(p.sale_amount), 0) AS sale_price,
-                       COALESCE(SUM(b.quantity_received), 0) AS received_qty,
-                       COALESCE(SUM(b.quantity_available), 0) AS available_qty,
-                       COALESCE(SUM(b.quantity_damaged), 0) AS damaged_qty,
-                       COALESCE(SUM(b.quantity_available * b.purchase_price), 0) AS stock_value
-                FROM product_master pm
-                LEFT JOIN product p ON p.product_id = pm.product_id AND COALESCE(p.is_deleted, 0) = 0
-                LEFT JOIN product_batch b ON b.product_id = pm.product_id AND COALESCE(b.is_deleted, 0) = 0
-                WHERE COALESCE(pm.is_deleted, 0) = 0
-                GROUP BY pm.product_id, pm.product_name ORDER BY pm.product_id DESC
-                """, rs -> {
-            Map m = new LinkedHashMap();
+        final int MAX_ROWS = Math.max(1, Math.min(GetMaxRow(), 200));
+        printLog("MAX_ROWS = " + MAX_ROWS + ".......");
+
+        String sql = """
+            SELECT pm.product_id,
+                   pm.product_name,
+                   COALESCE(p_agg.mrp, 0) AS mrp,
+                   COALESCE(p_agg.sale_price, 0) AS sale_price,
+                   COALESCE(b_agg.received_qty, 0) AS received_qty,
+                   COALESCE(b_agg.available_qty, 0) AS available_qty,
+                   COALESCE(b_agg.damaged_qty, 0) AS damaged_qty,
+                   COALESCE(b_agg.stock_value, 0) AS stock_value
+            FROM product_master pm
+            LEFT JOIN (
+                SELECT product_id,
+                       MAX(mrp) AS mrp,
+                       MAX(sale_amount) AS sale_price
+                FROM product
+                WHERE is_deleted = 0
+                GROUP BY product_id
+            ) p_agg ON p_agg.product_id = pm.product_id
+            LEFT JOIN (
+                SELECT product_id,
+                       SUM(quantity_received) AS received_qty,
+                       SUM(quantity_available) AS available_qty,
+                       SUM(quantity_damaged) AS damaged_qty,
+                       SUM(quantity_available * purchase_price) AS stock_value
+                FROM product_batch
+                WHERE is_deleted = 0
+                GROUP BY product_id
+            ) b_agg ON b_agg.product_id = pm.product_id
+            WHERE pm.is_deleted = 0
+            ORDER BY pm.product_id DESC
+            LIMIT ?
+            """;
+
+        List rows = new ArrayList<>(MAX_ROWS);
+        jdbcTemplate.query(sql, rs -> {
+            if (rows.size() >= MAX_ROWS) {
+                return;
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
             m.put("productId", rs.getLong("product_id"));
             m.put("productName", rs.getString("product_name"));
             m.put("mrp", rs.getBigDecimal("mrp"));
@@ -190,9 +240,10 @@ public class biling {
             m.put("quantityDamaged", rs.getBigDecimal("damaged_qty"));
             m.put("stockValue", rs.getBigDecimal("stock_value"));
             rows.add(m);
-        });
+        }, MAX_ROWS);
         return rows;
     }
+
 
     @SuppressWarnings("rawtypes")
     public static List findExistingScan(JdbcTemplate jdbcTemplate, String qrCode, long userId) {

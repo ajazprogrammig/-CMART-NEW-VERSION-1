@@ -100,7 +100,17 @@ public class Handler {
         String createdByHeader = request.getHeader("X-Created-By");
         boolean logEnabled = !isStaticAsset(uri);
 
-        if (logEnabled) {
+        if (logEnabled
+                && !uri.startsWith("/css")
+                && !uri.equals("/")
+                && !uri.equals("/favicon.ico")
+                && !uri.equals("/api/auth/session")
+                && !uri.startsWith("/css/")
+                && !uri.startsWith("/js/")
+                && !uri.startsWith("/images/")
+                && !uri.endsWith(".css")
+                && !uri.endsWith(".js")
+                && !uri.endsWith(".html")) {
             printLog("##Start");
             printLog("method----" + method);
             printLog("uri---------------------------------->" + uri);
@@ -558,9 +568,9 @@ public class Handler {
         } else {
             writeJson(response, statusCode, body);
             payloadForGate = body;
-            if (logEnabled) {
-                printLog("##Response JSON [" + statusCode + "] uri=" + uri + " body=" + body);
-            }
+//            if (logEnabled) {
+//                printLog("##Response JSON [" + statusCode + "] uri=" + uri + " body=" + body);
+//            }
         }
 
         requestGateService.recordAndValidateOutgoingResponse(
@@ -701,30 +711,13 @@ public class Handler {
         }
         if (ApiRoutes.API_SALE_PRODUCT_SEARCH.equals(uri)) {
             sendJson(request, response, session, "GET", uri, createdByHeader, 200,
-                    saleProductService.searchProductSales(
-                            parseLongParam(request.getParameter("productId")),
-                            parseLongParam(request.getParameter("userId")),
-                            parseLongParam(request.getParameter("supplierId")),
-                            parseLongParam(request.getParameter("categoryId")),
-                            parseLongParam(request.getParameter("brandId")),
-                            parseLongParam(request.getParameter("locationId")),
-                            request.getParameter("saleDate"),
-                            request.getParameter("status")
-                    ));
+                    saleProductService.searchProductSales(request));
             return true;
         }
         if (uri.startsWith(ApiRoutes.API_SALE_PRODUCT_PREFIX) && uri.endsWith("/batches")) {
             String tail = uri.substring(ApiRoutes.API_SALE_PRODUCT_PREFIX.length(), uri.length() - "/batches".length());
             sendJson(request, response, session, "GET", uri, createdByHeader, 200,
-                    saleProductService.getBatchesForProduct(
-                            parseLongParam(tail),
-                            parseLongParam(request.getParameter("userId")),
-                            parseLongParam(request.getParameter("supplierId")),
-                            parseLongParam(request.getParameter("categoryId")),
-                            parseLongParam(request.getParameter("brandId")),
-                            parseLongParam(request.getParameter("locationId")),
-                            request.getParameter("saleDate")
-                    ));
+                    saleProductService.getBatchesForProduct(request, tail));
             return true;
         }
         if (uri.startsWith(ApiRoutes.API_SALE_BATCH_PREFIX) && uri.endsWith("/products")) {
