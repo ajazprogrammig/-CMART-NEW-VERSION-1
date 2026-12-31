@@ -87,7 +87,7 @@ public final class ApiRoutes {
     public static final String API_SALE_SUPPLIER_INIT = "/api/sale/supplier/init";
     public static final String API_SALE_SUPPLIER_SEARCH = "/api/sale/supplier/search";
     public static final String API_SALE_SUPPLIER_PREFIX = "/api/sale/supplier/";
-    public static final String API_SALE_SUPPLIER_BATCH_PREFIX = "/api/sale/supplier/batch/";
+
 
     // Sale routes - Category
     public static final String ROUTE_CATEGORY_SALE = "/category/sale";

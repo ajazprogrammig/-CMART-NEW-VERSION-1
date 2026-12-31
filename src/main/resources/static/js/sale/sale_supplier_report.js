@@ -29,7 +29,19 @@
     const printSingleQrBtn = document.getElementById("ssPrintSingleQrBtn");
     const closeSingleQrBtn = document.getElementById("ssCloseSingleQrBtn");
 
-    let initRows = [];
+    const common = window.CmartCommon || window;
+    const escapeHtml = common.escapeHtml;
+    const toNum = common.toNum;
+    const toList = common.toList;
+    const unwrapRows = common.unwrapRows;
+    const averageNumericColumn = common.averageNumericColumn;
+    const resolveDateRange = common.resolveDateRange;
+    const handlePayloadNotice = common.handlePayloadNotice;
+    const resolveBillImageSrc = common.resolveBillImageSrc;
+    const openBillImagePrintModal = common.openBillImagePrintModal;
+
+    let allRows = [];
+    let dropdownTree = { Supplier: {} };
     let dropdownIndex = null;
     let ssChart = null;
     let ssChartMode = "amount"; // "amount" | "percent"
@@ -50,6 +62,15 @@
         location: "ssLocationDd"
     };
 
+    const ddAttrs = {
+        supplier: ["data-options", "data-supplier-product"],
+        product: ["data-options", "data-product-username"],
+        username: ["data-options", "data-username-category"],
+        category: ["data-options", "data-category-brand"],
+        brand: ["data-options", "data-brand-location"],
+        location: ["data-options"]
+    };
+
     const dd = {
         supplier: null,
         product: null,
@@ -59,40 +80,13 @@
         location: null
     };
 
-    const escapeHtml = (v) => String(v ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-
-    const toNum = (v) => {
-        const n = Number(String(v ?? 0).replace(/[₹,\s%]/g, ""));
-        return Number.isFinite(n) ? n : 0;
-    };
-
-    const formatLocalDate = (d) => {
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, "0");
-        const day = String(d.getDate()).padStart(2, "0");
-        return `${y}-${m}-${day}`;
-    };
-
     const showCommonWaiting = (text = "Please wait...") => {
-        const fn = window.CmartCommon?.showWaitingCircle || window.showWaitingCircle;
-        if (typeof fn === "function") fn(text);
+        if (typeof common.showWaitingCircle === "function") common.showWaitingCircle(text);
     };
 
     const hideCommonWaiting = () => {
-        const fn = window.CmartCommon?.hideWaitingCircle || window.hideWaitingCircle;
-        if (typeof fn === "function") fn();
+        if (typeof common.hideWaitingCircle === "function") common.hideWaitingCircle();
     };
-
-    function unwrapRows(payload) {
-        if (Array.isArray(payload)) return payload;
-        if (Array.isArray(payload?.rows)) return payload.rows;
-        if (Array.isArray(payload?.data)) return payload.data;
-        return [];
-    }
 
     function syncModeButtons() {
         document.querySelectorAll(".ss-mode-btn").forEach((b) => {
@@ -108,26 +102,47 @@
     }
 
     function showPopupAlert(message, type = "warning", title = "Required Filters") {
-        const alertFn = window.CmartCommon?.myalert || window.myalert;
-        if (typeof alertFn === "function") {
-            return alertFn({ title, message, type });
+        if (typeof common.myalert === "function") {
+            return common.myalert({ title, message, type });
         }
         window.alert(message);
         return Promise.resolve();
     }
 
-    async function handlePayloadNotice(payload, fallbackTitle = "Notice") {
-        if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
-        const notice = typeof payload.notice === "string" ? payload.notice.trim() : "";
-        if (!notice && !payload.truncated) return false;
+    function validateDropdownFilters() {
+        const checks = [
+            { key: "supplier", label: "1. Supplier" },
+            { key: "product", label: "2. Product" },
+            { key: "username", label: "3. Username" },
+            { key: "category", label: "4. Category" },
+            { key: "brand", label: "5. Brand" },
+            { key: "location", label: "6. Location" }
+        ];
 
-        hideCommonWaiting();
-        const message = notice
-            || `Showing first ${payload.maxRows ?? ""} of ${payload.totalCount ?? ""} records. Apply filters to narrow results.`;
-        const alertType = payload.alertType || "info";
-        const title = payload.truncated ? "Result Limit Notice" : fallbackTitle;
-        await showPopupAlert(message, alertType, title);
-        return true;
+        const missing = checks
+            .filter(({ key }) => !(dd[key]?.getValues?.() ?? []).length)
+            .map(({ label }) => label);
+
+        const dateVal = dateEl?.value?.trim() || "";
+        if (!dateVal) {
+            missing.push("7. Date");
+        } else if (dateVal === "custom") {
+            if (!dateFromEl?.value) missing.push("7. Date (From)");
+            if (!dateToEl?.value) missing.push("7. Date (To)");
+        }
+
+        if (!statusEl?.value?.trim()) {
+            missing.push("8. Status");
+        }
+
+        if (!missing.length) return true;
+
+        showPopupAlert(
+            `Please select the following before searching:\n• ${missing.join("\n• ")}`,
+            "warning",
+            "Required Filters"
+        );
+        return false;
     }
 
     function syncCustomDateVisibility() {
@@ -169,7 +184,134 @@
         applySelectState(statusEl, false);
     }
 
-    function buildDropdownIndex(rows) {
+    function extractSupplierTree(payload) {
+        if (!payload || typeof payload !== "object") return { Supplier: {} };
+        if (payload.Supplier && typeof payload.Supplier === "object") return payload;
+        if (payload.rows && typeof payload.rows === "object" && !Array.isArray(payload.rows) && payload.rows.Supplier) {
+            return payload.rows;
+        }
+        if (payload.data?.Supplier && typeof payload.data.Supplier === "object") return payload.data;
+        if (payload.data?.rows?.Supplier && typeof payload.data.rows.Supplier === "object") return payload.data.rows;
+        if (payload.dropdownTree?.Supplier && typeof payload.dropdownTree.Supplier === "object") return payload.dropdownTree;
+        if (payload.result?.Supplier && typeof payload.result.Supplier === "object") return payload.result;
+        return { Supplier: {} };
+    }
+
+    function buildDropdownIndexFromTree(payload) {
+        const supplierTree = payload?.Supplier && typeof payload.Supplier === "object" ? payload.Supplier : {};
+        const supplierSet = new Set();
+        const s2p = new Map();
+        const p2u = new Map();
+        const u2c = new Map();
+        const c2b = new Map();
+        const b2l = new Map();
+
+        const spSet = new Map();
+        const spuSet = new Map();
+        const spucSet = new Map();
+        const spucbSet = new Map();
+
+        const ids = {
+            supplier: new Map(),
+            product: new Map(),
+            username: new Map(),
+            category: new Map(),
+            brand: new Map(),
+            location: new Map()
+        };
+
+        const addEdge = (map, key, val) => {
+            let bucket = map.get(key);
+            if (!bucket) {
+                bucket = new Set();
+                map.set(key, bucket);
+            }
+            bucket.add(val);
+        };
+
+        const saveId = (levelMap, label, node) => {
+            const rawId = node && typeof node === "object" ? node.id : null;
+            if (rawId != null && Number(rawId) > 0) levelMap.set(label, Number(rawId));
+        };
+
+        for (const [supplierName, sNode] of Object.entries(supplierTree)) {
+            const productsObj = sNode?.children && typeof sNode.children === "object" ? sNode.children : sNode;
+            if (!productsObj || typeof productsObj !== "object") continue;
+            supplierSet.add(supplierName);
+            saveId(ids.supplier, supplierName, sNode);
+
+            for (const [productName, pNode] of Object.entries(productsObj)) {
+               const usersObj =
+                   (pNode?.children && typeof pNode.children === "object" ? pNode.children : null)
+                   || (pNode?.users && typeof pNode.users === "object" ? pNode.users : pNode);
+
+                if (!usersObj || typeof usersObj !== "object") continue;
+                saveId(ids.product, productName, pNode);
+                addEdge(s2p, supplierName, productName);
+
+                for (const [username, uNode] of Object.entries(usersObj)) {
+                    const categoriesObj = uNode?.children && typeof uNode.children === "object" ? uNode.children : uNode;
+                    if (!categoriesObj || typeof categoriesObj !== "object") continue;
+                    saveId(ids.username, username, uNode);
+                    addEdge(p2u, productName, username);
+                    addEdge(spSet, `${supplierName}\0${productName}`, username);
+
+                    for (const [categoryName, cNode] of Object.entries(categoriesObj)) {
+                        const brandsObj = cNode?.children && typeof cNode.children === "object" ? cNode.children : cNode;
+                        if (!brandsObj || typeof brandsObj !== "object") continue;
+                        saveId(ids.category, categoryName, cNode);
+                        addEdge(u2c, username, categoryName);
+                        addEdge(spuSet, `${supplierName}\0${productName}\0${username}`, categoryName);
+
+                        for (const [brandName, bNode] of Object.entries(brandsObj)) {
+                            const locations = Array.isArray(bNode)
+                                ? bNode
+                                : (Array.isArray(bNode?.children) ? bNode.children : (Array.isArray(bNode?.locations) ? bNode.locations : []));
+                            saveId(ids.brand, brandName, bNode);
+                            addEdge(c2b, categoryName, brandName);
+                            const spucKey = `${supplierName}\0${productName}\0${username}\0${categoryName}`;
+                            addEdge(spucSet, spucKey, brandName);
+
+                            const spucbKey = `${spucKey}\0${brandName}`;
+                            for (const item of locations) {
+                                const loc = typeof item === "string" ? item : item?.label;
+                                if (!loc) continue;
+                                if (item && typeof item === "object") saveId(ids.location, loc, item);
+                                addEdge(b2l, brandName, loc);
+                                addEdge(spucbSet, spucbKey, loc);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        const toArr = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+        const collect = (map, prefixes) => {
+            const out = new Set();
+            for (const prefix of prefixes) {
+                for (const item of map.get(prefix) ?? []) out.add(item);
+            }
+            return Array.from(out);
+        };
+
+        return {
+            Supplier: Array.from(supplierSet),
+            ids,
+            bySupplier: s2p,
+            byProduct: p2u,
+            byUsername: u2c,
+            byCategory: c2b,
+            byBrand: b2l,
+            getProducts: (sList) => collect(s2p, toArr(sList)),
+            getUsers: (sList, pList) => collect(spSet, toArr(sList).flatMap((s) => toArr(pList).map((p) => `${s}\0${p}`))),
+            getCategories: (sList, pList, uList) => collect(spuSet, toArr(sList).flatMap((s) => toArr(pList).flatMap((p) => toArr(uList).map((u) => `${s}\0${p}\0${u}`)))),
+            getBrands: (sList, pList, uList, cList) => collect(spucSet, toArr(sList).flatMap((s) => toArr(pList).flatMap((p) => toArr(uList).flatMap((u) => toArr(cList).map((c) => `${s}\0${p}\0${u}\0${c}`))))),
+            getLocations: (sList, pList, uList, cList, bList) => collect(spucbSet, toArr(sList).flatMap((s) => toArr(pList).flatMap((p) => toArr(uList).flatMap((u) => toArr(cList).flatMap((c) => toArr(bList).map((b) => `${s}\0${p}\0${u}\0${c}\0${b}`))))))
+        };
+    }
+
+    function buildDropdownIndexFromRows(rows) {
         const ids = {
             supplier: new Map(),
             product: new Map(),
@@ -179,23 +321,39 @@
             location: new Map()
         };
         const suppliers = new Set();
+        const s2p = new Map();
+        const p2u = new Map();
+        const u2c = new Map();
+        const c2b = new Map();
+        const b2l = new Map();
+
+        const addEdge = (map, key, val) => {
+            if (!key || !val) return;
+            let set = map.get(key);
+            if (!set) { set = new Set(); map.set(key, set); }
+            set.add(val);
+        };
 
         for (const r of rows) {
             const sLabel = String(r.supplierName ?? "").trim();
-            if (sLabel) {
-                suppliers.add(sLabel);
-                if (Number(r.supplierId) > 0) ids.supplier.set(sLabel, Number(r.supplierId));
-            }
             const pLabel = String(r.productName ?? "").trim();
-            if (pLabel && Number(r.productId) > 0) ids.product.set(pLabel, Number(r.productId));
             const uLabel = String(r.username ?? "").trim();
-            if (uLabel && Number(r.userId) > 0) ids.username.set(uLabel, Number(r.userId));
             const cLabel = String(r.categoryName ?? "").trim();
-            if (cLabel && Number(r.categoryId) > 0) ids.category.set(cLabel, Number(r.categoryId));
             const bLabel = String(r.brandName ?? "").trim();
-            if (bLabel && Number(r.brandId) > 0) ids.brand.set(bLabel, Number(r.brandId));
             const lLabel = String(r.locationLabel ?? "").trim();
+
+            if (sLabel) { suppliers.add(sLabel); if (Number(r.supplierId) > 0) ids.supplier.set(sLabel, Number(r.supplierId)); }
+            if (pLabel && Number(r.productId) > 0) ids.product.set(pLabel, Number(r.productId));
+            if (uLabel && Number(r.userId) > 0) ids.username.set(uLabel, Number(r.userId));
+            if (cLabel && Number(r.categoryId) > 0) ids.category.set(cLabel, Number(r.categoryId));
+            if (bLabel && Number(r.brandId) > 0) ids.brand.set(bLabel, Number(r.brandId));
             if (lLabel && Number(r.locationId) > 0) ids.location.set(lLabel, Number(r.locationId));
+
+            addEdge(s2p, sLabel, pLabel);
+            addEdge(p2u, pLabel, uLabel);
+            addEdge(u2c, uLabel, cLabel);
+            addEdge(c2b, cLabel, bLabel);
+            addEdge(b2l, bLabel, lLabel);
         }
 
         const collectLabels = (subset, key) => Array.from(
@@ -203,49 +361,27 @@
         );
 
         return {
-            suppliers: Array.from(suppliers),
+            Supplier: Array.from(suppliers),
             ids,
-            getProducts: (sList) => {
-                if (!sList.length) return [];
-                return collectLabels(rows.filter((r) => sList.includes(String(r.supplierName ?? ""))), "productName");
-            },
-            getUsers: (sList, pList) => {
-                if (!sList.length || !pList.length) return [];
-                return collectLabels(rows.filter((r) =>
-                    sList.includes(String(r.supplierName ?? "")) && pList.includes(String(r.productName ?? ""))
-                ), "username");
-            },
-            getCategories: (sList, pList, uList) => {
-                if (!sList.length || !pList.length || !uList.length) return [];
-                return collectLabels(rows.filter((r) =>
-                    sList.includes(String(r.supplierName ?? ""))
-                    && pList.includes(String(r.productName ?? ""))
-                    && uList.includes(String(r.username ?? ""))
-                ), "categoryName");
-            },
-            getBrands: (sList, pList, uList, cList) => {
-                if (!sList.length || !pList.length || !uList.length || !cList.length) return [];
-                return collectLabels(rows.filter((r) =>
-                    sList.includes(String(r.supplierName ?? ""))
-                    && pList.includes(String(r.productName ?? ""))
-                    && uList.includes(String(r.username ?? ""))
-                    && cList.includes(String(r.categoryName ?? ""))
-                ), "brandName");
-            },
-            getLocations: (sList, pList, uList, cList, bList) => {
-                if (!sList.length || !pList.length || !uList.length || !cList.length || !bList.length) return [];
-                return collectLabels(rows.filter((r) =>
-                    sList.includes(String(r.supplierName ?? ""))
-                    && pList.includes(String(r.productName ?? ""))
-                    && uList.includes(String(r.username ?? ""))
-                    && cList.includes(String(r.categoryName ?? ""))
-                    && bList.includes(String(r.brandName ?? ""))
-                ), "locationLabel");
-            }
+            bySupplier: s2p,
+            byProduct: p2u,
+            byUsername: u2c,
+            byCategory: c2b,
+            byBrand: b2l,
+            getProducts: (sList) => !sList.length ? []
+                : collectLabels(rows.filter((r) => sList.includes(String(r.supplierName ?? ""))), "productName"),
+            getUsers: (sList, pList) => (!sList.length || !pList.length) ? []
+                : collectLabels(rows.filter((r) => sList.includes(String(r.supplierName ?? "")) && pList.includes(String(r.productName ?? ""))), "username"),
+            getCategories: (sList, pList, uList) => (!sList.length || !pList.length || !uList.length) ? []
+                : collectLabels(rows.filter((r) => sList.includes(String(r.supplierName ?? "")) && pList.includes(String(r.productName ?? "")) && uList.includes(String(r.username ?? ""))), "categoryName"),
+            getBrands: (sList, pList, uList, cList) => (!sList.length || !pList.length || !uList.length || !cList.length) ? []
+                : collectLabels(rows.filter((r) => sList.includes(String(r.supplierName ?? "")) && pList.includes(String(r.productName ?? "")) && uList.includes(String(r.username ?? "")) && cList.includes(String(r.categoryName ?? ""))), "brandName"),
+            getLocations: (sList, pList, uList, cList, bList) => (!sList.length || !pList.length || !uList.length || !cList.length || !bList.length) ? []
+                : collectLabels(rows.filter((r) => sList.includes(String(r.supplierName ?? "")) && pList.includes(String(r.productName ?? "")) && uList.includes(String(r.username ?? "")) && cList.includes(String(r.categoryName ?? "")) && bList.includes(String(r.brandName ?? ""))), "locationLabel")
         };
     }
 
-    const toOptions = (values) => values.map((v) => ({ value: v, label: v }));
+    const toOptions = (values) => (Array.isArray(values) ? values : []).map((v) => ({ value: v, label: v }));
 
     function setDropdownEnabled(key, inst, enabled, placeholder) {
         const container = document.getElementById(ddContainers[key]);
@@ -262,6 +398,34 @@
         }
     }
 
+    function clearDropdownTagState(key) {
+        const host = document.getElementById(ddContainers[key]);
+        if (!host) return;
+        for (const attr of ddAttrs[key] || []) host.removeAttribute(attr);
+    }
+
+    function setTagAttr(host, attr, list) {
+        if (!host) return;
+        const items = toList(list);
+        if (!items.length) host.removeAttribute(attr);
+        else host.setAttribute(attr, `[${items.join(", ")}]`);
+    }
+
+    function syncTag(key, attr, values, map) {
+        const host = document.getElementById(ddContainers[key]);
+        if (!host || !dropdownIndex) return;
+        const list = toList(values);
+        if (!list.length) {
+            clearDropdownTagState(key);
+            return;
+        }
+        setTagAttr(host, "data-options", list);
+        if (attr && map) {
+            const mapped = Array.from(new Set(list.flatMap((v) => toList(map.get(v)))));
+            setTagAttr(host, attr, mapped);
+        }
+    }
+
     function disableAndClearFrom(keys) {
         const labels = {
             product: "-- Select Product --",
@@ -272,34 +436,41 @@
         };
         for (const k of keys) {
             setDropdownEnabled(k, dd[k], false, labels[k]);
+            clearDropdownTagState(k);
         }
         syncDateAndStatusState();
     }
 
     function cascadeFromSupplier() {
-        const s = dd.supplier?.getValues() ?? [];
-        if (!s.length || !dropdownIndex) {
+        const selectedSuppliers = dd.supplier?.getValues() ?? [];
+        syncTag("supplier", "data-supplier-product", selectedSuppliers, dropdownIndex?.bySupplier);
+        if (!selectedSuppliers.length || !dropdownIndex) {
             disableAndClearFrom(["product", "username", "category", "brand", "location"]);
             return;
         }
-        const products = dropdownIndex.getProducts(s);
-        const prev = (dd.product?.getValues() ?? []).filter((x) => products.includes(x));
+        const products = dropdownIndex.getProducts(selectedSuppliers);
+        const prevProducts = (dd.product?.getValues() ?? []).filter((p) => products.includes(p));
         setDropdownEnabled("product", dd.product, products.length > 0, "-- Select Product --");
-        dd.product.setItems(toOptions(products), prev);
+        dd.product.setItems(toOptions(products), prevProducts);
+        syncTag("product", "data-product-username", products, dropdownIndex.byProduct);
         cascadeFromProduct();
     }
 
     function cascadeFromProduct() {
-        const s = dd.supplier?.getValues() ?? [];
-        const p = dd.product?.getValues() ?? [];
+        const s = dd.supplier?.getValues() || [];
+        const p = dd.product?.getValues() || [];
+        console.log("selected:", { s, p });
+        console.log("tree sample:", dropdownTree?.Supplier?.[s[0]]?.children?.[p[0]]);
+
         if (!s.length || !p.length || !dropdownIndex) {
             disableAndClearFrom(["username", "category", "brand", "location"]);
             return;
         }
         const users = dropdownIndex.getUsers(s, p);
-        const prev = (dd.username?.getValues() ?? []).filter((x) => users.includes(x));
+        const prev = (dd.username?.getValues() ?? []).filter((u) => users.includes(u));
         setDropdownEnabled("username", dd.username, users.length > 0, "-- Select Username --");
         dd.username.setItems(toOptions(users), prev);
+        syncTag("username", "data-username-category", users, dropdownIndex.byUsername);
         cascadeFromUsername();
     }
 
@@ -312,9 +483,10 @@
             return;
         }
         const categories = dropdownIndex.getCategories(s, p, u);
-        const prev = (dd.category?.getValues() ?? []).filter((x) => categories.includes(x));
+        const prev = (dd.category?.getValues() ?? []).filter((c) => categories.includes(c));
         setDropdownEnabled("category", dd.category, categories.length > 0, "-- Select Category --");
         dd.category.setItems(toOptions(categories), prev);
+        syncTag("category", "data-category-brand", categories, dropdownIndex.byCategory);
         cascadeFromCategory();
     }
 
@@ -328,9 +500,10 @@
             return;
         }
         const brands = dropdownIndex.getBrands(s, p, u, c);
-        const prev = (dd.brand?.getValues() ?? []).filter((x) => brands.includes(x));
+        const prev = (dd.brand?.getValues() ?? []).filter((b) => brands.includes(b));
         setDropdownEnabled("brand", dd.brand, brands.length > 0, "-- Select Brand --");
         dd.brand.setItems(toOptions(brands), prev);
+        syncTag("brand", "data-brand-location", brands, dropdownIndex.byBrand);
         cascadeFromBrand();
     }
 
@@ -345,9 +518,10 @@
             return;
         }
         const locations = dropdownIndex.getLocations(s, p, u, c, b);
-        const prev = (dd.location?.getValues() ?? []).filter((x) => locations.includes(x));
+        const prev = (dd.location?.getValues() ?? []).filter((l) => locations.includes(l));
         setDropdownEnabled("location", dd.location, locations.length > 0, "-- Select Location --");
         dd.location.setItems(toOptions(locations), prev);
+        syncTag("location", null, locations, null);
         syncDateAndStatusState();
     }
 
@@ -359,7 +533,10 @@
             ["username", "ssUsername", "-- Select Username --", "Search username...", cascadeFromUsername],
             ["category", "ssCategory", "-- Select Category --", "Search category...", cascadeFromCategory],
             ["brand", "ssBrand", "-- Select Brand --", "Search brand...", cascadeFromBrand],
-            ["location", "ssLocation", "-- Select Location --", "Search location...", syncDateAndStatusState]
+            ["location", "ssLocation", "-- Select Location --", "Search location...", () => {
+                syncTag("location", null, dd.location?.getValues() ?? [], null);
+                syncDateAndStatusState();
+            }]
         ];
         for (const [key, id, placeholder, searchPlaceholder, onChange] of defs) {
             dd[key] = window.CmartDropdown.create({
@@ -387,13 +564,25 @@
                 return;
             }
             const payload = res.ok ? await res.json() : {};
-            initRows = unwrapRows(payload);
-            dropdownIndex = buildDropdownIndex(initRows);
+            dropdownTree = extractSupplierTree(payload);
+            const hasTreeSuppliers = dropdownTree && typeof dropdownTree.Supplier === "object"
+                && Object.keys(dropdownTree.Supplier).length > 0;
 
-            dd.supplier?.setItems(toOptions(dropdownIndex.suppliers), []);
+            dropdownIndex = hasTreeSuppliers
+                ? buildDropdownIndexFromTree(dropdownTree)
+                : buildDropdownIndexFromRows(unwrapRows(payload));
+
+            Object.keys(ddContainers).forEach(clearDropdownTagState);
+            setTagAttr(document.getElementById(ddContainers.supplier), "data-options", dropdownIndex.Supplier);
+            dd.supplier?.setItems(toOptions(dropdownIndex.Supplier), []);
             cascadeFromSupplier();
+            syncDateAndStatusState();
 
-            if (loadHint) loadHint.textContent = `${dropdownIndex.suppliers.length} suppliers loaded`;
+            if (loadHint) {
+                loadHint.textContent = dropdownIndex.Supplier.length
+                    ? `${dropdownIndex.Supplier.length} suppliers loaded`
+                    : "0 suppliers loaded";
+            }
             await handlePayloadNotice(payload, "Dropdown Notice");
         } catch (err) {
             console.error("Failed to load supplier sale dropdowns:", err);
@@ -416,29 +605,6 @@
         return out;
     }
 
-    function resolveDateRange() {
-        const mode = dateEl?.value || "";
-        const now = new Date();
-        const todayStr = formatLocalDate(now);
-
-        if (mode === "daily") return { startDate: todayStr, endDate: todayStr };
-        if (mode === "weekly") {
-            const start = new Date(now);
-            start.setDate(now.getDate() - 6);
-            return { startDate: formatLocalDate(start), endDate: todayStr };
-        }
-        if (mode === "monthly") {
-            const start = new Date(now.getFullYear(), now.getMonth(), 1);
-            return { startDate: formatLocalDate(start), endDate: todayStr };
-        }
-        if (mode === "custom") {
-            const from = dateFromEl?.value || "";
-            const to = dateToEl?.value || from;
-            return { startDate: from, endDate: to };
-        }
-        return { startDate: "", endDate: "" };
-    }
-
     function buildFilterParams() {
         const qs = new URLSearchParams();
         const supplierIds = selectedIds("supplier", dd.supplier?.getValues());
@@ -455,24 +621,16 @@
         if (brandIds.length) qs.set("brandId", brandIds.join(","));
         if (locationIds.length) qs.set("locationId", locationIds.join(","));
 
-        const { startDate, endDate } = resolveDateRange();
+        const { startDate, endDate } = resolveDateRange(dateEl?.value, dateFromEl?.value, dateToEl?.value);
         if (startDate) qs.set("start_date", startDate);
         if (endDate) qs.set("end_date", endDate);
         if (statusEl?.value) qs.set("status", statusEl.value);
         return qs;
     }
 
-    function averageNumericColumn(rows, key, decimals = 2, suffix = "%") {
-        const list = Array.isArray(rows) ? rows : [];
-        if (!list.length) return "";
-        const sum = list.reduce((acc, r) => acc + toNum(r?.[key]), 0);
-        return `${(sum / list.length).toFixed(decimals)}${suffix}`;
-    }
-
     function renderMainTableFooter(rows) {
-        const renderFooterFn = window.CmartCommon?.renderTableSummaryFooter || window.renderTableSummaryFooter;
-        if (typeof renderFooterFn !== "function") return;
-        renderFooterFn({
+        if (typeof common.renderTableSummaryFooter !== "function") return;
+        common.renderTableSummaryFooter({
             table: mainTable,
             tfoot: mainFoot,
             rows,
@@ -485,13 +643,15 @@
         });
     }
 
-    function buildBatchSubTableHtml(batches) {
+    function buildBatchSubTableHtml(batches, fallbackSupplierId = "") {
         if (!Array.isArray(batches) || !batches.length) {
             return `<td colspan="4">No batch records found for this supplier.</td>`;
         }
-        const bodyHtml = batches.map((b) => `
+        const bodyHtml = batches.map((b) => {
+            const sid = b.supplierId ?? b.supplier_id ?? fallbackSupplierId ?? "";
+            return `
             <tr>
-                <td><a href="javascript:void(0)" class="ss-batch-link" data-batch-id="${escapeHtml(b.batchId)}">${escapeHtml(b.batchId)}</a></td>
+                <td><a href="javascript:void(0)" class="ss-batch-link" data-batch-id="${escapeHtml(b.batchId)}" data-supplier-id="${escapeHtml(sid)}">${escapeHtml(b.batchId)}</a></td>
                 <td>${escapeHtml(b.productName)}</td>
                 <td>${escapeHtml(b.supplierName)}</td>
                 <td>${escapeHtml(b.invoiceNo)}</td>
@@ -506,12 +666,12 @@
                 <td>${escapeHtml(b.soldQty ?? 0)}</td>
                 <td>₹${escapeHtml(b.soldAmount ?? 0)}</td>
                 <td>${escapeHtml(b.batchStatus)}</td>
-            </tr>`).join("");
+            </tr>`;
+        }).join("");
 
         const tempFoot = document.createElement("tfoot");
-        const renderFooterFn = window.CmartCommon?.renderTableSummaryFooter || window.renderTableSummaryFooter;
-        if (typeof renderFooterFn === "function") {
-            renderFooterFn({
+        if (typeof common.renderTableSummaryFooter === "function") {
+            common.renderTableSummaryFooter({
                 tfoot: tempFoot,
                 rows: batches,
                 columns: [
@@ -539,10 +699,10 @@
                 <table class="ss-sub-table">
                     <thead>
                     <tr>
-                        <th>Batch ID</th><th>Product Name</th><th>Supplier</th><th>Invoice No</th>
-                        <th>Purchase Date</th><th>Mfg Date</th><th>Expiry Date</th><th>Purchase Price</th>
-                        <th>MRP</th><th>Selling Price</th><th>Qty Received</th><th>Qty Available</th>
-                        <th>Sold Qty</th><th>Sold Amount</th><th>Status</th>
+                        <th>Batch ID</th><th>Product Name</th><th>Supplier</th><th>Invoice No</th><th>Purchase Date</th>
+                        <th>Mfg Date</th><th>Expiry Date</th><th>Purchase Price</th><th>MRP</th>
+                        <th>Selling Price</th><th>Qty Received</th><th>Qty Available</th><th>Sold Qty</th>
+                        <th>Sold Amount</th><th>Status</th>
                     </tr>
                     </thead>
                     <tbody>${bodyHtml}</tbody>
@@ -553,10 +713,11 @@
 
     function renderMainTable(rows) {
         const list = Array.isArray(rows) ? rows : [];
+        allRows = list;
         renderMainTableFooter(list);
         if (!mainTable || !mainBody) return;
 
-        if (typeof window.attachTableSortAndPagination === "function") {
+        if (typeof common.attachTableSortAndPagination === "function") {
             const renderRow = (r) => {
                 const sid = String(r.supplierId ?? "");
                 const active = String(r.status).toLowerCase() === "active";
@@ -584,14 +745,14 @@
                 if (isExpanded) {
                     const subRow = document.createElement("tr");
                     subRow.className = "ss-sub-row";
-                    subRow.innerHTML = buildBatchSubTableHtml(expandedBatchesBySupplier.get(sid));
+                    subRow.innerHTML = buildBatchSubTableHtml(expandedBatchesBySupplier.get(sid), sid);
                     frag.appendChild(subRow);
                 }
                 return frag;
             };
 
             if (!mainTableCtrl) {
-                mainTableCtrl = window.attachTableSortAndPagination({
+                mainTableCtrl = common.attachTableSortAndPagination({
                     table: mainTable,
                     tbody: mainBody,
                     pagerEl,
@@ -605,18 +766,12 @@
             } else {
                 mainTableCtrl.setRows(list);
             }
-            return;
-        }
-
-        if (!list.length) {
-            mainBody.innerHTML = `<tr><td colspan="4" class="ss-empty">No supplier sale records found.</td></tr>`;
         }
     }
 
     function renderModalTableFooter(rows) {
-        const renderFooterFn = window.CmartCommon?.renderTableSummaryFooter || window.renderTableSummaryFooter;
-        if (typeof renderFooterFn !== "function") return;
-        renderFooterFn({
+        if (typeof common.renderTableSummaryFooter !== "function") return;
+        common.renderTableSummaryFooter({
             table: modalTable,
             tfoot: modalFoot,
             rows,
@@ -645,7 +800,7 @@
         renderModalTableFooter(list);
         if (!modalTable || !modalBody) return;
 
-        if (typeof window.attachTableSortAndPagination === "function") {
+        if (typeof common.attachTableSortAndPagination === "function") {
             const renderRow = (p, idx) => {
                 const tr = document.createElement("tr");
                 tr.innerHTML = `
@@ -668,7 +823,7 @@
             };
 
             if (!modalTableCtrl) {
-                modalTableCtrl = window.attachTableSortAndPagination({
+                modalTableCtrl = common.attachTableSortAndPagination({
                     table: modalTable,
                     tbody: modalBody,
                     pagerEl: modalPagerEl,
@@ -682,11 +837,6 @@
             } else {
                 modalTableCtrl.setRows(list);
             }
-            return;
-        }
-
-        if (!list.length) {
-            modalBody.innerHTML = `<tr><td colspan="14" class="ss-empty">No products found for this batch.</td></tr>`;
         }
     }
 
@@ -714,15 +864,14 @@
             showPopupAlert("No QR images available to print for this batch.", "info", "Print QR");
             return;
         }
-        const mapFn = window.CmartCommon?.mapBatchProductsToItems || window.mapBatchProductsToItems;
-        const printFn = window.CmartCommon?.openQrPrintWindow || window.openQrPrintWindow;
-        const items = typeof mapFn === "function" ? mapFn(modalProductsCache, activeModalBatchId) : modalProductsCache;
-        if (typeof printFn === "function") printFn(activeModalBatchId, items);
+        const items = typeof common.mapBatchProductsToItems === "function"
+            ? common.mapBatchProductsToItems(modalProductsCache, activeModalBatchId)
+            : modalProductsCache;
+        if (typeof common.openQrPrintWindow === "function") common.openQrPrintWindow(activeModalBatchId, items);
     }
 
     function printSingleQrSheet() {
-        if (!activeSingleQrItem) return;
-        const printFn = window.CmartCommon?.openQrPrintWindow || window.openQrPrintWindow;
+        if (!activeSingleQrItem || typeof common.openQrPrintWindow !== "function") return;
         const item = {
             index: 1,
             batchId: activeSingleQrItem.batchId || activeModalBatchId,
@@ -732,7 +881,7 @@
             saleAmount: activeSingleQrItem.saleAmount ?? 0,
             imgSrc: activeSingleQrItem.qrImageBase64 || ""
         };
-        if (typeof printFn === "function") printFn(item.qrCode, [item]);
+        common.openQrPrintWindow(item.qrCode, [item]);
     }
 
     function renderSupplierGraph(rows) {
@@ -743,7 +892,6 @@
 
         const list = Array.isArray(rows) ? rows : [];
         lastSearchRows = list;
-
         if (!list.length) {
             card.style.display = "none";
             if (ssChart) { ssChart.destroy(); ssChart = null; }
@@ -754,8 +902,8 @@
         const normalized = list.map((r) => ({
             supplierName: String(r.supplierName ?? "-"),
             sale: toNum(r.sale),
-            purchase: toNum(r.purchaseAmount ?? r.purchase_amount),
-            profitLoss: toNum(r.profitLoss ?? r.profit_loss),
+            purchase: toNum(r.purchaseAmount),
+            profitLoss: toNum(r.profitLoss),
             profitPct: toNum(r.profitPercent),
             discMrp: toNum(r.discountPercent),
             discBatch: toNum(r.discountPercentOnBatch)
@@ -779,24 +927,24 @@
                 ? `${normalized.length} supplier(s) — showing Profit & Discount (%) for top ${plotRows.length}`
                 : `${normalized.length} supplier(s) — showing Sale & Profit/Loss for top ${plotRows.length}`;
         }
-
-        canvas.style.minWidth = `${Math.max(680, plotRows.length * 120)}px`;
+        canvas.style.minWidth = `${Math.max(680, plotRows.length * 110)}px`;
         if (typeof Chart === "undefined") return;
 
-        const amountDatasets = [
-            { label: "Sale Amt (₹)", data: plotRows.map((x) => x.sale), backgroundColor: "#2563eb", yAxisID: "yAmt" },
-            { label: "Profit / Loss (₹)", data: plotRows.map((x) => x.profitLoss), backgroundColor: plotRows.map((x) => (x.profitLoss >= 0 ? "#16a34a" : "#dc2626")), yAxisID: "yAmt" }
-        ];
-        const marginDatasets = [
-            { label: "Profit (%)", data: plotRows.map((x) => x.profitPct), backgroundColor: "#f59e0b", yAxisID: "yPct" },
-            { label: "Discount (%) On MRP", data: plotRows.map((x) => x.discMrp), backgroundColor: "#ec4899", yAxisID: "yPct" },
-            { label: "Discount (%) On Batch", data: plotRows.map((x) => x.discBatch), backgroundColor: "#fb7185", yAxisID: "yPct" }
-        ];
+        const datasets = isMarginMode
+            ? [
+                { label: "Profit (%)", data: plotRows.map((x) => x.profitPct), backgroundColor: "#f59e0b", yAxisID: "yPct" },
+                { label: "Discount (%) On MRP", data: plotRows.map((x) => x.discMrp), backgroundColor: "#ec4899", yAxisID: "yPct" },
+                { label: "Discount (%) On Batch", data: plotRows.map((x) => x.discBatch), backgroundColor: "#fb7185", yAxisID: "yPct" }
+            ]
+            : [
+                { label: "Sale Amt (₹)", data: plotRows.map((x) => x.sale), backgroundColor: "#2563eb", yAxisID: "yAmt" },
+                { label: "Profit / Loss (₹)", data: plotRows.map((x) => x.profitLoss), backgroundColor: plotRows.map((x) => (x.profitLoss >= 0 ? "#16a34a" : "#dc2626")), yAxisID: "yAmt" }
+            ];
 
         if (ssChart) ssChart.destroy();
         ssChart = new Chart(canvas.getContext("2d"), {
             type: "bar",
-            data: { labels: plotRows.map((x) => x.supplierName), datasets: isMarginMode ? marginDatasets : amountDatasets },
+            data: { labels: plotRows.map((x) => x.supplierName), datasets },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
@@ -811,6 +959,7 @@
     }
 
     async function searchSales() {
+        if (!validateDropdownFilters()) return;
         expandedBatchesBySupplier.clear();
         renderMainTableFooter([]);
         if (pagerEl) { pagerEl.innerHTML = ""; pagerEl.style.display = "none"; }
@@ -818,8 +967,7 @@
         showCommonWaiting("Searching supplier sale records...");
         try {
             const qs = buildFilterParams();
-            const url = qs.toString() ? `/api/sale/supplier/search?${qs.toString()}` : "/api/sale/supplier/search";
-            const res = await fetch(url, { credentials: "same-origin" });
+            const res = await fetch(qs.toString() ? `/api/sale/supplier/search?${qs.toString()}` : "/api/sale/supplier/search", { credentials: "same-origin" });
             if (res.status === 401 || res.redirected) { window.location.href = "/"; return; }
             const payload = res.ok ? await res.json() : {};
             const safeRows = unwrapRows(payload);
@@ -838,25 +986,64 @@
         }
     }
 
-    function openSupplierSalePopup({ supplierName, rows, fallbackTotalSale }) {
-        document.getElementById("ssSaleBillModal")?.remove();
-        const list = Array.isArray(rows) ? rows : [];
-        const totalSale = list.length
-            ? list.reduce((s, r) => s + toNum(r.soldAmount ?? r.saleAmount ?? r.sellingPrice), 0)
-            : toNum(fallbackTotalSale);
+    async function handleSaleClick(link) {
+        const supplierId = link.dataset.supplierId || "";
+        const supplierName = link.dataset.supplierName || "";
+        if (!supplierId) return;
 
-        const rowsHtml = list.length
-            ? list.map((r, i) => `
+        let rows = [];
+        let noticePayload = null;
+        let requestFailed = false;
+
+        showCommonWaiting("Loading bill details...");
+        try {
+            const qs = buildFilterParams();
+            qs.delete("supplierId");
+            const res = await fetch(`/api/sale/supplier/${encodeURIComponent(supplierId)}/bills${qs.toString() ? "?" + qs.toString() : ""}`, { credentials: "same-origin" });
+            if (res.status === 401 || res.redirected) { window.location.href = "/"; return; }
+            if (!res.ok) requestFailed = true;
+            else {
+                const data = await res.json().catch(() => ({}));
+                rows = unwrapRows(data);
+                if (data && !Array.isArray(data) && data.notice) noticePayload = data;
+            }
+        } catch (err) {
+            console.error("Failed to fetch supplier bills:", err);
+            requestFailed = true;
+            noticePayload = { notice: "Unable to load bill details right now.", alertType: "info" };
+        } finally {
+            hideCommonWaiting();
+        }
+
+        if (!rows.length) {
+            if (noticePayload) await handlePayloadNotice(noticePayload, "Bill Notice");
+            else await showPopupAlert(requestFailed ? "Bill details endpoint is not available." : "No bill records found.", "info", "Bill Details");
+            return;
+        }
+
+        if (typeof common.removeOverlay === "function") common.removeOverlay("ssSaleBillModal");
+        else document.getElementById("ssSaleBillModal")?.remove();
+
+        const billCache = new Map();
+        const totalSale = rows.reduce((s, r) => s + toNum(r.saleAmount), 0);
+        const rowsHtml = rows.map((r, i) => {
+            const billNo = String(r.billNo ?? (i + 1)).trim();
+            const rowUser = r.username ?? "-";
+            const rowProduct = r.productName ?? "-";
+            const imgSrc = resolveBillImageSrc(r);
+            const key = String(i);
+            billCache.set(key, { billNo, username: rowUser, productName: rowProduct, imgSrc });
+            return `
                 <tr>
-                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${i + 1}</td>
                     <td style="padding:8px;border-bottom:1px solid #e2e8f0;">
-                        <a href="javascript:void(0)" class="ss-popup-batch-link" data-batch-id="${escapeHtml(r.batchId)}" style="color:#2563eb;font-weight:700;text-decoration:underline;">${escapeHtml(r.batchId ?? "-")}</a>
+                        <a href="javascript:void(0)" class="ss-bill-link" data-bill-key="${escapeHtml(key)}" style="color:#2563eb;font-weight:700;text-decoration:underline;">${escapeHtml(billNo)}</a>
                     </td>
-                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(r.productName ?? "-")}</td>
+                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(rowUser)}</td>
+                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(rowProduct)}</td>
                     <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${toNum(r.mrp).toFixed(2)}</td>
-                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${toNum(r.soldAmount ?? r.saleAmount ?? r.sellingPrice).toFixed(2)}</td>
-                </tr>`).join("")
-            : `<tr><td colspan="5" style="padding:14px;text-align:center;color:#64748b;">No sale records found for this supplier.</td></tr>`;
+                    <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${toNum(r.saleAmount).toFixed(2)}</td>
+                </tr>`;
+        }).join("");
 
         const backdrop = document.createElement("div");
         backdrop.id = "ssSaleBillModal";
@@ -864,15 +1051,15 @@
         backdrop.innerHTML = `
             <div style="background:#fff;color:#0f172a;width:100%;max-width:820px;border-radius:10px;padding:20px;box-shadow:0 18px 40px rgba(0,0,0,0.3);max-height:88vh;display:flex;flex-direction:column;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-                    <h3 style="margin:0;font-size:18px;font-weight:700;">Sale — ${escapeHtml(supplierName)}</h3>
+                    <h3 style="margin:0;font-size:18px;font-weight:700;">Bills — ${escapeHtml(supplierName)}</h3>
                     <button type="button" id="ssBillCloseTop" style="border:none;background:#e2e8f0;color:#0f172a;border-radius:6px;padding:6px 12px;font-weight:700;cursor:pointer;">✕</button>
                 </div>
                 <div style="overflow:auto;border:1px solid #cbd5e1;border-radius:8px;">
                     <table style="width:100%;border-collapse:collapse;font-size:13px;">
                         <thead style="background:#0f172a;color:#fff;position:sticky;top:0;">
                             <tr>
-                                <th style="padding:9px;text-align:left;">#</th>
-                                <th style="padding:9px;text-align:left;">Batch ID</th>
+                                <th style="padding:9px;text-align:left;">Bill No</th>
+                                <th style="padding:9px;text-align:left;">Username</th>
                                 <th style="padding:9px;text-align:left;">Product Name</th>
                                 <th style="padding:9px;text-align:right;">MRP</th>
                                 <th style="padding:9px;text-align:right;">Sale Amt</th>
@@ -898,35 +1085,19 @@
         backdrop.querySelector("#ssBillCloseBottom")?.addEventListener("click", close);
         backdrop.addEventListener("click", (e) => { if (e.target === backdrop) close(); });
         backdrop.querySelector("tbody")?.addEventListener("click", (e) => {
-            const bLink = e.target.closest(".ss-popup-batch-link");
-            if (!bLink) return;
-            close();
-            openBatchProductPopup(bLink.dataset.batchId || "");
-        });
-    }
-
-    async function handleSaleClick(link) {
-        const supplierId = link.dataset.supplierId || "";
-        const supplierName = link.dataset.supplierName || "";
-        const fallbackTotalSale = link.dataset.sale || 0;
-        if (!supplierId) return;
-
-        let rows = [];
-        showCommonWaiting("Loading sale details...");
-        try {
-            const qs = buildFilterParams();
-            qs.delete("supplierId");
-            const res = await fetch(`/api/sale/supplier/${encodeURIComponent(supplierId)}/batches${qs.toString() ? "?" + qs.toString() : ""}`, { credentials: "same-origin" });
-            if (res.ok) {
-                const payload = await res.json().catch(() => []);
-                rows = unwrapRows(payload);
+            const billLink = e.target.closest(".ss-bill-link");
+            if (!billLink) return;
+            const meta = billCache.get(billLink.dataset.billKey || "");
+            if (meta) {
+                openBillImagePrintModal({
+                    modalId: "ssBillImageModal",
+                    billNo: meta.billNo,
+                    username: meta.username,
+                    productName: meta.productName,
+                    imgSrc: meta.imgSrc
+                });
             }
-        } catch (err) {
-            console.error("Failed to fetch supplier sale breakdown:", err);
-        } finally {
-            hideCommonWaiting();
-        }
-        openSupplierSalePopup({ supplierName, rows, fallbackTotalSale });
+        });
     }
 
     async function toggleBatchSubTable(btn) {
@@ -957,15 +1128,13 @@
             const res = await fetch(`/api/sale/supplier/${encodeURIComponent(supplierId)}/batches${qs.toString() ? "?" + qs.toString() : ""}`, { credentials: "same-origin" });
             const payload = res.ok ? await res.json() : {};
             const batches = unwrapRows(payload);
-
             if (!batches.length) {
                 subRow.innerHTML = `<td colspan="4">No batch records found for this supplier.</td>`;
                 await handlePayloadNotice(payload, "Batch Notice");
                 return;
             }
-
             expandedBatchesBySupplier.set(supplierId, batches);
-            subRow.innerHTML = buildBatchSubTableHtml(batches);
+            subRow.innerHTML = buildBatchSubTableHtml(batches, supplierId);
             await handlePayloadNotice(payload, "Result Limit Notice");
         } catch (err) {
             console.error("Batch sub-table load failed:", err);
@@ -977,7 +1146,7 @@
         }
     }
 
-    async function openBatchProductPopup(batchId) {
+    async function openBatchProductPopup(batchId, supplierId) {
         if (!batchId) return;
         activeModalBatchId = batchId;
         modalProductsCache = [];
@@ -987,9 +1156,13 @@
         modalBody.innerHTML = `<tr><td colspan="14" class="ss-empty">Loading...</td></tr>`;
         modal.style.display = "flex";
 
-        showCommonWaiting("Loading product details...");
+        showCommonWaiting("Loading " + batchId + " details...");
         try {
-            const res = await fetch(`/api/sale/supplier/batch/${encodeURIComponent(batchId)}/products`, { credentials: "same-origin" });
+            const qs = buildFilterParams();
+            qs.delete("supplierId");
+            qs.set("supplierId", supplierId);
+            const url = `/api/sale/supplier/${encodeURIComponent(batchId)}/qrcode${qs.toString() ? "?" + qs.toString() : ""}`;
+            const res = await fetch(url, { credentials: "same-origin" });
             const payload = res.ok ? await res.json() : [];
             const products = unwrapRows(payload);
             renderModalProductsTable(products);
@@ -1011,6 +1184,8 @@
     resetBtn?.addEventListener("click", () => {
         dd.supplier?.setValues([], true);
         cascadeFromSupplier();
+        Object.keys(ddContainers).forEach(clearDropdownTagState);
+        setTagAttr(document.getElementById(ddContainers.supplier), "data-options", dropdownIndex?.Supplier || []);
         if (dateEl) dateEl.value = "";
         if (dateFromEl) dateFromEl.value = "";
         if (dateToEl) dateToEl.value = "";
@@ -1041,7 +1216,14 @@
         const expBtn = e.target.closest(".ss-expand-btn");
         if (expBtn) { toggleBatchSubTable(expBtn); return; }
         const batchLink = e.target.closest(".ss-batch-link");
-        if (batchLink) openBatchProductPopup(batchLink.dataset.batchId || "");
+        if (batchLink) {
+            const subRow = batchLink.closest(".ss-sub-row");
+            const parentSupplierId = subRow?.previousElementSibling?.dataset?.supplierId || "";
+            openBatchProductPopup(
+                batchLink.dataset.batchId || "",
+                batchLink.dataset.supplierId || parentSupplierId
+            );
+        }
     });
 
     modalBody?.addEventListener("click", (e) => {

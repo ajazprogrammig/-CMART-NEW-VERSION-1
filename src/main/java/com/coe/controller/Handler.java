@@ -790,25 +790,7 @@ public class Handler {
         }
         if (ApiRoutes.API_SALE_SUPPLIER_SEARCH.equals(uri)) {
             sendJson(request, response, session, "GET", uri, createdByHeader, 200,
-                    salesupplierService.searchSupplierSales(
-                            parseLongParam(request.getParameter("supplierId")),
-                            parseLongParam(request.getParameter("productId")),
-                            parseLongParam(request.getParameter("userId")),
-                            parseLongParam(request.getParameter("categoryId")),
-                            parseLongParam(request.getParameter("brandId")),
-                            parseLongParam(request.getParameter("locationId")),
-                            request.getParameter("saleDate"),
-                            request.getParameter("status")
-                    ));
-            return true;
-        }
-        if (uri.startsWith(ApiRoutes.API_SALE_SUPPLIER_BATCH_PREFIX) && uri.endsWith("/products")) {
-            String batchId = uri.substring(
-                    ApiRoutes.API_SALE_SUPPLIER_BATCH_PREFIX.length(),
-                    uri.length() - "/products".length()
-            );
-            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
-                    salesupplierService.getProductsForBatch(batchId));
+                    salesupplierService.searchSupplierSales(request));
             return true;
         }
         if (uri.startsWith(ApiRoutes.API_SALE_SUPPLIER_PREFIX) && uri.endsWith("/batches")) {
@@ -817,19 +799,30 @@ public class Handler {
                     uri.length() - "/batches".length()
             );
             sendJson(request, response, session, "GET", uri, createdByHeader, 200,
-                    salesupplierService.getBatchesForSupplier(
-                            parseLongParam(tail),
-                            parseLongParam(request.getParameter("productId")),
-                            parseLongParam(request.getParameter("userId")),
-                            parseLongParam(request.getParameter("categoryId")),
-                            parseLongParam(request.getParameter("brandId")),
-                            parseLongParam(request.getParameter("locationId")),
-                            request.getParameter("saleDate")
-                    ));
+                    salesupplierService.getBatchesForSupplier(request, tail));
+            return true;
+        }
+        if (uri.startsWith(ApiRoutes.API_SALE_SUPPLIER_PREFIX) && uri.endsWith("/qrcode")) {
+            String batchId = uri.substring(
+                    ApiRoutes.API_SALE_SUPPLIER_PREFIX.length(),
+                    uri.length() - "/qrcode".length()
+            );
+            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
+                    salesupplierService.getQrcodeForBatchAndSupplier(request, batchId));
+            return true;
+        }
+        if (uri.startsWith(ApiRoutes.API_SALE_SUPPLIER_PREFIX) && uri.endsWith("/bills")) {
+            String tail = uri.substring(
+                    ApiRoutes.API_SALE_SUPPLIER_PREFIX.length(),
+                    uri.length() - "/bills".length()
+            );
+            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
+                    salesupplierService.getBillsForSupplier(request, tail));
             return true;
         }
         return false;
     }
+
 
     private boolean handleCategorySaleApi(String uri, HttpServletRequest request, HttpServletResponse response,
                                           HttpSession session, String createdByHeader) throws Exception {

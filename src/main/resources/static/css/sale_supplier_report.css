@@ -10,7 +10,6 @@ body {
     color: #0f172a;
 }
 
-/* Topbar */
 .cmart-topbar {
     background: #0f172a;
     color: #fff;
@@ -165,7 +164,6 @@ body {
     background: #b91c1c;
 }
 
-/* Main Content */
 .ss-main {
     padding: 20px;
     max-width: 1400px;
@@ -197,7 +195,6 @@ body {
     color: #64748b;
 }
 
-/* Filters */
 .ss-filters {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
@@ -252,7 +249,6 @@ body {
     background: #f8fafc;
 }
 
-/* Tables */
 .ss-table-wrap {
     width: 100%;
     overflow-x: auto;
@@ -351,7 +347,6 @@ body {
     color: #991b1b;
 }
 
-/* Modal */
 .ss-modal {
     position: fixed;
     inset: 0;
@@ -527,5 +522,3 @@ th.sort-desc::after { content: " ▼"; font-size: 11px; }
     opacity: 0.45;
     cursor: not-allowed;
 }
-th.sort-asc::after { content: " ▲"; font-size: 11px; }
-th.sort-desc::after { content: " ▼"; font-size: 11px; }
