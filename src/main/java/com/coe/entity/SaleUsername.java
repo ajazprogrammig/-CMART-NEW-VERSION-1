@@ -187,7 +187,6 @@ public class SaleUsername {
                     + " GROUP BY p_node.userid) p_lvl";
 
 
-
     private static String buildUsernameSaleDropdownTreeSql() {
         Map<String, Object> cfg = AppConfigProperties.getAllConfig();
 
@@ -384,6 +383,7 @@ public class SaleUsername {
         String dataSql = """
                 SELECT b.batch_id,
                        b.product_id,
+                       u.userid,
                        COALESCE(s.supplier_name, b.supplier_name, '-') AS supplier_name,
                        b.invoice_no,
                        b.purchase_date,
@@ -409,6 +409,7 @@ public class SaleUsername {
             List rows = new ArrayList<>();
             jdbcTemplate.query(dataSql, rs -> {
                 Map<String, Object> m = new LinkedHashMap<>();
+                m.put("userid", rs.getString("userid"));
                 m.put("batchId", rs.getString("batch_id"));
                 m.put("productId", rs.getLong("product_id"));
                 m.put("supplierName", rs.getString("supplier_name"));
@@ -434,67 +435,141 @@ public class SaleUsername {
     }
 
 
-    public static List findProductsByBatchId(JdbcTemplate jdbcTemplate, String batchId) {
-        String sql = """
-                SELECT p.product_id,
-                       p.batch_id,
-                       p.qr_code,
-                       p.qr_image,
-                       p.product_name,
-                       COALESCE(c.category_name, '') AS category_name,
-                       COALESCE(br.brand_name, '') AS brand_name,
-                       p.purchase_amount,
-                       p.profit_percent,
-                       p.mrp,
-                       p.discount_percent,
-                       p.sale_amount,
-                       p.discount_percent_on_batch,
-                       p.batch_amount,
-                       p.is_active,
-                       COALESCE(u.username, CAST(p.created_by AS CHAR)) AS created_by_name,
-                       p.created_datetime,
-                       p.updated_at
-                FROM product p
-                LEFT JOIN categories c ON c.category_id = p.category_id
-                LEFT JOIN brand br ON br.brand_id = p.brand_id
-                LEFT JOIN user_name u ON CAST(u.userid AS CHAR) = CAST(p.created_by AS CHAR)
-                WHERE p.batch_id = ? AND COALESCE(p.is_deleted, 0) = 0
-                ORDER BY p.qr_code ASC
+    public static Map<String, Object> findQrcodeForBatchAndUsername(
+            JdbcTemplate jdbcTemplate,
+            String batchId, String userId, String productIds, String supplierIds, String categoryIds,
+            String brandIds, String locationIds, String startDate, String endDate, String status
+    ) {
+        Map<String, Object> cfg = AppConfigProperties.getAllConfig();
+        int maxRows = toInt(cfg, "max_rows");
+
+        String fromAndJoins = """
+                FROM sale_details sd
+                INNER JOIN user_name u
+                        ON u.userid = sd.created_by
+                       AND u.is_deleted = 0
+                LEFT JOIN product p
+                       ON p.qr_code = sd.qr_code
+                      AND p.batch_id = sd.batch_id
+                      AND p.is_deleted = 0
+                LEFT JOIN product_master pm
+                       ON pm.product_id = sd.product_id
+                LEFT JOIN product_batch b
+                       ON b.batch_id = sd.batch_id
+                      AND b.is_deleted = 0
+                LEFT JOIN supplier s
+                       ON s.supplier_id = b.supplier_id
+                LEFT JOIN categories c
+                       ON c.category_id = p.category_id
+                LEFT JOIN brand br
+                       ON br.brand_id = p.brand_id
                 """;
 
-        List rows = new ArrayList<>();
-        jdbcTemplate.query(sql, rs -> {
-            Map<String, Object> m = new LinkedHashMap<>();
-            byte[] img = rs.getBytes("qr_image");
-            String b64 = (img != null && img.length > 0)
-                    ? "data:image/png;base64," + Base64.getEncoder().encodeToString(img)
-                    : "";
-            int active = rs.getInt("is_active");
-            Timestamp createdDt = rs.getTimestamp("created_datetime");
+        String whereClause = " WHERE u.userid IN(" + userId + ")"
+                + " AND sd.batch_id = '" + batchId + "'"
+                + " AND sd.product_id IN(" + productIds + ")"
+                + " AND b.supplier_id IN(" + supplierIds + ")"
+                + " AND p.category_id IN(" + categoryIds + ")"
+                + " AND p.brand_id IN(" + brandIds + ")"
+                + " AND u.location_id IN(" + locationIds + ")"
+                + " AND u.is_active IN(" + status + ")"
+                + " AND sd.created_at BETWEEN " + startDate + " AND " + endDate;
 
-            m.put("batchId", rs.getString("batch_id"));
-            m.put("qrCode", rs.getString("qr_code"));
-            m.put("qrImageBase64", b64);
-            m.put("productName", rs.getString("product_name"));
-            m.put("categoryName", rs.getString("category_name"));
-            m.put("brandName", rs.getString("brand_name"));
-            m.put("purchaseAmount", rs.getBigDecimal("purchase_amount"));
-            m.put("profitPercent", rs.getBigDecimal("profit_percent"));
-            m.put("mrp", rs.getBigDecimal("mrp"));
-            m.put("discountPercent", rs.getBigDecimal("discount_percent"));
-            m.put("saleAmount", rs.getBigDecimal("sale_amount"));
-            m.put("discountPercentOnBatch", rs.getBigDecimal("discount_percent_on_batch"));
-            m.put("batchAmount", rs.getBigDecimal("batch_amount"));
-            m.put("status", active == 1 ? "Active" : "Inactive");
-            m.put("createdBy", rs.getString("created_by_name"));
-            m.put("createdAt", createdDt);
-            m.put("updatedAt", rs.getTimestamp("updated_at"));
-            rows.add(m);
-        }, batchId.trim());
-        return rows;
+        String groupByClause = """
+                 GROUP BY sd.qr_code, p.qr_image, b.batch_id, b.product_id,
+                          pm.product_name, c.category_name, br.brand_name,
+                          s.supplier_name, b.invoice_no,
+                          b.purchase_date, b.manufacturing_date, b.expiry_date,
+                          p.purchase_amount, b.purchase_price, p.profit_percent,
+                          p.mrp, b.mrp, p.discount_percent, p.discount_percent_on_batch,
+                          p.batch_amount, b.selling_price, b.quantity_received,
+                          b.quantity_available, b.batch_status, p.is_active
+                """;
+
+        String countSql = "SELECT COUNT(*) FROM (SELECT sd.qr_code "
+                + fromAndJoins + whereClause + groupByClause + ") cnt_sub";
+
+        String dataSql = """
+                SELECT sd.qr_code,
+                       p.qr_image,
+                       b.batch_id,
+                       b.product_id,
+                       pm.product_name,
+                       c.category_name,
+                       br.brand_name,
+                       s.supplier_name,
+                       b.invoice_no,
+                       b.purchase_date,
+                       b.manufacturing_date,
+                       b.expiry_date,
+                       p.purchase_amount,
+                       b.purchase_price,
+                       p.profit_percent,
+                       p.mrp,
+                       b.mrp AS b_mrp,
+                       p.discount_percent,
+                       p.discount_percent_on_batch,
+                       p.batch_amount,
+                       b.selling_price,
+                       b.quantity_received,
+                       b.quantity_available,
+                       b.batch_status,
+                       p.is_active,
+                       SUM(sd.line_total) AS sold_amount,
+                       SUM(sd.quantity) AS sold_qty
+                """ + fromAndJoins + whereClause + groupByClause
+                + " ORDER BY sd.qr_code ASC LIMIT " + maxRows;
+
+        try {
+            Long totalCount = jdbcTemplate.queryForObject(countSql, Long.class);
+            printLog("sql\n");
+            printLog(dataSql);
+
+            List rows = new ArrayList<>();
+            jdbcTemplate.query(dataSql, rs -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                byte[] img = rs.getBytes("qr_image");
+                String qrImageBase64 = (img != null && img.length > 0)
+                        ? "data:image/png;base64," + Base64.getEncoder().encodeToString(img)
+                        : "";
+                int active = rs.getInt("is_active");
+
+                m.put("qrCode", rs.getString("qr_code"));
+                m.put("qrImageBase64", qrImageBase64);
+                m.put("batchId", rs.getString("batch_id"));
+                m.put("productId", rs.getLong("product_id"));
+                m.put("productName", rs.getString("product_name"));
+                m.put("categoryName", rs.getString("category_name"));
+                m.put("brandName", rs.getString("brand_name"));
+                m.put("supplierName", rs.getString("supplier_name"));
+                m.put("invoiceNo", rs.getString("invoice_no"));
+                m.put("purchaseDate", rs.getDate("purchase_date"));
+                m.put("manufacturingDate", rs.getDate("manufacturing_date"));
+                m.put("expiryDate", rs.getDate("expiry_date"));
+                m.put("purchaseAmount", rs.getBigDecimal("purchase_amount"));
+                m.put("purchasePrice", rs.getBigDecimal("purchase_price"));
+                m.put("profitPercent", rs.getBigDecimal("profit_percent"));
+                m.put("mrp", rs.getBigDecimal("mrp"));
+                m.put("bMrp", rs.getBigDecimal("b_mrp"));
+                m.put("discountPercent", rs.getBigDecimal("discount_percent"));
+                m.put("discountPercentOnBatch", rs.getBigDecimal("discount_percent_on_batch"));
+                m.put("batchAmount", rs.getBigDecimal("batch_amount"));
+                m.put("sellingPrice", rs.getBigDecimal("selling_price"));
+                m.put("quantityReceived", rs.getBigDecimal("quantity_received"));
+                m.put("quantityAvailable", rs.getBigDecimal("quantity_available"));
+                m.put("batchStatus", rs.getString("batch_status"));
+                m.put("status", active == 1 ? "Active" : "Inactive");
+                m.put("soldQty", rs.getInt("sold_qty"));
+                m.put("soldAmount", rs.getBigDecimal("sold_amount"));
+                m.put("saleAmount", rs.getBigDecimal("sold_amount"));
+                rows.add(m);
+            });
+            return reportPayload(rows, totalCount);
+        } catch (Exception ex) {
+            printLog(ex.getMessage());
+            return infoPayload("Unable to load batch details right now ):");
+        }
     }
-
-
 
     public static Map<String, Object> findUsernameBills(
             JdbcTemplate jdbcTemplate,

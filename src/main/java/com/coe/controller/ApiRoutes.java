@@ -75,21 +75,12 @@ public final class ApiRoutes {
     public static final String API_SALE_PRODUCT_INIT = "/api/sale/product/init";
     public static final String API_SALE_PRODUCT_SEARCH = "/api/sale/product/search";
     public static final String API_SALE_PRODUCT_PREFIX = "/api/sale/product/";
-    public static final String API_SALE_BATCH_PREFIX = "/api/sale/batch/";
 
-    // Sale routes - Brand
-    public static final String ROUTE_BRAND_SALE = "/brand/sale";
-    public static final String API_SALE_BRAND_INIT = "/api/sale/brand/init";
-    public static final String API_SALE_BRAND_SEARCH = "/api/sale/brand/search";
-    public static final String API_SALE_BRAND_PREFIX = "/api/sale/brand/";
-    public static final String API_SALE_BRAND_BATCH_PREFIX = "/api/sale/brand/batch/";
-
-    // Sale routes - Category
-    public static final String ROUTE_CATEGORY_SALE = "/category/sale";
-    public static final String API_SALE_CATEGORY_INIT = "/api/sale/category/init";
-    public static final String API_SALE_CATEGORY_SEARCH = "/api/sale/category/search";
-    public static final String API_SALE_CATEGORY_PREFIX = "/api/sale/category/";
-    public static final String API_SALE_CATEGORY_BATCH_PREFIX = "/api/sale/category/batch/";
+    // Sale routes - Username
+    public static final String ROUTE_USERNAME_SALE = "/username/sale";
+    public static final String API_SALE_USERNAME_INIT = "/api/sale/username/init";
+    public static final String API_SALE_USERNAME_SEARCH = "/api/sale/username/search";
+    public static final String API_SALE_USERNAME_PREFIX = "/api/sale/username/";
 
     // Sale routes - Supplier
     public static final String ROUTE_SUPPLIER_SALE = "/supplier/sale";
@@ -98,12 +89,19 @@ public final class ApiRoutes {
     public static final String API_SALE_SUPPLIER_PREFIX = "/api/sale/supplier/";
     public static final String API_SALE_SUPPLIER_BATCH_PREFIX = "/api/sale/supplier/batch/";
 
-    // Sale routes - Username
-    public static final String ROUTE_USERNAME_SALE = "/username/sale";
-    public static final String API_SALE_USERNAME_INIT = "/api/sale/username/init";
-    public static final String API_SALE_USERNAME_SEARCH = "/api/sale/username/search";
-    public static final String API_SALE_USERNAME_PREFIX = "/api/sale/username/";
-    public static final String API_SALE_USERNAME_BATCH_PREFIX = "/api/sale/username/batch/";
+    // Sale routes - Category
+    public static final String ROUTE_CATEGORY_SALE = "/category/sale";
+    public static final String API_SALE_CATEGORY_INIT = "/api/sale/category/init";
+    public static final String API_SALE_CATEGORY_SEARCH = "/api/sale/category/search";
+    public static final String API_SALE_CATEGORY_PREFIX = "/api/sale/category/";
+    public static final String API_SALE_CATEGORY_BATCH_PREFIX = "/api/sale/category/batch/";
+
+    // Sale routes - Brand
+    public static final String ROUTE_BRAND_SALE = "/brand/sale";
+    public static final String API_SALE_BRAND_INIT = "/api/sale/brand/init";
+    public static final String API_SALE_BRAND_SEARCH = "/api/sale/brand/search";
+    public static final String API_SALE_BRAND_PREFIX = "/api/sale/brand/";
+    public static final String API_SALE_BRAND_BATCH_PREFIX = "/api/sale/brand/batch/";
 
     // Sale routes - Location
     public static final String ROUTE_LOCATION_SALE = "/location/sale";

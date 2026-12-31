@@ -571,7 +571,7 @@
         showCommonWaiting("Searching sale records...");
         try {
             const qs = buildFilterParams();
-            const url = qs.toString() ? `/api/sale/product/search?${qs.toString()}` : "/api/sale/product/search";
+            const url = `/api/sale/product/search?${qs.toString()}`;
             const res = await fetch(url, { credentials: "same-origin" });
             if (res.status === 401 || res.redirected) {
                 window.location.href = "/";
@@ -601,7 +601,7 @@
         }
         const bodyHtml = batches.map((b) => `
             <tr>
-                <td><a href="javascript:void(0)" class="sp-batch-link" data-batch-id="${escapeHtml(b.batchId)}">${escapeHtml(b.batchId)}</a></td>
+                <td><a href="javascript:void(0)" class="sp-batch-link" data-batch-id="${escapeHtml(b.batchId)}" data-product-id="${escapeHtml(b.productId ?? "")}">${escapeHtml(b.batchId)}</a></td>
                 <td>${escapeHtml(b.supplierName)}</td>
                 <td>${escapeHtml(b.invoiceNo)}</td>
                 <td>${escapeHtml(b.purchaseDate)}</td>
@@ -1179,7 +1179,7 @@
         }
     }
 
-    async function openBatchProductPopup(batchId) {
+    async function openBatchProductPopup(batchId, productId) {
         if (!batchId) return;
         activeModalBatchId = batchId;
         modalProductsCache = [];
@@ -1192,9 +1192,12 @@
         modalBody.innerHTML = `<tr><td colspan="14" class="sp-empty">Loading...</td></tr>`;
         modal.style.display = "flex";
 
-        showCommonWaiting("Loading product details...");
+        showCommonWaiting("Loading "+batchId+" details...");
         try {
-            const res = await fetch(`/api/sale/batch/${encodeURIComponent(batchId)}/products`, { credentials: "same-origin" });
+            const qs = buildFilterParams();
+            qs.set("productId", productId);
+            const url = `/api/sale/product/${encodeURIComponent(batchId)}/qrcode${qs.toString() ? "?" + qs.toString() : ""}`;
+            const res = await fetch(url, { credentials: "same-origin" });
             const payload = res.ok ? await res.json() : [];
             const products = unwrapRows(payload);
             renderModalProductsTable(products);
@@ -1257,7 +1260,7 @@
         const expBtn = e.target.closest(".sp-expand-btn");
         if (expBtn) { toggleBatchSubTable(expBtn); return; }
         const batchLink = e.target.closest(".sp-batch-link");
-        if (batchLink) openBatchProductPopup(batchLink.dataset.batchId || "");
+        if (batchLink) openBatchProductPopup(batchLink.dataset.batchId || "", batchLink.dataset.productId || "");
     });
 
     modalBody?.addEventListener("click", (e) => {

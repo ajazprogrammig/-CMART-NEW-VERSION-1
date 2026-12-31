@@ -637,13 +637,15 @@
         });
     }
 
-    function buildBatchSubTableHtml(batches) {
+    function buildBatchSubTableHtml(batches, fallbackUserId = "") {
         if (!Array.isArray(batches) || !batches.length) {
             return `<td colspan="4">No batch records found for this user.</td>`;
         }
-        const bodyHtml = batches.map((b) => `
+        const bodyHtml = batches.map((b) => {
+            const uid = b.userId ?? b.user_id ?? fallbackUserId ?? "";
+            return `
             <tr>
-                <td><a href="javascript:void(0)" class="su-batch-link" data-batch-id="${escapeHtml(b.batchId)}">${escapeHtml(b.batchId)}</a></td>
+                <td><a href="javascript:void(0)" class="su-batch-link" data-batch-id="${escapeHtml(b.batchId)}" data-user-id="${escapeHtml(uid)}">${escapeHtml(b.batchId)}</a></td>
                 <td>${escapeHtml(b.productName)}</td>
                 <td>${escapeHtml(b.supplierName)}</td>
                 <td>${escapeHtml(b.invoiceNo)}</td>
@@ -658,7 +660,8 @@
                 <td>${escapeHtml(b.soldQty ?? 0)}</td>
                 <td>₹${escapeHtml(b.soldAmount ?? 0)}</td>
                 <td>${escapeHtml(b.batchStatus)}</td>
-            </tr>`).join("");
+            </tr>`;
+        }).join("");
 
         const tempFoot = document.createElement("tfoot");
         if (typeof common.renderTableSummaryFooter === "function") {
@@ -736,7 +739,7 @@
                 if (isExpanded) {
                     const subRow = document.createElement("tr");
                     subRow.className = "su-sub-row";
-                    subRow.innerHTML = buildBatchSubTableHtml(expandedBatchesByUser.get(uid));
+                    subRow.innerHTML = buildBatchSubTableHtml(expandedBatchesByUser.get(uid), uid);
                     frag.appendChild(subRow);
                 }
                 return frag;
@@ -1125,7 +1128,7 @@
                 return;
             }
             expandedBatchesByUser.set(userId, batches);
-            subRow.innerHTML = buildBatchSubTableHtml(batches);
+            subRow.innerHTML = buildBatchSubTableHtml(batches, userId);
             await handlePayloadNotice(payload, "Result Limit Notice");
         } catch (err) {
             console.error("Batch sub-table load failed:", err);
@@ -1137,7 +1140,7 @@
         }
     }
 
-    async function openBatchProductPopup(batchId) {
+    async function openBatchProductPopup(batchId, userId) {
         if (!batchId) return;
         activeModalBatchId = batchId;
         modalProductsCache = [];
@@ -1147,9 +1150,13 @@
         modalBody.innerHTML = `<tr><td colspan="14" class="su-empty">Loading...</td></tr>`;
         modal.style.display = "flex";
 
-        showCommonWaiting("Loading product details...");
+        showCommonWaiting("Loading " + batchId + " details...");
         try {
-            const res = await fetch(`/api/sale/batch/${encodeURIComponent(batchId)}/products`, { credentials: "same-origin" });
+            const qs = buildFilterParams();
+            qs.delete("userId");
+            qs.set("userId", userId);
+            const url = `/api/sale/username/${encodeURIComponent(batchId)}/qrcode${qs.toString() ? "?" + qs.toString() : ""}`;
+            const res = await fetch(url, { credentials: "same-origin" });
             const payload = res.ok ? await res.json() : [];
             const products = unwrapRows(payload);
             renderModalProductsTable(products);
@@ -1203,7 +1210,14 @@
         const expBtn = e.target.closest(".su-expand-btn");
         if (expBtn) { toggleBatchSubTable(expBtn); return; }
         const batchLink = e.target.closest(".su-batch-link");
-        if (batchLink) openBatchProductPopup(batchLink.dataset.batchId || "");
+        if (batchLink) {
+            const subRow = batchLink.closest(".su-sub-row");
+            const parentUserId = subRow?.previousElementSibling?.dataset?.userId || "";
+            openBatchProductPopup(
+                batchLink.dataset.batchId || "",
+                batchLink.dataset.userId || parentUserId
+            );
+        }
     });
 
     modalBody?.addEventListener("click", (e) => {

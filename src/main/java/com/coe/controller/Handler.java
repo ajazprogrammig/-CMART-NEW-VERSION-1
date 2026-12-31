@@ -717,10 +717,10 @@ public class Handler {
                     saleProductService.getBatchesForProduct(request, tail));
             return true;
         }
-        if (uri.startsWith(ApiRoutes.API_SALE_BATCH_PREFIX) && uri.endsWith("/products")) {
-            String batchId = uri.substring(ApiRoutes.API_SALE_BATCH_PREFIX.length(), uri.length() - "/products".length());
+        if (uri.startsWith(ApiRoutes.API_SALE_PRODUCT_PREFIX) && uri.endsWith("/qrcode")) {
+            String batchId = uri.substring(ApiRoutes.API_SALE_PRODUCT_PREFIX.length(), uri.length() - "/qrcode".length());
             sendJson(request, response, session, "GET", uri, createdByHeader, 200,
-                    saleProductService.getProductsForBatch(batchId));
+                    saleProductService.getQrcodeForBatchAndProduct(request, batchId));
             return true;
         }
         if (uri.startsWith(ApiRoutes.API_SALE_PRODUCT_PREFIX) && uri.endsWith("/bills")) {
@@ -747,15 +747,7 @@ public class Handler {
                     saleUsernameService.searchUsernameSales(request));
             return true;
         }
-        if (uri.startsWith(ApiRoutes.API_SALE_USERNAME_BATCH_PREFIX) && uri.endsWith("/products")) {
-            String batchId = uri.substring(
-                    ApiRoutes.API_SALE_USERNAME_BATCH_PREFIX.length(),
-                    uri.length() - "/products".length()
-            );
-            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
-                    saleUsernameService.getProductsForBatch(batchId));
-            return true;
-        }
+
         if (uri.startsWith(ApiRoutes.API_SALE_USERNAME_PREFIX) && uri.endsWith("/batches")) {
             String tail = uri.substring(
                     ApiRoutes.API_SALE_USERNAME_PREFIX.length(),
@@ -765,6 +757,18 @@ public class Handler {
                     saleUsernameService.getBatchesForUsername(request, tail));
             return true;
         }
+
+        if (uri.startsWith(ApiRoutes.API_SALE_USERNAME_PREFIX) && uri.endsWith("/qrcode")) {
+            String batchId = uri.substring(
+                    ApiRoutes.API_SALE_USERNAME_PREFIX.length(),
+                    uri.length() - "/qrcode".length()
+            );
+            printLog("API_SALE_USERNAME_PREFIX on qrcode ");
+            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
+                    saleUsernameService.getQrcodeForBatchAndUsername(request, batchId));
+            return true;
+        }
+
         if (uri.startsWith(ApiRoutes.API_SALE_USERNAME_PREFIX) && uri.endsWith("/bills")) {
             String tail = uri.substring(
                     ApiRoutes.API_SALE_USERNAME_PREFIX.length(),
