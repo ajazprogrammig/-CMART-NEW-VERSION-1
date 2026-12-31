@@ -929,21 +929,13 @@ public class Handler {
     private boolean handleLocationSaleApi(String uri, HttpServletRequest request, HttpServletResponse response,
                                           HttpSession session, String createdByHeader) throws Exception {
         if (ApiRoutes.API_SALE_LOCATION_INIT.equals(uri)) {
-            sendJson(request, response, session, "GET", uri, createdByHeader, 200, salelocationService.getInitialDropdownData());
+            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
+                    salelocationService.getInitialDropdownData());
             return true;
         }
         if (ApiRoutes.API_SALE_LOCATION_SEARCH.equals(uri)) {
             sendJson(request, response, session, "GET", uri, createdByHeader, 200,
-                    salelocationService.searchLocationSales(
-                            parseLongParam(request.getParameter("locationId")),
-                            parseLongParam(request.getParameter("productId")),
-                            parseLongParam(request.getParameter("userId")),
-                            parseLongParam(request.getParameter("supplierId")),
-                            parseLongParam(request.getParameter("categoryId")),
-                            parseLongParam(request.getParameter("brandId")),
-                            request.getParameter("saleDate"),
-                            request.getParameter("status")
-                    ));
+                    salelocationService.searchLocationSales(request));
             return true;
         }
         if (uri.startsWith(ApiRoutes.API_SALE_LOCATION_BATCH_PREFIX) && uri.endsWith("/products")) {
@@ -951,7 +943,8 @@ public class Handler {
                     ApiRoutes.API_SALE_LOCATION_BATCH_PREFIX.length(),
                     uri.length() - "/products".length()
             );
-            sendJson(request, response, session, "GET", uri, createdByHeader, 200, salelocationService.getProductsForBatch(batchId));
+            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
+                    salelocationService.getQrcodeForBatchAndLocation(request, batchId));
             return true;
         }
         if (uri.startsWith(ApiRoutes.API_SALE_LOCATION_PREFIX) && uri.endsWith("/batches")) {
@@ -960,15 +953,25 @@ public class Handler {
                     uri.length() - "/batches".length()
             );
             sendJson(request, response, session, "GET", uri, createdByHeader, 200,
-                    salelocationService.getBatchesForLocation(
-                            parseLongParam(tail),
-                            parseLongParam(request.getParameter("productId")),
-                            parseLongParam(request.getParameter("userId")),
-                            parseLongParam(request.getParameter("supplierId")),
-                            parseLongParam(request.getParameter("categoryId")),
-                            parseLongParam(request.getParameter("brandId")),
-                            request.getParameter("saleDate")
-                    ));
+                    salelocationService.getBatchesForLocation(request, tail));
+            return true;
+        }
+        if (uri.startsWith(ApiRoutes.API_SALE_LOCATION_PREFIX) && uri.endsWith("/qrcode")) {
+            String batchId = uri.substring(
+                    ApiRoutes.API_SALE_LOCATION_PREFIX.length(),
+                    uri.length() - "/qrcode".length()
+            );
+            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
+                    salelocationService.getQrcodeForBatchAndLocation(request, batchId));
+            return true;
+        }
+        if (uri.startsWith(ApiRoutes.API_SALE_LOCATION_PREFIX) && uri.endsWith("/bills")) {
+            String tail = uri.substring(
+                    ApiRoutes.API_SALE_LOCATION_PREFIX.length(),
+                    uri.length() - "/bills".length()
+            );
+            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
+                    salelocationService.getBillsForLocation(request, tail));
             return true;
         }
         return false;

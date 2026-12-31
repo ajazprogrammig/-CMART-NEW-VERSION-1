@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Location Wise Sale Report - C-Mart</title>
-    <link rel="stylesheet" href="/css/sale_location_report.css?v=2">
+    <link rel="stylesheet" href="/css/sale_location_report.css?v=3">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
 </head>
 <body>
@@ -12,7 +12,6 @@
     <div class="cmart-left-nav">
         <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
 
-        <!-- Hover Dropdown 1: Add -->
         <div class="cmart-dropdown">
             <button type="button" class="cmart-dropbtn">Add ▾</button>
             <div class="cmart-dropdown-menu">
@@ -25,7 +24,6 @@
             </div>
         </div>
 
-        <!-- Hover Dropdown 2: Report -->
         <div class="cmart-dropdown">
             <button type="button" class="cmart-dropbtn">Report ▾</button>
             <div class="cmart-dropdown-menu">
@@ -57,50 +55,49 @@
         <div class="sl-filters">
             <div class="sl-field">
                 <label for="slLocation">1. Location</label>
-                <select id="slLocation">
-                    <option value="">-- Select Location --</option>
-                </select>
+                <div id="slLocationDd"></div>
             </div>
             <div class="sl-field">
                 <label for="slProduct">2. Product</label>
-                <select id="slProduct" disabled>
-                    <option value="">-- Select Product --</option>
-                </select>
+                <div id="slProductDd"></div>
             </div>
             <div class="sl-field">
-                <label for="slUsername">3. Username</label>
-                <select id="slUsername" disabled>
-                    <option value="">-- Select Username --</option>
-                </select>
+                <label for="slSupplier">3. Supplier</label>
+                <div id="slSupplierDd"></div>
             </div>
             <div class="sl-field">
-                <label for="slSupplier">4. Supplier</label>
-                <select id="slSupplier" disabled>
-                    <option value="">-- Select Supplier --</option>
-                </select>
+                <label for="slUsername">4. Username</label>
+                <div id="slUsernameDd"></div>
             </div>
             <div class="sl-field">
                 <label for="slCategory">5. Category</label>
-                <select id="slCategory" disabled>
-                    <option value="">-- Select Category --</option>
-                </select>
+                <div id="slCategoryDd"></div>
             </div>
             <div class="sl-field">
                 <label for="slBrand">6. Brand</label>
-                <select id="slBrand" disabled>
-                    <option value="">-- Select Brand --</option>
-                </select>
+                <div id="slBrandDd"></div>
             </div>
             <div class="sl-field">
                 <label for="slDate">7. Date</label>
                 <select id="slDate">
-                    <option value="">-- All Dates --</option>
+                    <option value="">Select Date</option>
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                    <option value="custom">Custom</option>
                 </select>
+                <div id="slCustomDateRange" style="display:none;margin-top:6px;gap:6px;align-items:center;">
+                    <input type="date" id="slDateFrom" aria-label="From date" style="flex:1;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;">
+                    <input type="date" id="slDateTo" aria-label="To date" style="flex:1;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;">
+                </div>
             </div>
             <div class="sl-field">
                 <label for="slStatus">8. Status</label>
                 <select id="slStatus">
-                    <option value="">-- All Status --</option>
+                    <option value="">Select Status</option>
+                    <option value="0,1">All</option>
+                    <option value="1">Active</option>
+                    <option value="0">Inactive</option>
                 </select>
             </div>
         </div>
@@ -113,13 +110,12 @@
         <section class="sl-chart-card" id="slChartCard" style="display:none;">
             <div class="sl-chart-head">
                 <div>
-                    <h3>Location Wise Sale Amt &amp; Profit / Loss</h3>
+                    <h3 id="slChartTitle">Location Wise Sale Amt &amp; Profit / Loss</h3>
                     <span id="slChartSubtitle" class="sl-hint">0 locations plotted</span>
                 </div>
-                <div class="sl-chart-modes">
-                    <button type="button" class="sl-mode-btn active" data-mode="both">Sale + Profit/Loss</button>
-                    <button type="button" class="sl-mode-btn" data-mode="sale">Sale Amt Only</button>
-                    <button type="button" class="sl-mode-btn" data-mode="pl">Profit / Loss Only</button>
+                <div class="sl-chart-modes" role="group" aria-label="Chart metric filter">
+                    <button type="button" class="sl-mode-btn" data-mode="amount">Amounts (₹)</button>
+                    <button type="button" class="sl-mode-btn" data-mode="percent">Margins (%)</button>
                 </div>
             </div>
 
@@ -152,9 +148,9 @@
                 <thead>
                 <tr>
                     <th style="width:52px;"></th>
-                    <th>Location</th>
-                    <th>Sale</th>
-                    <th>Status</th>
+                    <th data-sort-key="locationName">Location</th>
+                    <th data-sort-key="sale" data-sort-type="number">Sale</th>
+                    <th data-sort-key="status">Status</th>
                 </tr>
                 </thead>
                 <tbody id="slMainBody">
@@ -162,45 +158,68 @@
                     <td colspan="4" class="sl-empty">Select filters and click Search.</td>
                 </tr>
                 </tbody>
+                <tfoot id="slMainFoot" style="background:#f1f5f9;font-weight:700;"></tfoot>
             </table>
         </div>
+        <div id="slPagination" class="sl-rep-pager" style="display:none;"></div>
     </div>
 </main>
 
-<!-- PRODUCT DETAILS POPUP MODAL -->
 <div id="slProductModal" class="sl-modal" style="display:none;">
     <div class="sl-modal-card">
         <div class="sl-modal-head">
             <h3 id="slModalTitle">Batch Product Details</h3>
-            <button type="button" id="slCloseModalBtn" class="sl-close-btn">✕</button>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" id="slPrintBatchQrBtn" class="sl-btn-blue">Print QR</button>
+                <button type="button" id="slCloseModalBtn" class="sl-close-btn">✕</button>
+            </div>
         </div>
         <div class="sl-table-wrap">
-            <table class="sl-table sl-popup-table">
+            <table class="sl-table sl-popup-table" id="slModalTable">
                 <thead>
                 <tr>
                     <th>SR.NO.</th>
                     <th>QR Image</th>
-                    <th>QR Code</th>
-                    <th>Product Name</th>
-                    <th>Category</th>
-                    <th>Brand</th>
-                    <th>Purchase Amt</th>
-                    <th>Profit (%)</th>
-                    <th>MRP</th>
-                    <th>Discount (%)</th>
-                    <th>Sale Amount</th>
-                    <th>Batch Disc (%)</th>
-                    <th>Batch Amount</th>
-                    <th>Status</th>
+                    <th data-sort-key="qrCode">QR Code</th>
+                    <th data-sort-key="productName">Product Name</th>
+                    <th data-sort-key="categoryName">Category</th>
+                    <th data-sort-key="brandName">Brand</th>
+                    <th data-sort-key="purchaseAmount" data-sort-type="number">Purchase Amt</th>
+                    <th data-sort-key="profitPercent" data-sort-type="number">Profit (%)</th>
+                    <th data-sort-key="mrp" data-sort-type="number">MRP</th>
+                    <th data-sort-key="discountPercent" data-sort-type="number">Discount (%)</th>
+                    <th data-sort-key="saleAmount" data-sort-type="number">Sale Amount</th>
+                    <th data-sort-key="discountPercentOnBatch" data-sort-type="number">Batch Disc (%)</th>
+                    <th data-sort-key="batchAmount" data-sort-type="number">Batch Amount</th>
+                    <th data-sort-key="status">Status</th>
                 </tr>
                 </thead>
                 <tbody id="slModalBody"></tbody>
+                <tfoot id="slModalFoot" style="background:#f1f5f9;font-weight:700;"></tfoot>
             </table>
+        </div>
+        <div id="slModalPagination" class="sl-rep-pager" style="display:none;"></div>
+    </div>
+</div>
+
+<div id="slSingleQrModal" class="sl-modal" style="display:none;z-index:100000;">
+    <div class="sl-modal-card" style="max-width:420px;">
+        <div class="sl-modal-head">
+            <h3 id="slSingleQrTitle">QR Preview</h3>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" id="slPrintSingleQrBtn" class="sl-btn-blue">Print QR</button>
+                <button type="button" id="slCloseSingleQrBtn" class="sl-close-btn">✕</button>
+            </div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;">
+            <img id="slSingleQrImg" src="" alt="QR Code" style="width:220px;height:220px;object-fit:contain;border:1px solid #cbd5e1;border-radius:8px;padding:8px;">
+            <div id="slSingleQrMeta" style="font-size:13px;color:#0f172a;line-height:1.6;"></div>
         </div>
     </div>
 </div>
 
 <script src="/js/common.js" defer></script>
-<script src="/js/sale/sale_location_report.js?v=2" defer></script>
+<script src="/js/dropdown.js" defer></script>
+<script src="/js/sale/sale_location_report.js?v=3" defer></script>
 </body>
 </html>
