@@ -827,21 +827,13 @@ public class Handler {
     private boolean handleCategorySaleApi(String uri, HttpServletRequest request, HttpServletResponse response,
                                           HttpSession session, String createdByHeader) throws Exception {
         if (ApiRoutes.API_SALE_CATEGORY_INIT.equals(uri)) {
-            sendJson(request, response, session, "GET", uri, createdByHeader, 200, salecategoryService.getInitialDropdownData());
+            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
+                    salecategoryService.getInitialDropdownData());
             return true;
         }
         if (ApiRoutes.API_SALE_CATEGORY_SEARCH.equals(uri)) {
             sendJson(request, response, session, "GET", uri, createdByHeader, 200,
-                    salecategoryService.searchCategorySales(
-                            parseLongParam(request.getParameter("categoryId")),
-                            parseLongParam(request.getParameter("productId")),
-                            parseLongParam(request.getParameter("supplierId")),
-                            parseLongParam(request.getParameter("userId")),
-                            parseLongParam(request.getParameter("brandId")),
-                            parseLongParam(request.getParameter("locationId")),
-                            request.getParameter("saleDate"),
-                            request.getParameter("status")
-                    ));
+                    salecategoryService.searchCategorySales(request));
             return true;
         }
         if (uri.startsWith(ApiRoutes.API_SALE_CATEGORY_BATCH_PREFIX) && uri.endsWith("/products")) {
@@ -849,7 +841,8 @@ public class Handler {
                     ApiRoutes.API_SALE_CATEGORY_BATCH_PREFIX.length(),
                     uri.length() - "/products".length()
             );
-            sendJson(request, response, session, "GET", uri, createdByHeader, 200, salecategoryService.getProductsForBatch(batchId));
+            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
+                    salecategoryService.getQrcodeForBatchAndCategory(request, batchId));
             return true;
         }
         if (uri.startsWith(ApiRoutes.API_SALE_CATEGORY_PREFIX) && uri.endsWith("/batches")) {
@@ -858,15 +851,25 @@ public class Handler {
                     uri.length() - "/batches".length()
             );
             sendJson(request, response, session, "GET", uri, createdByHeader, 200,
-                    salecategoryService.getBatchesForCategory(
-                            parseLongParam(tail),
-                            parseLongParam(request.getParameter("productId")),
-                            parseLongParam(request.getParameter("supplierId")),
-                            parseLongParam(request.getParameter("userId")),
-                            parseLongParam(request.getParameter("brandId")),
-                            parseLongParam(request.getParameter("locationId")),
-                            request.getParameter("saleDate")
-                    ));
+                    salecategoryService.getBatchesForCategory(request, tail));
+            return true;
+        }
+        if (uri.startsWith(ApiRoutes.API_SALE_CATEGORY_PREFIX) && uri.endsWith("/qrcode")) {
+            String batchId = uri.substring(
+                    ApiRoutes.API_SALE_CATEGORY_PREFIX.length(),
+                    uri.length() - "/qrcode".length()
+            );
+            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
+                    salecategoryService.getQrcodeForBatchAndCategory(request, batchId));
+            return true;
+        }
+        if (uri.startsWith(ApiRoutes.API_SALE_CATEGORY_PREFIX) && uri.endsWith("/bills")) {
+            String tail = uri.substring(
+                    ApiRoutes.API_SALE_CATEGORY_PREFIX.length(),
+                    uri.length() - "/bills".length()
+            );
+            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
+                    salecategoryService.getBillsForCategory(request, tail));
             return true;
         }
         return false;
