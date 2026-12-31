@@ -1,20 +1,25 @@
 package com.coe.entity;
 
+import com.coe.util.AppConfigProperties;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
-import java.math.BigDecimal;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.coe.util.Common.*;
+
 @Repository
 public class Salebrand {
 
+    private static final JsonMapper MAPPER = new JsonMapper();
+    private static final TypeReference<LinkedHashMap<String, Object>> MAP_TYPE = new TypeReference<>() {
+    };
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -22,331 +27,558 @@ public class Salebrand {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    /**
-     * Single initial API call to populate all 8 dropdowns on load.
-     * Main table: scaned_qrcod -> product -> product_master, product_batch, user_name (via userid), location (via user_name.location_id).
-     */
-    public List findInitialDropdownRows() {
-        String sql = """
-            SELECT
-                b.brand_id                                         AS brand_id,
-                b.brand_name                                       AS brand_name,
-                CASE WHEN u.is_active = 1 AND u.is_deleted = 0
-                     THEN 'Active' ELSE 'Inactive' END             AS brand_status,
-                pm.product_id                                      AS product_id,
-                pm.product_name                                    AS product_name,
-                COALESCE(pb.supplier_id, s.supplier_id, 0)         AS supplier_id,
-                COALESCE(s.supplier_name, pb.supplier_name, '-')   AS supplier_name,
-                u.userid                                           AS user_id,
-                u.username                                         AS username,
-                c.category_id                                      AS category_id,
-                c.category_name                                    AS category_name,
-                COALESCE(l.location_id, 0)                         AS location_id,
-                CONCAT_WS(', ',
-                    NULLIF(l.local_area, ''),
-                    NULLIF(l.city, ''),
-                    NULLIF(l.district, ''),
-                    NULLIF(l.state, '')
-                )                                                  AS location_label,
-                DATE(FROM_UNIXTIME(sq.date_time / 1000))           AS sale_date
-            FROM scaned_qrcod sq
-            INNER JOIN product p
-                    ON p.qr_code = sq.q_rcode
-            INNER JOIN product_master pm
-                    ON pm.product_id = p.product_id
-            INNER JOIN product_batch pb
-                    ON pb.batch_id = p.batch_id
-            INNER JOIN user_name u
-                    ON u.userid = sq.created_by
-            LEFT JOIN location l
-                   ON l.location_id = u.location_id
-            LEFT JOIN supplier s
-                   ON s.supplier_id = pb.supplier_id
-            LEFT JOIN categories c
-                   ON c.category_id = p.category_id
-            INNER JOIN brand b
-                    ON b.brand_id = p.brand_id
-            ORDER BY b.brand_name ASC, pm.product_name ASC
-            """;
+    private static final String CTE_SALE_DETAILS =
+            "WITH cte_sale_details AS (\n"
+                    + "    SELECT DISTINCT product_id, batch_id, qr_code, created_by\n"
+                    + "    FROM sale_details\n"
+                    + "),\n";
 
-        return jdbcTemplate.query(sql, (rs, rowNum) -> {
-            Map<String, Object> map = new LinkedHashMap<>();
-            map.put("brandId", rs.getLong("brand_id"));
-            map.put("brandName", rs.getString("brand_name"));
-            map.put("brandStatus", rs.getString("brand_status"));
-            map.put("productId", rs.getLong("product_id"));
-            map.put("productName", rs.getString("product_name"));
-            map.put("supplierId", rs.getLong("supplier_id"));
-            map.put("supplierName", rs.getString("supplier_name"));
-            map.put("userId", rs.getLong("user_id"));
-            map.put("username", rs.getString("username"));
-            map.put("categoryId", rs.getLong("category_id"));
-            map.put("categoryName", rs.getString("category_name"));
-            map.put("locationId", rs.getLong("location_id"));
-            map.put("locationLabel", rs.getString("location_label"));
-            map.put("saleDate", rs.getString("sale_date"));
-            return map;
-        });
+    private static final String CTE_PRODUCT =
+            "cte_product AS (\n"
+                    + "    SELECT product_id, batch_id, qr_code, category_id, brand_id\n"
+                    + "    FROM product\n"
+                    + "    WHERE is_deleted = 0\n"
+                    + "),\n";
+
+    private static final String CTE_PRODUCT_MASTER_PREFIX =
+            "cte_product_master AS (\n"
+                    + "    SELECT product_id, product_name\n"
+                    + "    FROM product_master\n"
+                    + "    WHERE is_deleted = 0\n"
+                    + "    ORDER BY product_id\n"
+                    + "    LIMIT ";
+
+    private static final String CTE_PRODUCT_BATCH =
+            "cte_product_batch AS (\n"
+                    + "    SELECT batch_id, supplier_id\n"
+                    + "    FROM product_batch\n"
+                    + "    WHERE is_deleted = 0\n"
+                    + "),\n";
+
+    private static final String CTE_SUPPLIER_PREFIX =
+            "cte_supplier AS (\n"
+                    + "    SELECT supplier_id, supplier_name\n"
+                    + "    FROM supplier\n"
+                    + "    WHERE is_deleted = 0\n"
+                    + "    ORDER BY supplier_id\n"
+                    + "    LIMIT ";
+
+    private static final String CTE_CATEGORIES_PREFIX =
+            "cte_categories AS (\n"
+                    + "    SELECT category_id, category_name\n"
+                    + "    FROM categories\n"
+                    + "    WHERE is_deleted = 0\n"
+                    + "    ORDER BY category_id\n"
+                    + "    LIMIT ";
+
+    private static final String CTE_BRAND_PREFIX =
+            "cte_brand AS (\n"
+                    + "    SELECT brand_id, brand_name\n"
+                    + "    FROM brand\n"
+                    + "    WHERE is_deleted = 0\n"
+                    + "    ORDER BY brand_id\n"
+                    + "    LIMIT ";
+
+    private static final String CTE_USER_NAME =
+            "cte_user_name AS (\n"
+                    + "    SELECT u.userid, u.username, u.location_id\n"
+                    + "    FROM user_name u\n"
+                    + "    INNER JOIN (SELECT DISTINCT created_by FROM cte_sale_details) sd_u\n"
+                    + "            ON sd_u.created_by = u.userid\n"
+                    + "    WHERE u.is_deleted = 0\n"
+                    + "),\n";
+
+    private static final String CTE_LOCATION =
+            "cte_location AS (\n"
+                    + "    SELECT l.location_id,\n"
+                    + "           TRIM(CONCAT_WS(', ',\n"
+                    + "               NULLIF(TRIM(l.local_area), ''),\n"
+                    + "               NULLIF(TRIM(l.city), ''),\n"
+                    + "               NULLIF(TRIM(l.district), ''),\n"
+                    + "               NULLIF(TRIM(l.state), ''),\n"
+                    + "               NULLIF(TRIM(l.pincode), '')\n"
+                    + "           )) AS location_label\n"
+                    + "    FROM location l\n"
+                    + "    INNER JOIN (SELECT DISTINCT location_id FROM cte_user_name) u_loc\n"
+                    + "            ON u_loc.location_id = l.location_id\n"
+                    + "    WHERE l.is_deleted = 0\n"
+                    + "),\n";
+
+    private static final String CTE_BASE_FACTS =
+            "base_facts AS (\n"
+                    + "    SELECT DISTINCT br.brand_id, br.brand_name,\n"
+                    + "                    pm.product_id, pm.product_name,\n"
+                    + "                    sup.supplier_id, sup.supplier_name,\n"
+                    + "                    u.userid, u.username,\n"
+                    + "                    c.category_id, c.category_name,\n"
+                    + "                    loc.location_id, loc.location_label\n"
+                    + "    FROM cte_sale_details sd\n"
+                    + "    LEFT JOIN cte_product p ON p.product_id = sd.product_id\n"
+                    + "           AND p.batch_id = sd.batch_id AND p.qr_code = sd.qr_code\n"
+                    + "    INNER JOIN cte_brand br ON br.brand_id = p.brand_id\n"
+                    + "    LEFT JOIN cte_product_master pm ON pm.product_id = sd.product_id\n"
+                    + "    LEFT JOIN cte_product_batch b ON b.batch_id = sd.batch_id\n"
+                    + "    LEFT JOIN cte_supplier sup ON sup.supplier_id = b.supplier_id\n"
+                    + "    LEFT JOIN cte_user_name u ON u.userid = sd.created_by\n"
+                    + "    LEFT JOIN cte_categories c ON c.category_id = p.category_id\n"
+                    + "    LEFT JOIN cte_location loc ON loc.location_id = u.location_id\n"
+                    + "    WHERE br.brand_id IS NOT NULL AND br.brand_name IS NOT NULL\n"
+                    + ")\n";
+
+    private static final String TREE_LOCATION_LEVEL =
+            "(SELECT brand_id, product_id, supplier_id, userid, category_id,\n"
+                    + "        JSON_ARRAYAGG(JSON_OBJECT('id', location_id, 'label', location_label)) AS location_arr\n"
+                    + " FROM (SELECT DISTINCT brand_id, product_id, supplier_id, userid, category_id, location_id, location_label\n"
+                    + "       FROM base_facts\n"
+                    + "       WHERE location_id IS NOT NULL AND location_label IS NOT NULL) l_distinct\n"
+                    + " GROUP BY brand_id, product_id, supplier_id, userid, category_id) l_lvl";
+
+    private static final String TREE_CATEGORY_LEVEL =
+            "(SELECT c_node.brand_id, c_node.product_id, c_node.supplier_id, c_node.userid,\n"
+                    + "        JSON_OBJECTAGG(\n"
+                    + "            c_node.category_name,\n"
+                    + "            JSON_OBJECT('id', c_node.category_id, 'locations', CASE WHEN l_lvl.location_arr IS NULL THEN JSON_ARRAY() ELSE l_lvl.location_arr END)\n"
+                    + "        ) AS category_map\n"
+                    + " FROM (SELECT DISTINCT brand_id, product_id, supplier_id, userid, category_id, category_name\n"
+                    + "       FROM base_facts\n"
+                    + "       WHERE category_id IS NOT NULL AND category_name IS NOT NULL) c_node\n"
+                    + " LEFT JOIN " + TREE_LOCATION_LEVEL + "\n"
+                    + "        ON l_lvl.brand_id = c_node.brand_id AND l_lvl.product_id = c_node.product_id\n"
+                    + "       AND l_lvl.supplier_id = c_node.supplier_id AND l_lvl.userid = c_node.userid\n"
+                    + "       AND l_lvl.category_id = c_node.category_id\n"
+                    + " GROUP BY c_node.brand_id, c_node.product_id, c_node.supplier_id, c_node.userid) c_lvl";
+
+    private static final String TREE_USER_LEVEL =
+            "(SELECT u_node.brand_id, u_node.product_id, u_node.supplier_id,\n"
+                    + "        JSON_OBJECTAGG(\n"
+                    + "            u_node.username,\n"
+                    + "            JSON_OBJECT('id', u_node.userid, 'children', CASE WHEN c_lvl.category_map IS NULL THEN JSON_OBJECT() ELSE c_lvl.category_map END)\n"
+                    + "        ) AS user_map\n"
+                    + " FROM (SELECT DISTINCT brand_id, product_id, supplier_id, userid, username\n"
+                    + "       FROM base_facts\n"
+                    + "       WHERE userid IS NOT NULL AND username IS NOT NULL) u_node\n"
+                    + " LEFT JOIN " + TREE_CATEGORY_LEVEL + "\n"
+                    + "        ON c_lvl.brand_id = u_node.brand_id AND c_lvl.product_id = u_node.product_id\n"
+                    + "       AND c_lvl.supplier_id = u_node.supplier_id AND c_lvl.userid = u_node.userid\n"
+                    + " GROUP BY u_node.brand_id, u_node.product_id, u_node.supplier_id) u_lvl";
+
+    private static final String TREE_SUPPLIER_LEVEL =
+            "(SELECT s_node.brand_id, s_node.product_id,\n"
+                    + "        JSON_OBJECTAGG(\n"
+                    + "            s_node.supplier_name,\n"
+                    + "            JSON_OBJECT('id', s_node.supplier_id, 'children', CASE WHEN u_lvl.user_map IS NULL THEN JSON_OBJECT() ELSE u_lvl.user_map END)\n"
+                    + "        ) AS supplier_map\n"
+                    + " FROM (SELECT DISTINCT brand_id, product_id, supplier_id, supplier_name\n"
+                    + "       FROM base_facts\n"
+                    + "       WHERE supplier_id IS NOT NULL AND supplier_name IS NOT NULL) s_node\n"
+                    + " LEFT JOIN " + TREE_USER_LEVEL + "\n"
+                    + "        ON u_lvl.brand_id = s_node.brand_id AND u_lvl.product_id = s_node.product_id\n"
+                    + "       AND u_lvl.supplier_id = s_node.supplier_id\n"
+                    + " GROUP BY s_node.brand_id, s_node.product_id) s_lvl";
+
+    private static final String TREE_PRODUCT_LEVEL =
+            "(SELECT p_node.brand_id,\n"
+                    + "        JSON_OBJECTAGG(\n"
+                    + "            p_node.product_name,\n"
+                    + "            JSON_OBJECT('id', p_node.product_id, 'children', CASE WHEN s_lvl.supplier_map IS NULL THEN JSON_OBJECT() ELSE s_lvl.supplier_map END)\n"
+                    + "        ) AS product_map\n"
+                    + " FROM (SELECT DISTINCT brand_id, product_id, product_name\n"
+                    + "       FROM base_facts\n"
+                    + "       WHERE product_id IS NOT NULL AND product_name IS NOT NULL) p_node\n"
+                    + " LEFT JOIN " + TREE_SUPPLIER_LEVEL + "\n"
+                    + "        ON s_lvl.brand_id = p_node.brand_id AND s_lvl.product_id = p_node.product_id\n"
+                    + " GROUP BY p_node.brand_id) p_lvl";
+
+    private static String buildBrandSaleDropdownTreeSql() {
+        Map<String, Object> cfg = AppConfigProperties.getAllConfig();
+        int maxBrands = toInt(cfg, "max_brands");
+        int maxProduct = toInt(cfg, "max_product");
+        int maxSuppliers = toInt(cfg, "max_suppliers");
+        int maxCategories = toInt(cfg, "max_categories");
+        int maxUnits = toInt(cfg, "max_units");
+
+        return CTE_SALE_DETAILS
+                + CTE_PRODUCT
+                + CTE_PRODUCT_MASTER_PREFIX + maxProduct + "\n),\n"
+                + CTE_PRODUCT_BATCH
+                + CTE_SUPPLIER_PREFIX + maxSuppliers + "\n),\n"
+                + CTE_CATEGORIES_PREFIX + maxCategories + "\n),\n"
+                + CTE_BRAND_PREFIX + maxBrands + "\n),\n"
+                + CTE_USER_NAME
+                + CTE_LOCATION
+                + CTE_BASE_FACTS
+                + "SELECT JSON_OBJECT('Brand', CASE WHEN b_lvl.brand_map IS NULL THEN JSON_OBJECT() ELSE b_lvl.brand_map END) AS Brand_dropdown_tree\n"
+                + "FROM (\n"
+                + "    SELECT JSON_OBJECTAGG(\n"
+                + "        b_node.brand_name,\n"
+                + "        JSON_OBJECT('id', b_node.brand_id, 'children', CASE WHEN p_lvl.product_map IS NULL THEN JSON_OBJECT() ELSE p_lvl.product_map END)\n"
+                + "    ) AS brand_map\n"
+                + "    FROM (SELECT DISTINCT brand_id, brand_name FROM base_facts) b_node\n"
+                + "    LEFT JOIN " + TREE_PRODUCT_LEVEL + " ON p_lvl.brand_id = b_node.brand_id\n"
+                + ") b_lvl /* max_units=" + maxUnits + " */";
     }
 
-    /**
-     * Aggregated Brand Wise Sale summary: brand, sale, status (from user_name).
-     */
-    public List searchBrandSales(
-            Long brandId,
-            Long productId,
-            Long supplierId,
-            Long userId,
-            Long categoryId,
-            Long locationId,
-            String saleDate,
+    public Map<String, Object> findAllSaleRowsForDropdownTree() {
+        String sql = buildBrandSaleDropdownTreeSql();
+        printLog("findAllSaleRowsForDropdownTree - brand\n");
+        printLog(sql);
+        List<String> jsonRows = jdbcTemplate.query(sql, (rs, rowNum) -> rs.getString("Brand_dropdown_tree"));
+        String rawJson = jsonRows.isEmpty() ? null : jsonRows.get(0);
+        if (rawJson == null || rawJson.isBlank()) {
+            return Map.of("Brand", new LinkedHashMap<>());
+        }
+        try {
+            return MAPPER.readValue(rawJson, MAP_TYPE);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to parse Brand_dropdown_tree JSON", e);
+        }
+    }
+
+    public static Map<String, Object> searchBrandWiseSale(
+            JdbcTemplate jdbcTemplate,
+            String brandIds,
+            String productIds,
+            String supplierIds,
+            String userIds,
+            String categoryIds,
+            String locationIds,
+            String startDate,
+            String endDate,
             String status
     ) {
-        StringBuilder sql = new StringBuilder("""
-            SELECT
-                b.brand_id                                              AS brand_id,
-                b.brand_name                                            AS brand_name,
-                COALESCE(SUM(p.sale_amount), 0)                         AS total_sale,
-                COALESCE(SUM(sd_batch.total_profit_loss), 0)            AS total_profit_loss,
-                COALESCE(SUM(sd_batch.total_purchase), SUM(pb.purchase_price), 0)
-                                                                        AS total_purchase,
-                CASE WHEN MAX(CASE WHEN u.is_active = 1 AND u.is_deleted = 0 THEN 1 ELSE 0 END) = 1
-                     THEN 'Active' ELSE 'Inactive' END                  AS brand_status
-            FROM scaned_qrcod sq
-            INNER JOIN product p
-                    ON TRIM(p.qr_code) = TRIM(sq.q_rcode)
-                   AND COALESCE(p.is_deleted, 0) = 0
-            INNER JOIN product_master pm
-                    ON pm.product_id = p.product_id
-                   AND COALESCE(pm.is_deleted, 0) = 0
-            INNER JOIN product_batch pb
-                    ON pb.batch_id = p.batch_id
-                   AND COALESCE(pb.is_deleted, 0) = 0
-            INNER JOIN user_name u
-                    ON u.userid = sq.created_by
-            LEFT JOIN location l
-                   ON l.location_id = u.location_id
-            LEFT JOIN supplier s
-                   ON s.supplier_id = pb.supplier_id
-            LEFT JOIN categories c
-                   ON c.category_id = p.category_id
-            INNER JOIN brand b
-                    ON b.brand_id = p.brand_id
-            LEFT JOIN (
-                SELECT
-                    product_id,
-                    batch_id,
-                    COALESCE(SUM(profit_loss), 0)                AS total_profit_loss,
-                    COALESCE(SUM(purchase_price * quantity), 0) AS total_purchase
-                FROM sale_details
-                GROUP BY product_id, batch_id
-            ) sd_batch
-                    ON sd_batch.product_id = pm.product_id
-                   AND (sd_batch.batch_id IS NULL OR sd_batch.batch_id = pb.batch_id)
-            WHERE 1 = 1
-            """);
+        int maxRows = GetMaxRow();
 
-        List<Object> params = new ArrayList<>();
-        appendCommonFilters(sql, params, brandId, productId, supplierId, userId, categoryId, locationId, saleDate);
+        String fromAndJoins = """
+                FROM sale_details sd
+                INNER JOIN product p ON p.qr_code = sd.qr_code AND p.batch_id = sd.batch_id AND p.is_deleted = 0
+                INNER JOIN brand br ON br.brand_id = p.brand_id
+                LEFT JOIN product_master pm ON pm.product_id = sd.product_id
+                LEFT JOIN product_batch b ON b.batch_id = sd.batch_id AND b.is_deleted = 0
+                LEFT JOIN user_name u ON u.userid = sd.created_by AND u.is_deleted = 0
+                """;
 
-        if (status != null && !status.isBlank()) {
-            if ("active".equalsIgnoreCase(status.trim())) {
-                sql.append(" AND u.is_active = 1 AND u.is_deleted = 0");
-            } else if ("inactive".equalsIgnoreCase(status.trim())) {
-                sql.append(" AND (u.is_active <> 1 OR u.is_deleted <> 0)");
-            }
+        String whereClause = " WHERE br.brand_id IN(" + brandIds + ")"
+                + " AND sd.product_id IN(" + productIds + ")"
+                + " AND b.supplier_id IN(" + supplierIds + ")"
+                + " AND sd.created_by IN(" + userIds + ")"
+                + " AND p.category_id IN(" + categoryIds + ")"
+                + " AND u.location_id IN(" + locationIds + ")"
+                + " AND u.is_active IN(" + status + ")"
+                + " AND sd.created_at >= " + startDate
+                + " AND sd.created_at < DATE_ADD(CAST(" + endDate + " AS DATE), INTERVAL 1 DAY)";
+
+        String groupByClause = " GROUP BY br.brand_id, br.brand_name, u.is_active ";
+
+        String countSql = "SELECT COUNT(*) FROM (SELECT br.brand_id "
+                + fromAndJoins + whereClause + groupByClause + ") cnt_sub";
+
+        String dataSql = """
+                SELECT br.brand_id AS brand_id,
+                       br.brand_name AS brand_name,
+                       SUM(sd.line_total) AS total_sale,
+                       COUNT(DISTINCT sd.id) AS sale_count,
+                       u.is_active AS brand_status,
+                       SUM(sd.purchase_price * sd.quantity) AS total_purchase_cost,
+                       AVG(p.mrp) AS avg_mrp,
+                       AVG(p.batch_amount) AS avg_batch_amount,
+                       AVG(p.profit_percent) AS avg_profit_percent,
+                       AVG(p.discount_percent) AS avg_discount_percent,
+                       AVG(p.discount_percent_on_batch) AS avg_discount_percent_on_batch,
+                       SUM(sd.profit_loss) AS profit_loss
+                """ + fromAndJoins + whereClause + groupByClause
+                + " ORDER BY total_sale DESC, br.brand_name ASC LIMIT " + maxRows;
+
+        try {
+            Long totalCount = jdbcTemplate.queryForObject(countSql, Long.class);
+            printLog("sql\n");
+            printLog(dataSql);
+
+            List rows = new ArrayList<>();
+            jdbcTemplate.query(dataSql, rs -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                int isActive = rs.getInt("brand_status");
+                m.put("brandId", rs.getLong("brand_id"));
+                m.put("brandName", rs.getString("brand_name"));
+                m.put("sale", rs.getBigDecimal("total_sale"));
+                m.put("saleCount", rs.getInt("sale_count"));
+                m.put("status", isActive == 1 ? "Active" : "Inactive");
+                m.put("purchaseAmount", rs.getBigDecimal("total_purchase_cost"));
+                m.put("mrp", rs.getBigDecimal("avg_mrp"));
+                m.put("batchAmount", rs.getBigDecimal("avg_batch_amount"));
+                m.put("profitPercent", rs.getBigDecimal("avg_profit_percent"));
+                m.put("discountPercent", rs.getBigDecimal("avg_discount_percent"));
+                m.put("discountPercentOnBatch", rs.getBigDecimal("avg_discount_percent_on_batch"));
+                m.put("profitLoss", rs.getBigDecimal("profit_loss"));
+                rows.add(m);
+            });
+            return reportPayload(rows, totalCount);
+        } catch (Exception ex) {
+            return infoPayload("Unable to load brand sale report right now.\n" + ex.getMessage());
         }
-
-        sql.append(" GROUP BY b.brand_id, b.brand_name ORDER BY total_sale DESC, b.brand_name ASC");
-
-        return jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
-            Map<String, Object> map = new LinkedHashMap<>();
-            map.put("brandId", rs.getLong("brand_id"));
-            map.put("brandName", rs.getString("brand_name"));
-            map.put("sale", nz(rs.getBigDecimal("total_sale")));
-            map.put("profitLoss", nz(rs.getBigDecimal("total_profit_loss")));
-            map.put("purchaseAmount", nz(rs.getBigDecimal("total_purchase")));
-            map.put("status", rs.getString("brand_status"));
-            return map;
-        }, params.toArray());
     }
 
-    /**
-     * Expandable sub-table: product_batch rows for the selected brand.
-     */
-    public List findBatchesForBrand(
-            Long brandId,
-            Long productId,
-            Long supplierId,
-            Long userId,
-            Long categoryId,
-            Long locationId,
-            String saleDate
+    public static Map<String, Object> findBatchesByBrandId(
+            JdbcTemplate jdbcTemplate,
+            String brandId,
+            String productIds,
+            String supplierIds,
+            String userIds,
+            String categoryIds,
+            String locationIds,
+            String startDate,
+            String endDate,
+            String status
     ) {
-        StringBuilder sql = new StringBuilder("""
-            SELECT
-                pb.batch_id                                        AS batch_id,
-                pm.product_name                                    AS product_name,
-                COALESCE(s.supplier_name, pb.supplier_name, '-')   AS supplier_name,
-                COALESCE(pb.invoice_no, '-')                       AS invoice_no,
-                pb.purchase_date                                   AS purchase_date,
-                pb.manufacturing_date                              AS manufacturing_date,
-                pb.expiry_date                                     AS expiry_date,
-                pb.purchase_price                                  AS purchase_price,
-                pb.mrp                                             AS mrp,
-                pb.selling_price                                   AS selling_price,
-                pb.quantity_received                               AS quantity_received,
-                pb.quantity_available                              AS quantity_available,
-                COUNT(sq.id)                                       AS sold_qty,
-                COALESCE(SUM(p.sale_amount), 0)                    AS sold_amount,
-                pb.batch_status                                    AS batch_status
-            FROM scaned_qrcod sq
-            INNER JOIN product p
-                    ON p.qr_code = sq.q_rcode
-            INNER JOIN product_master pm
-                    ON pm.product_id = p.product_id
-            INNER JOIN product_batch pb
-                    ON pb.batch_id = p.batch_id
-            INNER JOIN user_name u
-                    ON u.userid = sq.created_by
-            LEFT JOIN location l
-                   ON l.location_id = u.location_id
-            LEFT JOIN supplier s
-                   ON s.supplier_id = pb.supplier_id
-            LEFT JOIN categories c
-                   ON c.category_id = p.category_id
-            INNER JOIN brand b
-                    ON b.brand_id = p.brand_id
-            WHERE b.brand_id = ?
-            """);
+        int maxRows = GetMaxRow();
 
-        List<Object> params = new ArrayList<>();
-        params.add(brandId);
-        appendCommonFilters(sql, params, null, productId, supplierId, userId, categoryId, locationId, saleDate);
+        String fromAndJoins = """
+                FROM sale_details sd
+                INNER JOIN product p ON p.qr_code = sd.qr_code AND p.batch_id = sd.batch_id AND p.is_deleted = 0
+                INNER JOIN brand br ON br.brand_id = p.brand_id
+                INNER JOIN product_batch b ON b.batch_id = sd.batch_id AND b.is_deleted = 0
+                LEFT JOIN supplier s ON s.supplier_id = b.supplier_id
+                LEFT JOIN product_master pm ON pm.product_id = sd.product_id
+                LEFT JOIN user_name u ON u.userid = sd.created_by AND u.is_deleted = 0
+                """;
 
-        sql.append("""
-             GROUP BY pb.batch_id, pm.product_name, s.supplier_name, pb.supplier_name,
-                      pb.invoice_no, pb.purchase_date, pb.manufacturing_date, pb.expiry_date,
-                      pb.purchase_price, pb.mrp, pb.selling_price,
-                      pb.quantity_received, pb.quantity_available, pb.batch_status
-             ORDER BY pb.purchase_date DESC, pb.batch_id DESC
-            """);
+        String whereClause = " WHERE br.brand_id IN(" + brandId + ")"
+                + " AND sd.product_id IN(" + productIds + ")"
+                + " AND b.supplier_id IN(" + supplierIds + ")"
+                + " AND sd.created_by IN(" + userIds + ")"
+                + " AND p.category_id IN(" + categoryIds + ")"
+                + " AND u.location_id IN(" + locationIds + ")"
+                + " AND u.is_active IN(" + status + ")"
+                + " AND sd.created_at >= " + startDate
+                + " AND sd.created_at < DATE_ADD(CAST(" + endDate + " AS DATE), INTERVAL 1 DAY)";
 
-        return jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
-            Map<String, Object> map = new LinkedHashMap<>();
-            map.put("batchId", rs.getString("batch_id"));
-            map.put("productName", rs.getString("product_name"));
-            map.put("supplierName", rs.getString("supplier_name"));
-            map.put("invoiceNo", rs.getString("invoice_no"));
-            map.put("purchaseDate", String.valueOf(rs.getObject("purchase_date") == null ? "-" : rs.getObject("purchase_date")));
-            map.put("manufacturingDate", String.valueOf(rs.getObject("manufacturing_date") == null ? "-" : rs.getObject("manufacturing_date")));
-            map.put("expiryDate", String.valueOf(rs.getObject("expiry_date") == null ? "-" : rs.getObject("expiry_date")));
-            map.put("purchasePrice", rs.getBigDecimal("purchase_price"));
-            map.put("mrp", rs.getBigDecimal("mrp"));
-            map.put("sellingPrice", rs.getBigDecimal("selling_price"));
-            map.put("quantityReceived", rs.getBigDecimal("quantity_received"));
-            map.put("quantityAvailable", rs.getBigDecimal("quantity_available"));
-            map.put("soldQty", rs.getLong("sold_qty"));
-            map.put("soldAmount", rs.getBigDecimal("sold_amount"));
-            map.put("batchStatus", rs.getString("batch_status"));
-            return map;
-        }, params.toArray());
+        String groupByClause = """
+                 GROUP BY b.batch_id, b.product_id, br.brand_id, s.supplier_name, b.supplier_name,
+                          b.invoice_no, b.purchase_date, b.manufacturing_date, b.expiry_date,
+                          b.purchase_price, b.mrp, b.selling_price, b.quantity_received,
+                          b.quantity_available, b.batch_status
+                """;
+
+        String countSql = "SELECT COUNT(*) FROM (SELECT b.batch_id "
+                + fromAndJoins + whereClause + groupByClause + ") cnt_sub";
+
+        String dataSql = """
+                SELECT b.batch_id, b.product_id, br.brand_id, s.supplier_name,
+                       b.invoice_no, b.purchase_date, b.manufacturing_date, b.expiry_date,
+                       b.purchase_price, b.mrp, b.selling_price, b.quantity_received,
+                       b.quantity_available, b.batch_status,
+                       SUM(sd.line_total) AS sold_amount, SUM(sd.quantity) AS sold_qty
+                """ + fromAndJoins + whereClause + groupByClause
+                + " ORDER BY b.batch_id DESC LIMIT " + maxRows;
+
+        try {
+            Long totalCount = jdbcTemplate.queryForObject(countSql, Long.class);
+            printLog("sql\n");
+            printLog(dataSql);
+
+            List rows = new ArrayList<>();
+            jdbcTemplate.query(dataSql, rs -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("brandId", rs.getLong("brand_id"));
+                m.put("batchId", rs.getString("batch_id"));
+                m.put("productId", rs.getLong("product_id"));
+                m.put("supplierName", rs.getString("supplier_name"));
+                m.put("invoiceNo", rs.getString("invoice_no"));
+                m.put("purchaseDate", rs.getDate("purchase_date"));
+                m.put("manufacturingDate", rs.getDate("manufacturing_date"));
+                m.put("expiryDate", rs.getDate("expiry_date"));
+                m.put("purchasePrice", rs.getBigDecimal("purchase_price"));
+                m.put("mrp", rs.getBigDecimal("mrp"));
+                m.put("sellingPrice", rs.getBigDecimal("selling_price"));
+                m.put("quantityReceived", rs.getBigDecimal("quantity_received"));
+                m.put("quantityAvailable", rs.getBigDecimal("quantity_available"));
+                m.put("soldQty", rs.getInt("sold_qty"));
+                m.put("soldAmount", rs.getBigDecimal("sold_amount"));
+                m.put("batchStatus", rs.getString("batch_status"));
+                rows.add(m);
+            });
+            return reportPayload(rows, totalCount);
+        } catch (Exception ex) {
+            return infoPayload("Unable to load batch details right now.\n" + ex.getMessage());
+        }
     }
 
-    /**
-     * Popup query: product table details for a clicked batch_id.
-     */
-    public List findProductsByBatchId(String batchId) {
-        String sql = """
-            SELECT
-                p.qr_code                                          AS qr_code,
-                p.qr_image                                         AS qr_image,
-                p.product_name                                     AS product_name,
-                COALESCE(c.category_name, '-')                     AS category_name,
-                COALESCE(b.brand_name, '-')                        AS brand_name,
-                p.purchase_amount                                  AS purchase_amount,
-                p.profit_percent                                   AS profit_percent,
-                p.mrp                                              AS mrp,
-                p.discount_percent                                 AS discount_percent,
-                p.sale_amount                                      AS sale_amount,
-                p.discount_percent_on_batch                        AS discount_percent_on_batch,
-                p.batch_amount                                     AS batch_amount,
-                CASE WHEN p.is_active = 1 AND p.is_deleted = 0
-                     THEN 'Active' ELSE 'Inactive' END             AS status
-            FROM product p
-            LEFT JOIN categories c ON c.category_id = p.category_id
-            LEFT JOIN brand b ON b.brand_id = p.brand_id
-            WHERE p.batch_id = ?
-            ORDER BY p.qr_code ASC
-            """;
-
-        return jdbcTemplate.query(sql, (rs, rowNum) -> mapProductRow(rs), batchId);
-    }
-
-    private Map<String, Object> mapProductRow(ResultSet rs) throws SQLException {
-        Map<String, Object> map = new LinkedHashMap<>();
-        byte[] imgBytes = rs.getBytes("qr_image");
-        String qrImageBase64 = (imgBytes != null && imgBytes.length > 0)
-                ? "data:image/png;base64," + Base64.getEncoder().encodeToString(imgBytes)
-                : "";
-        map.put("qrImageBase64", qrImageBase64);
-        map.put("qrCode", rs.getString("qr_code"));
-        map.put("productName", rs.getString("product_name"));
-        map.put("categoryName", rs.getString("category_name"));
-        map.put("brandName", rs.getString("brand_name"));
-        map.put("purchaseAmount", nz(rs.getBigDecimal("purchase_amount")));
-        map.put("profitPercent", nz(rs.getBigDecimal("profit_percent")));
-        map.put("mrp", nz(rs.getBigDecimal("mrp")));
-        map.put("discountPercent", nz(rs.getBigDecimal("discount_percent")));
-        map.put("saleAmount", nz(rs.getBigDecimal("sale_amount")));
-        map.put("discountPercentOnBatch", nz(rs.getBigDecimal("discount_percent_on_batch")));
-        map.put("batchAmount", nz(rs.getBigDecimal("batch_amount")));
-        map.put("status", rs.getString("status"));
-        return map;
-    }
-
-    private void appendCommonFilters(
-            StringBuilder sql,
-            List<Object> params,
-            Long brandId,
-            Long productId,
-            Long supplierId,
-            Long userId,
-            Long categoryId,
-            Long locationId,
-            String saleDate
+    public static Map<String, Object> findQrcodeForBatchAndBrand(
+            JdbcTemplate jdbcTemplate,
+            String batchId, String brandIds, String productIds, String supplierIds,
+            String userIds, String categoryIds, String locationIds,
+            String startDate, String endDate, String status
     ) {
-        if (brandId != null && brandId > 0) {
-            sql.append(" AND b.brand_id = ?");
-            params.add(brandId);
-        }
-        if (productId != null && productId > 0) {
-            sql.append(" AND pm.product_id = ?");
-            params.add(productId);
-        }
-        if (supplierId != null && supplierId > 0) {
-            sql.append(" AND COALESCE(pb.supplier_id, s.supplier_id, 0) = ?");
-            params.add(supplierId);
-        }
-        if (userId != null && userId > 0) {
-            sql.append(" AND u.userid = ?");
-            params.add(userId);
-        }
-        if (categoryId != null && categoryId > 0) {
-            sql.append(" AND p.category_id = ?");
-            params.add(categoryId);
-        }
-        if (locationId != null && locationId > 0) {
-            sql.append(" AND u.location_id = ?");
-            params.add(locationId);
-        }
-        if (saleDate != null && !saleDate.isBlank()) {
-            sql.append(" AND DATE(FROM_UNIXTIME(sq.date_time / 1000)) = ?");
-            params.add(saleDate.trim());
+        int maxRows = GetMaxRow();
+
+        String fromAndJoins = """
+                FROM sale_details sd
+                INNER JOIN product p ON p.qr_code = sd.qr_code AND p.batch_id = sd.batch_id AND p.is_deleted = 0
+                INNER JOIN brand br ON br.brand_id = p.brand_id
+                LEFT JOIN product_batch b ON b.batch_id = sd.batch_id AND b.is_deleted = 0
+                LEFT JOIN supplier s ON s.supplier_id = b.supplier_id
+                LEFT JOIN user_name u ON u.userid = sd.created_by AND u.is_deleted = 0
+                LEFT JOIN product_master pm ON pm.product_id = sd.product_id
+                LEFT JOIN categories c ON c.category_id = p.category_id
+                """;
+
+        String whereClause = " WHERE br.brand_id IN(" + brandIds + ")"
+                + " AND sd.batch_id = '" + batchId + "'"
+                + " AND sd.product_id IN(" + productIds + ")"
+                + " AND b.supplier_id IN(" + supplierIds + ")"
+                + " AND sd.created_by IN(" + userIds + ")"
+                + " AND p.category_id IN(" + categoryIds + ")"
+                + " AND u.location_id IN(" + locationIds + ")"
+                + " AND u.is_active IN(" + status + ")"
+                + " AND sd.created_at >= " + startDate
+                + " AND sd.created_at < DATE_ADD(CAST(" + endDate + " AS DATE), INTERVAL 1 DAY)";
+
+        String groupByClause = """
+                 GROUP BY sd.qr_code, p.qr_image, b.batch_id, b.product_id,
+                          pm.product_name, c.category_name, br.brand_name,
+                          s.supplier_name, b.invoice_no, b.purchase_date,
+                          b.manufacturing_date, b.expiry_date, p.purchase_amount,
+                          b.purchase_price, p.profit_percent, p.mrp, b.mrp,
+                          p.discount_percent, p.discount_percent_on_batch,
+                          p.batch_amount, b.selling_price, b.quantity_received,
+                          b.quantity_available, b.batch_status, p.is_active
+                """;
+
+        String countSql = "SELECT COUNT(*) FROM (SELECT sd.qr_code "
+                + fromAndJoins + whereClause + groupByClause + ") cnt_sub";
+
+        String dataSql = """
+                SELECT sd.qr_code, p.qr_image, b.batch_id, b.product_id,
+                       pm.product_name, c.category_name, br.brand_name, s.supplier_name,
+                       b.invoice_no, b.purchase_date, b.manufacturing_date, b.expiry_date,
+                       p.purchase_amount, b.purchase_price, p.profit_percent,
+                       p.mrp, b.mrp AS b_mrp, p.discount_percent,
+                       p.discount_percent_on_batch, p.batch_amount, b.selling_price,
+                       b.quantity_received, b.quantity_available, b.batch_status,
+                       p.is_active,
+                       SUM(sd.line_total) AS sold_amount, SUM(sd.quantity) AS sold_qty
+                """ + fromAndJoins + whereClause + groupByClause
+                + " ORDER BY sd.qr_code ASC LIMIT " + maxRows;
+
+        try {
+            Long totalCount = jdbcTemplate.queryForObject(countSql, Long.class);
+            printLog("sql\n");
+            printLog(dataSql);
+
+            List rows = new ArrayList<>();
+            jdbcTemplate.query(dataSql, rs -> {
+                byte[] img = rs.getBytes("qr_image");
+                String qrImageBase64 = (img != null && img.length > 0)
+                        ? "data:image/png;base64," + Base64.getEncoder().encodeToString(img)
+                        : "";
+                int active = rs.getInt("is_active");
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("qrCode", rs.getString("qr_code"));
+                m.put("qrImageBase64", qrImageBase64);
+                m.put("batchId", rs.getString("batch_id"));
+                m.put("productId", rs.getLong("product_id"));
+                m.put("productName", rs.getString("product_name"));
+                m.put("categoryName", rs.getString("category_name"));
+                m.put("brandName", rs.getString("brand_name"));
+                m.put("supplierName", rs.getString("supplier_name"));
+                m.put("invoiceNo", rs.getString("invoice_no"));
+                m.put("purchaseDate", rs.getDate("purchase_date"));
+                m.put("manufacturingDate", rs.getDate("manufacturing_date"));
+                m.put("expiryDate", rs.getDate("expiry_date"));
+                m.put("purchaseAmount", rs.getBigDecimal("purchase_amount"));
+                m.put("purchasePrice", rs.getBigDecimal("purchase_price"));
+                m.put("profitPercent", rs.getBigDecimal("profit_percent"));
+                m.put("mrp", rs.getBigDecimal("mrp"));
+                m.put("bMrp", rs.getBigDecimal("b_mrp"));
+                m.put("discountPercent", rs.getBigDecimal("discount_percent"));
+                m.put("discountPercentOnBatch", rs.getBigDecimal("discount_percent_on_batch"));
+                m.put("batchAmount", rs.getBigDecimal("batch_amount"));
+                m.put("sellingPrice", rs.getBigDecimal("selling_price"));
+                m.put("quantityReceived", rs.getBigDecimal("quantity_received"));
+                m.put("quantityAvailable", rs.getBigDecimal("quantity_available"));
+                m.put("batchStatus", rs.getString("batch_status"));
+                m.put("status", active == 1 ? "Active" : "Inactive");
+                m.put("soldQty", rs.getInt("sold_qty"));
+                m.put("soldAmount", rs.getBigDecimal("sold_amount"));
+                m.put("saleAmount", rs.getBigDecimal("sold_amount"));
+                rows.add(m);
+            });
+            return reportPayload(rows, totalCount);
+        } catch (Exception ex) {
+            printLog(ex.getMessage());
+            return infoPayload("Unable to load batch details right now ):");
         }
     }
 
-    private BigDecimal nz(BigDecimal val) {
-        return val == null ? BigDecimal.ZERO : val;
+    public static Map<String, Object> findBrandBills(
+            JdbcTemplate jdbcTemplate,
+            String brandId, String productIds, String supplierIds,
+            String userIds, String categoryIds, String locationIds,
+            String startDate, String endDate, String status
+    ) {
+        int maxRows = GetMaxRow();
+
+        String fromAndJoins = """
+                FROM sale_details sd
+                INNER JOIN sale ON sale.bill_number = sd.bill_number
+                INNER JOIN product p ON p.qr_code = sd.qr_code AND p.batch_id = sd.batch_id AND p.is_deleted = 0
+                INNER JOIN brand br ON br.brand_id = p.brand_id
+                LEFT JOIN product_master pm ON pm.product_id = p.product_id
+                LEFT JOIN product_batch b ON b.batch_id = sd.batch_id AND b.is_deleted = 0
+                LEFT JOIN user_name u ON u.userid = sd.created_by
+                """;
+
+        String whereClause = " WHERE br.brand_id IN(" + brandId + ")"
+                + " AND sd.product_id IN(" + productIds + ")"
+                + " AND b.supplier_id IN(" + supplierIds + ")"
+                + " AND sd.created_by IN(" + userIds + ")"
+                + " AND p.category_id IN(" + categoryIds + ")"
+                + " AND u.location_id IN(" + locationIds + ")"
+                + " AND u.is_active IN(" + status + ")"
+                + " AND sd.created_at >= " + startDate
+                + " AND sd.created_at < DATE_ADD(CAST(" + endDate + " AS DATE), INTERVAL 1 DAY)";
+
+        String groupByClause = " GROUP BY sale.bill_number, pm.product_name, u.username ";
+
+        String countSql = "SELECT COUNT(*) FROM (SELECT sale.bill_number "
+                + fromAndJoins + whereClause + groupByClause + ") cnt_sub";
+
+        String innerSql = """
+                SELECT sale.bill_number, pm.product_name, u.username AS username,
+                       SUM(sd.sale_price) AS sale_price, SUM(p.mrp) AS mrp
+                """ + fromAndJoins + whereClause + groupByClause
+                + " ORDER BY sale.bill_number DESC LIMIT " + maxRows;
+
+        String dataSql = """
+                SELECT t.bill_number, s_img.bill_image, t.product_name, t.username, t.sale_price, t.mrp
+                FROM (""" + innerSql + """
+                ) t
+                LEFT JOIN sale s_img ON s_img.bill_number = t.bill_number
+                ORDER BY t.bill_number DESC
+                """;
+
+        try {
+            Long totalCount = jdbcTemplate.queryForObject(countSql, Long.class);
+            printLog("sql\n");
+            printLog(dataSql);
+
+            List rows = new ArrayList<>();
+            jdbcTemplate.query(dataSql, rs -> {
+                byte[] imgBytes = rs.getBytes("bill_image");
+                String billImageBase64 = (imgBytes != null && imgBytes.length > 0)
+                        ? "data:image/png;base64," + Base64.getEncoder().encodeToString(imgBytes)
+                        : "";
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("billNo", rs.getString("bill_number"));
+                m.put("productName", rs.getString("product_name"));
+                m.put("username", rs.getString("username"));
+                m.put("billImageBase64", billImageBase64);
+                m.put("saleAmount", rs.getBigDecimal("sale_price"));
+                m.put("mrp", rs.getBigDecimal("mrp"));
+                rows.add(m);
+            });
+            return reportPayload(rows, totalCount);
+        } catch (Exception ex) {
+            return infoPayload("Unable to load bill details right now.\n" + ex.getMessage());
+        }
     }
 }

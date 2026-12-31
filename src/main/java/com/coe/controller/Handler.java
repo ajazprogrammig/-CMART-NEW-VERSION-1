@@ -878,21 +878,13 @@ public class Handler {
     private boolean handleBrandSaleApi(String uri, HttpServletRequest request, HttpServletResponse response,
                                        HttpSession session, String createdByHeader) throws Exception {
         if (ApiRoutes.API_SALE_BRAND_INIT.equals(uri)) {
-            sendJson(request, response, session, "GET", uri, createdByHeader, 200, salebrandService.getInitialDropdownData());
+            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
+                    salebrandService.getInitialDropdownData());
             return true;
         }
         if (ApiRoutes.API_SALE_BRAND_SEARCH.equals(uri)) {
             sendJson(request, response, session, "GET", uri, createdByHeader, 200,
-                    salebrandService.searchBrandSales(
-                            parseLongParam(request.getParameter("brandId")),
-                            parseLongParam(request.getParameter("productId")),
-                            parseLongParam(request.getParameter("supplierId")),
-                            parseLongParam(request.getParameter("userId")),
-                            parseLongParam(request.getParameter("categoryId")),
-                            parseLongParam(request.getParameter("locationId")),
-                            request.getParameter("saleDate"),
-                            request.getParameter("status")
-                    ));
+                    salebrandService.searchBrandSales(request));
             return true;
         }
         if (uri.startsWith(ApiRoutes.API_SALE_BRAND_BATCH_PREFIX) && uri.endsWith("/products")) {
@@ -900,7 +892,8 @@ public class Handler {
                     ApiRoutes.API_SALE_BRAND_BATCH_PREFIX.length(),
                     uri.length() - "/products".length()
             );
-            sendJson(request, response, session, "GET", uri, createdByHeader, 200, salebrandService.getProductsForBatch(batchId));
+            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
+                    salebrandService.getQrcodeForBatchAndBrand(request, batchId));
             return true;
         }
         if (uri.startsWith(ApiRoutes.API_SALE_BRAND_PREFIX) && uri.endsWith("/batches")) {
@@ -909,15 +902,25 @@ public class Handler {
                     uri.length() - "/batches".length()
             );
             sendJson(request, response, session, "GET", uri, createdByHeader, 200,
-                    salebrandService.getBatchesForBrand(
-                            parseLongParam(tail),
-                            parseLongParam(request.getParameter("productId")),
-                            parseLongParam(request.getParameter("supplierId")),
-                            parseLongParam(request.getParameter("userId")),
-                            parseLongParam(request.getParameter("categoryId")),
-                            parseLongParam(request.getParameter("locationId")),
-                            request.getParameter("saleDate")
-                    ));
+                    salebrandService.getBatchesForBrand(request, tail));
+            return true;
+        }
+        if (uri.startsWith(ApiRoutes.API_SALE_BRAND_PREFIX) && uri.endsWith("/qrcode")) {
+            String batchId = uri.substring(
+                    ApiRoutes.API_SALE_BRAND_PREFIX.length(),
+                    uri.length() - "/qrcode".length()
+            );
+            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
+                    salebrandService.getQrcodeForBatchAndBrand(request, batchId));
+            return true;
+        }
+        if (uri.startsWith(ApiRoutes.API_SALE_BRAND_PREFIX) && uri.endsWith("/bills")) {
+            String tail = uri.substring(
+                    ApiRoutes.API_SALE_BRAND_PREFIX.length(),
+                    uri.length() - "/bills".length()
+            );
+            sendJson(request, response, session, "GET", uri, createdByHeader, 200,
+                    salebrandService.getBillsForBrand(request, tail));
             return true;
         }
         return false;

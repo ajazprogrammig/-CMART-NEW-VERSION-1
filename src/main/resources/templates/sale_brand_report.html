@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Brand Wise Sale Report - C-Mart</title>
-    <link rel="stylesheet" href="/css/sale_brand_report.css?v=2">
+    <link rel="stylesheet" href="/css/sale_brand_report.css?v=3">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
 </head>
 <body>
@@ -12,7 +12,6 @@
     <div class="cmart-left-nav">
         <a href="/welcome.html" id="brandHomeLink" class="cmart-logo">C-Mart</a>
 
-        <!-- Hover Dropdown 1: Add -->
         <div class="cmart-dropdown">
             <button type="button" class="cmart-dropbtn">Add ▾</button>
             <div class="cmart-dropdown-menu">
@@ -25,7 +24,6 @@
             </div>
         </div>
 
-        <!-- Hover Dropdown 2: Report -->
         <div class="cmart-dropdown">
             <button type="button" class="cmart-dropbtn">Report ▾</button>
             <div class="cmart-dropdown-menu">
@@ -57,50 +55,49 @@
         <div class="sb-filters">
             <div class="sb-field">
                 <label for="sbBrand">1. Brand</label>
-                <select id="sbBrand">
-                    <option value="">-- Select Brand --</option>
-                </select>
+                <div id="sbBrandDd"></div>
             </div>
             <div class="sb-field">
                 <label for="sbProduct">2. Product</label>
-                <select id="sbProduct" disabled>
-                    <option value="">-- Select Product --</option>
-                </select>
+                <div id="sbProductDd"></div>
             </div>
             <div class="sb-field">
                 <label for="sbSupplier">3. Supplier</label>
-                <select id="sbSupplier" disabled>
-                    <option value="">-- Select Supplier --</option>
-                </select>
+                <div id="sbSupplierDd"></div>
             </div>
             <div class="sb-field">
                 <label for="sbUsername">4. Username</label>
-                <select id="sbUsername" disabled>
-                    <option value="">-- Select Username --</option>
-                </select>
+                <div id="sbUsernameDd"></div>
             </div>
             <div class="sb-field">
                 <label for="sbCategory">5. Category</label>
-                <select id="sbCategory" disabled>
-                    <option value="">-- Select Category --</option>
-                </select>
+                <div id="sbCategoryDd"></div>
             </div>
             <div class="sb-field">
                 <label for="sbLocation">6. Location</label>
-                <select id="sbLocation" disabled>
-                    <option value="">-- Select Location --</option>
-                </select>
+                <div id="sbLocationDd"></div>
             </div>
             <div class="sb-field">
                 <label for="sbDate">7. Date</label>
                 <select id="sbDate">
-                    <option value="">-- All Dates --</option>
+                    <option value="">Select Date</option>
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                    <option value="custom">Custom</option>
                 </select>
+                <div id="sbCustomDateRange" style="display:none;margin-top:6px;gap:6px;align-items:center;">
+                    <input type="date" id="sbDateFrom" aria-label="From date" style="flex:1;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;">
+                    <input type="date" id="sbDateTo" aria-label="To date" style="flex:1;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;">
+                </div>
             </div>
             <div class="sb-field">
                 <label for="sbStatus">8. Status</label>
                 <select id="sbStatus">
-                    <option value="">-- All Status --</option>
+                    <option value="">Select Status</option>
+                    <option value="0,1">All</option>
+                    <option value="1">Active</option>
+                    <option value="0">Inactive</option>
                 </select>
             </div>
         </div>
@@ -113,13 +110,12 @@
         <section class="sb-chart-card" id="sbChartCard" style="display:none;">
             <div class="sb-chart-head">
                 <div>
-                    <h3>Brand Wise Sale Amt &amp; Profit / Loss</h3>
+                    <h3 id="sbChartTitle">Brand Wise Sale Amt &amp; Profit / Loss</h3>
                     <span id="sbChartSubtitle" class="sb-hint">0 brands plotted</span>
                 </div>
-                <div class="sb-chart-modes">
-                    <button type="button" class="sb-mode-btn active" data-mode="both">Sale + Profit/Loss</button>
-                    <button type="button" class="sb-mode-btn" data-mode="sale">Sale Amt Only</button>
-                    <button type="button" class="sb-mode-btn" data-mode="pl">Profit / Loss Only</button>
+                <div class="sb-chart-modes" role="group" aria-label="Chart metric filter">
+                    <button type="button" class="sb-mode-btn" data-mode="amount">Amounts (₹)</button>
+                    <button type="button" class="sb-mode-btn" data-mode="percent">Margins (%)</button>
                 </div>
             </div>
 
@@ -152,9 +148,9 @@
                 <thead>
                 <tr>
                     <th style="width:52px;"></th>
-                    <th>Brand</th>
-                    <th>Sale</th>
-                    <th>Status</th>
+                    <th data-sort-key="brandName">Brand</th>
+                    <th data-sort-key="sale" data-sort-type="number">Sale</th>
+                    <th data-sort-key="status">Status</th>
                 </tr>
                 </thead>
                 <tbody id="sbMainBody">
@@ -162,45 +158,68 @@
                     <td colspan="4" class="sb-empty">Select filters and click Search.</td>
                 </tr>
                 </tbody>
+                <tfoot id="sbMainFoot" style="background:#f1f5f9;font-weight:700;"></tfoot>
             </table>
         </div>
+        <div id="sbPagination" class="sb-rep-pager" style="display:none;"></div>
     </div>
 </main>
 
-<!-- PRODUCT DETAILS POPUP MODAL -->
 <div id="sbProductModal" class="sb-modal" style="display:none;">
     <div class="sb-modal-card">
         <div class="sb-modal-head">
             <h3 id="sbModalTitle">Batch Product Details</h3>
-            <button type="button" id="sbCloseModalBtn" class="sb-close-btn">✕</button>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" id="sbPrintBatchQrBtn" class="sb-btn-blue">Print QR</button>
+                <button type="button" id="sbCloseModalBtn" class="sb-close-btn">✕</button>
+            </div>
         </div>
         <div class="sb-table-wrap">
-            <table class="sb-table sb-popup-table">
+            <table class="sb-table sb-popup-table" id="sbModalTable">
                 <thead>
                 <tr>
                     <th>SR.NO.</th>
                     <th>QR Image</th>
-                    <th>QR Code</th>
-                    <th>Product Name</th>
-                    <th>Category</th>
-                    <th>Brand</th>
-                    <th>Purchase Amt</th>
-                    <th>Profit (%)</th>
-                    <th>MRP</th>
-                    <th>Discount (%)</th>
-                    <th>Sale Amount</th>
-                    <th>Batch Disc (%)</th>
-                    <th>Batch Amount</th>
-                    <th>Status</th>
+                    <th data-sort-key="qrCode">QR Code</th>
+                    <th data-sort-key="productName">Product Name</th>
+                    <th data-sort-key="categoryName">Category</th>
+                    <th data-sort-key="brandName">Brand</th>
+                    <th data-sort-key="purchaseAmount" data-sort-type="number">Purchase Amt</th>
+                    <th data-sort-key="profitPercent" data-sort-type="number">Profit (%)</th>
+                    <th data-sort-key="mrp" data-sort-type="number">MRP</th>
+                    <th data-sort-key="discountPercent" data-sort-type="number">Discount (%)</th>
+                    <th data-sort-key="saleAmount" data-sort-type="number">Sale Amount</th>
+                    <th data-sort-key="discountPercentOnBatch" data-sort-type="number">Batch Disc (%)</th>
+                    <th data-sort-key="batchAmount" data-sort-type="number">Batch Amount</th>
+                    <th data-sort-key="status">Status</th>
                 </tr>
                 </thead>
                 <tbody id="sbModalBody"></tbody>
+                <tfoot id="sbModalFoot" style="background:#f1f5f9;font-weight:700;"></tfoot>
             </table>
+        </div>
+        <div id="sbModalPagination" class="sb-rep-pager" style="display:none;"></div>
+    </div>
+</div>
+
+<div id="sbSingleQrModal" class="sb-modal" style="display:none;z-index:100000;">
+    <div class="sb-modal-card" style="max-width:420px;">
+        <div class="sb-modal-head">
+            <h3 id="sbSingleQrTitle">QR Preview</h3>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" id="sbPrintSingleQrBtn" class="sb-btn-blue">Print QR</button>
+                <button type="button" id="sbCloseSingleQrBtn" class="sb-close-btn">✕</button>
+            </div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;">
+            <img id="sbSingleQrImg" src="" alt="QR Code" style="width:220px;height:220px;object-fit:contain;border:1px solid #cbd5e1;border-radius:8px;padding:8px;">
+            <div id="sbSingleQrMeta" style="font-size:13px;color:#0f172a;line-height:1.6;"></div>
         </div>
     </div>
 </div>
 
 <script src="/js/common.js" defer></script>
-<script src="/js/sale/sale_brand_report.js?v=2" defer></script>
+<script src="/js/dropdown.js" defer></script>
+<script src="/js/sale/sale_brand_report.js?v=3" defer></script>
 </body>
 </html>

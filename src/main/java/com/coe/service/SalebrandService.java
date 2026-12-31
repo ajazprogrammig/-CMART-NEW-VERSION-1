@@ -1,65 +1,214 @@
 package com.coe.service;
 
 import com.coe.entity.Salebrand;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+
+import static com.coe.util.Common.*;
 
 @Service
 public class SalebrandService {
 
     private final Salebrand salebrand;
+    private final JdbcTemplate jdbcTemplate;
 
-    public SalebrandService(Salebrand salebrand) {
+    public SalebrandService(Salebrand salebrand, JdbcTemplate jdbcTemplate) {
         this.salebrand = salebrand;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     public Map<String, Object> getInitialDropdownData() {
-        List rows = salebrand.findInitialDropdownRows();
-        Map<String, Object> response = new LinkedHashMap<>();
-        response.put("rows", rows);
-        response.put("count", rows.size());
-        return response;
+        return reportPayload(salebrand.findAllSaleRowsForDropdownTree());
     }
 
-    public List searchBrandSales(
-            Long brandId,
-            Long productId,
-            Long supplierId,
-            Long userId,
-            Long categoryId,
-            Long locationId,
-            String saleDate,
-            String status
-    ) {
-        return salebrand.searchBrandSales(
-                brandId, productId, supplierId, userId, categoryId, locationId, saleDate, status
+    public Map<String, Object> searchBrandSales(HttpServletRequest request) {
+        List<String> requiredKeys = List.of(
+                "start_date", "end_date",
+                "brandId", "productId", "supplierId",
+                "userId", "categoryId", "locationId",
+                "status"
         );
-    }
-
-    public List getBatchesForBrand(
-            Long brandId,
-            Long productId,
-            Long supplierId,
-            Long userId,
-            Long categoryId,
-            Long locationId,
-            String saleDate
-    ) {
-        if (brandId == null || brandId <= 0) {
-            return List.of();
+        List<String> missing = findMissingParams(request::getParameter, requiredKeys);
+        if (!missing.isEmpty()) {
+            return infoPayload("Please provide valid filter." + missing);
         }
-        return salebrand.findBatchesForBrand(
-                brandId, productId, supplierId, userId, categoryId, locationId, saleDate
+
+        String brandIds = sanitizeDigitsCsvOrNull(request.getParameter("brandId"));
+        if (brandIds == null) return infoPayload("Invalid or missing filter: Brand");
+
+        String productIds = sanitizeDigitsCsvOrNull(request.getParameter("productId"));
+        if (productIds == null) return infoPayload("Invalid or missing filter: Product");
+
+        String supplierIds = sanitizeDigitsCsvOrNull(request.getParameter("supplierId"));
+        if (supplierIds == null) return infoPayload("Invalid or missing filter: Supplier");
+
+        String userIds = sanitizeDigitsCsvOrNull(request.getParameter("userId"));
+        if (userIds == null) return infoPayload("Invalid or missing filter: Username");
+
+        String categoryIds = sanitizeDigitsCsvOrNull(request.getParameter("categoryId"));
+        if (categoryIds == null) return infoPayload("Invalid or missing filter: Category");
+
+        String locationIds = sanitizeDigitsCsvOrNull(request.getParameter("locationId"));
+        if (locationIds == null) return infoPayload("Invalid or missing filter: Location");
+
+        String status = sanitizeStatusCsvOrNull(request.getParameter("status").trim());
+        if (status == null) return infoPayload("Invalid or missing filter: Status");
+
+        String startDate = sanitizeDateOrEpochOrNull(request.getParameter("start_date").trim());
+        if (startDate == null) return infoPayload("Invalid or missing filter: Start date (YYYY-MM-DD)");
+
+        String endDate = sanitizeDateOrEpochOrNull(request.getParameter("end_date").trim());
+        if (endDate == null) return infoPayload("Invalid or missing filter: End date (YYYY-MM-DD)");
+
+        return Salebrand.searchBrandWiseSale(
+                jdbcTemplate, brandIds, productIds, supplierIds, userIds,
+                categoryIds, locationIds, startDate, endDate, status
         );
     }
 
-    public List getProductsForBatch(String batchId) {
+    public Map<String, Object> getBatchesForBrand(HttpServletRequest request, String brandId) {
+        List<String> requiredKeys = List.of(
+                "start_date", "end_date",
+                "productId", "supplierId", "userId",
+                "categoryId", "locationId", "status"
+        );
+        List<String> missing = findMissingParams(request::getParameter, requiredKeys);
+        if (!missing.isEmpty()) {
+            return infoPayload("Please provide valid filter." + missing);
+        }
+
+        String safeBrandIds = sanitizeDigitsCsvOrNull(brandId);
+        if (safeBrandIds == null) return infoPayload("Invalid brand");
+
+        String productIds = sanitizeDigitsCsvOrNull(request.getParameter("productId"));
+        if (productIds == null) return infoPayload("Invalid or missing filter: Product");
+
+        String supplierIds = sanitizeDigitsCsvOrNull(request.getParameter("supplierId"));
+        if (supplierIds == null) return infoPayload("Invalid or missing filter: Supplier");
+
+        String userIds = sanitizeDigitsCsvOrNull(request.getParameter("userId"));
+        if (userIds == null) return infoPayload("Invalid or missing filter: Username");
+
+        String categoryIds = sanitizeDigitsCsvOrNull(request.getParameter("categoryId"));
+        if (categoryIds == null) return infoPayload("Invalid or missing filter: Category");
+
+        String locationIds = sanitizeDigitsCsvOrNull(request.getParameter("locationId"));
+        if (locationIds == null) return infoPayload("Invalid or missing filter: Location");
+
+        String status = sanitizeStatusCsvOrNull(request.getParameter("status").trim());
+        if (status == null) return infoPayload("Invalid or missing filter: Status");
+
+        String startDate = sanitizeDateOrEpochOrNull(request.getParameter("start_date").trim());
+        if (startDate == null) return infoPayload("Invalid or missing filter: Start date (YYYY-MM-DD)");
+
+        String endDate = sanitizeDateOrEpochOrNull(request.getParameter("end_date").trim());
+        if (endDate == null) return infoPayload("Invalid or missing filter: End date (YYYY-MM-DD)");
+
+        return Salebrand.findBatchesByBrandId(
+                jdbcTemplate, safeBrandIds, productIds, supplierIds, userIds,
+                categoryIds, locationIds, startDate, endDate, status
+        );
+    }
+
+    public Map<String, Object> getQrcodeForBatchAndBrand(HttpServletRequest request, String batchId) {
+        List<String> requiredKeys = List.of(
+                "start_date", "end_date",
+                "brandId", "productId", "supplierId",
+                "userId", "categoryId", "locationId",
+                "status"
+        );
+        List<String> missing = findMissingParams(request::getParameter, requiredKeys);
+        if (!missing.isEmpty()) {
+            return infoPayload("Please provide valid filter." + missing);
+        }
+
+        String brandIds = sanitizeDigitsCsvOrNull(request.getParameter("brandId"));
+        if (brandIds == null) return infoPayload("Invalid or missing filter: Brand");
+
+        String productIds = sanitizeDigitsCsvOrNull(request.getParameter("productId"));
+        if (productIds == null) return infoPayload("Invalid or missing filter: Product");
+
+        String supplierIds = sanitizeDigitsCsvOrNull(request.getParameter("supplierId"));
+        if (supplierIds == null) return infoPayload("Invalid or missing filter: Supplier");
+
+        String userIds = sanitizeDigitsCsvOrNull(request.getParameter("userId"));
+        if (userIds == null) return infoPayload("Invalid or missing filter: Username");
+
+        String categoryIds = sanitizeDigitsCsvOrNull(request.getParameter("categoryId"));
+        if (categoryIds == null) return infoPayload("Invalid or missing filter: Category");
+
+        String locationIds = sanitizeDigitsCsvOrNull(request.getParameter("locationId"));
+        if (locationIds == null) return infoPayload("Invalid or missing filter: Location");
+
+        String status = sanitizeStatusCsvOrNull(request.getParameter("status").trim());
+        if (status == null) return infoPayload("Invalid or missing filter: Status");
+
+        String startDate = sanitizeDateOrEpochOrNull(request.getParameter("start_date").trim());
+        if (startDate == null) return infoPayload("Invalid or missing filter: Start date (YYYY-MM-DD)");
+
+        String endDate = sanitizeDateOrEpochOrNull(request.getParameter("end_date").trim());
+        if (endDate == null) return infoPayload("Invalid or missing filter: End date (YYYY-MM-DD)");
+
         if (batchId == null || batchId.isBlank()) {
-            return List.of();
+            return infoPayload("Invalid batch Id");
         }
-        return salebrand.findProductsByBatchId(batchId.trim());
+
+        printLog("batchId: " + batchId + " brandId: " + brandIds + " productId: " + productIds
+                + " supplierIds: " + supplierIds + " userIds: " + userIds
+                + " categoryIds: " + categoryIds + " locationIds: " + locationIds
+                + " startDate:" + startDate + " endDate " + endDate + " status " + status);
+
+        return Salebrand.findQrcodeForBatchAndBrand(
+                jdbcTemplate, batchId.trim(), brandIds, productIds, supplierIds,
+                userIds, categoryIds, locationIds, startDate, endDate, status
+        );
+    }
+
+    public Map<String, Object> getBillsForBrand(HttpServletRequest request, String brandId) {
+        List<String> requiredKeys = List.of(
+                "start_date", "end_date",
+                "productId", "supplierId", "userId",
+                "categoryId", "locationId", "status"
+        );
+        List<String> missing = findMissingParams(request::getParameter, requiredKeys);
+        if (!missing.isEmpty()) {
+            return infoPayload("Please provide valid filter." + missing);
+        }
+
+        String safeBrandIds = sanitizeDigitsCsvOrNull(brandId);
+        if (safeBrandIds == null) return infoPayload("Invalid brand");
+
+        String productIds = sanitizeDigitsCsvOrNull(request.getParameter("productId"));
+        if (productIds == null) return infoPayload("Invalid or missing filter: Product");
+
+        String supplierIds = sanitizeDigitsCsvOrNull(request.getParameter("supplierId"));
+        if (supplierIds == null) return infoPayload("Invalid or missing filter: Supplier");
+
+        String userIds = sanitizeDigitsCsvOrNull(request.getParameter("userId"));
+        if (userIds == null) return infoPayload("Invalid or missing filter: Username");
+
+        String categoryIds = sanitizeDigitsCsvOrNull(request.getParameter("categoryId"));
+        if (categoryIds == null) return infoPayload("Invalid or missing filter: Category");
+
+        String locationIds = sanitizeDigitsCsvOrNull(request.getParameter("locationId"));
+        if (locationIds == null) return infoPayload("Invalid or missing filter: Location");
+
+        String status = sanitizeStatusCsvOrNull(request.getParameter("status").trim());
+        if (status == null) return infoPayload("Invalid or missing filter: Status");
+
+        String startDate = sanitizeDateOrEpochOrNull(request.getParameter("start_date").trim());
+        if (startDate == null) return infoPayload("Invalid or missing filter: Start date (YYYY-MM-DD)");
+
+        String endDate = sanitizeDateOrEpochOrNull(request.getParameter("end_date").trim());
+        if (endDate == null) return infoPayload("Invalid or missing filter: End date (YYYY-MM-DD)");
+
+        return Salebrand.findBrandBills(
+                jdbcTemplate, safeBrandIds, productIds, supplierIds, userIds,
+                categoryIds, locationIds, startDate, endDate, status
+        );
     }
 }
