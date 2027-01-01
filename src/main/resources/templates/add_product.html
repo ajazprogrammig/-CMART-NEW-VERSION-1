@@ -37,7 +37,6 @@
                 <a href="/location/sale" class="cmart-menu-item">Location</a>
             </div>
         </div>
-
     </div>
 
     <div class="cmart-right-nav">
@@ -160,28 +159,28 @@
                 <table class="cmart-report-table qr-table" id="qrUpdateTable">
                     <thead>
                     <tr>
-                        <th>Batch ID</th>
-                        <th>Product</th>
-                        <th>Category</th>
-                        <th>Brand</th>
-                        <th>Supplier</th>
-                        <th>Invoice</th>
-                        <th>Qty</th>
-                        <th>Purchase Amount</th>
-                        <th>Profit (%)</th>
-                        <th>MRP</th>
-                        <th>Discount(%) On MRP</th>
-                        <th>Sale Amount</th>
-                        <th>Discount(%) On Batch</th>
-                        <th>Batch Amount(Per iteam)</th>
-                        <th>Purchase Date</th>
-                        <th>Manufacturing Date</th>
-                        <th>Expiry Date</th>
-                        <th>status</th>
-                        <th>Created By</th>
-                        <th>Created At</th>
-                        <th>updated_by</th>
-                        <th>updated_at</th>
+                        <th data-sort-key="batchId">Batch ID</th>
+                        <th data-sort-key="productName">Product</th>
+                        <th data-sort-key="categoryName">Category</th>
+                        <th data-sort-key="brandName">Brand</th>
+                        <th data-sort-key="supplierName">Supplier</th>
+                        <th data-sort-key="invoiceNo">Invoice</th>
+                        <th data-sort-key="quantityReceived" data-sort-type="number">Qty</th>
+                        <th data-sort-key="purchasePrice" data-sort-type="number">Purchase Amount</th>
+                        <th data-sort-key="profitPercentage" data-sort-type="number">Profit (%)</th>
+                        <th data-sort-key="mrp" data-sort-type="number">MRP</th>
+                        <th data-sort-key="discountPercentage" data-sort-type="number">Discount(%) On MRP</th>
+                        <th data-sort-key="saleAmount" data-sort-type="number">Sale Amount</th>
+                        <th data-sort-key="discountPercentOnBatch" data-sort-type="number">Discount(%) On Batch</th>
+                        <th data-sort-key="batchAmount" data-sort-type="number">Batch Amount(Per iteam)</th>
+                        <th data-sort-key="purchaseDate" data-sort-type="date">Purchase Date</th>
+                        <th data-sort-key="manufacturingDate" data-sort-type="date">Manufacturing Date</th>
+                        <th data-sort-key="expiryDate" data-sort-type="date">Expiry Date</th>
+                        <th data-sort-key="status">status</th>
+                        <th data-sort-key="createdBy">Created By</th>
+                        <th data-sort-key="createdAt" data-sort-type="date">Created At</th>
+                        <th data-sort-key="updatedBy">updated_by</th>
+                        <th data-sort-key="updatedAt" data-sort-type="date">updated_at</th>
                         <th>Action</th>
                     </tr>
                     </thead>
@@ -189,6 +188,7 @@
                     <tbody id="qrUpdateTableBody"></tbody>
                 </table>
             </div>
+            <div id="qrBatchPager" class="qr-rep-pager" style="display:none;"></div>
         </div>
     </div>
 </main>
@@ -277,7 +277,6 @@
                     <label for="mIsActive">Status (Active)</label>
                     <input type="checkbox" id="mIsActive" style="width:18px;height:18px;justify-self:start;cursor:pointer;">
                 </div>
-
             </div>
 
             <div class="qr-actions">
@@ -288,11 +287,9 @@
     </div>
 </div>
 
-
 <script src="/js/dropdown.js"></script>
 <script src="/js/common.js"></script>
 <script src="/js/add/Add_validation.js?v=3" defer></script>
 <script src="/js/add/add_product.js?v=3" defer></script>
-
 </body>
 </html>

@@ -126,6 +126,7 @@ public class ProductAddAndViewReport {
 
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("totalCount", hasFilter ? totalCount : rows.size());
+        resp.put("maxRows", MAX_ROWS);
         resp.put("truncated", truncated);
         if (truncated) {
             resp.put("message", "Showing first " + MAX_ROWS + " of " + totalCount + " matching records. Refine your filters to view specific entries.");
@@ -365,9 +366,11 @@ public class ProductAddAndViewReport {
 
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("totalCount", totalCount);
+        resp.put("maxRows", MAX_ROWS);
         resp.put("truncated", truncated);
-        if (truncated && hasFilter) {
-            resp.put("message", "Showing first " + effectiveLimit + " of " + totalCount + " batch records. Apply filters to narrow results.");
+        if (truncated) {
+            String suffix = hasFilter ? " Apply filters to narrow results." : "";
+            resp.put("message", "Showing first " + effectiveLimit + " of " + totalCount + " batch records." + suffix);
         }
         resp.put("data", rows);
         return resp;
@@ -375,6 +378,7 @@ public class ProductAddAndViewReport {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static List findProductsByBatchIdSql(JdbcTemplate jdbcTemplate, String batchId) {
+        final int MAX_ROWS = GetMaxRow();
         String sql = """
                 SELECT p.product_id, p.batch_id, p.qr_code, p.qr_image, p.product_name,
                        COALESCE(c.category_name, '') AS category_name, COALESCE(br.brand_name, '') AS brand_name,
@@ -399,6 +403,7 @@ public class ProductAddAndViewReport {
                 LEFT JOIN user_name uu ON uu.userid = p.updated_by
                 WHERE p.batch_id = ? AND COALESCE(p.is_deleted, 0) = 0
                 ORDER BY p.qr_code ASC
+                LIMIT ?
                 """;
         List rows = new ArrayList();
         jdbcTemplate.query(sql, rs -> {
@@ -439,7 +444,7 @@ public class ProductAddAndViewReport {
             m.put("updatedByName", rs.getString("updated_by_name"));
             m.put("updatedAt", rs.getTimestamp("updated_at"));
             rows.add(m);
-        }, batchId.trim());
+        }, batchId.trim(), MAX_ROWS);
         return rows;
     }
 

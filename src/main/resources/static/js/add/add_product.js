@@ -29,7 +29,9 @@
     const searchProductEl = document.getElementById("qrSearchProduct");
     const reloadBtn = document.getElementById("qrReloadBtn");
     const resetBtn = document.getElementById("qrResetBtn");
+    const tableEl = document.getElementById("qrUpdateTable");
     const tbody = document.getElementById("qrUpdateTableBody");
+    const pagerEl = document.getElementById("qrBatchPager");
 
     const modal = document.getElementById("qrEditModal");
     const editForm = document.getElementById("qrEditForm");
@@ -50,6 +52,8 @@
         mapBatchProductsToItems,
         openQrPrintWindow,
         notifyAlert,
+        myalert,
+        attachTableSortAndPagination,
         showConfirmSavePopup,
         showWaitingCircle,
         hideWaitingCircle,
@@ -58,8 +62,13 @@
 
     const SUCCESS_TEXT = "Saved product - Save Successfully!!";
     let batchesCache = [];
+    let qrBatchTableCtrl = null;
     let lastSavedBatchId = "";
     let isUpdatingBatch = false;
+
+    function isUpdateModeActive() {
+        return Boolean(modeUpdateBtn?.classList.contains("active"));
+    }
 
     function resetAddFormAfterSave() {
         addForm?.reset();
@@ -171,6 +180,7 @@
 
     function renderGeneratedQrPanel(batchId, items) {
         removeOverlay("cmartGeneratedQrPanel");
+        if (isUpdateModeActive()) return;
 
         const list = Array.isArray(items) ? items : [];
         const resolvedBatchId = String(batchId || list[0]?.batchId || lastSavedBatchId || "").trim();
@@ -216,7 +226,7 @@
             const meta = getFallbackPriceMeta();
             fetchBatchQrItems(resolvedBatchId, meta.productName, meta.mrp, meta.saleAmount)
                 .then((fetched) => {
-                    if (fetched.some((it) => it.imgSrc)) {
+                    if (!isUpdateModeActive() && fetched.some((it) => it.imgSrc)) {
                         renderGeneratedQrPanel(resolvedBatchId, fetched);
                     }
                 });
@@ -322,7 +332,11 @@
         if (addCard) addCard.style.display = isAdd ? "block" : "none";
         if (updateSection) updateSection.style.display = isAdd ? "none" : "block";
         if (modal) modal.style.display = "none";
-        if (!isAdd) fetchBatches();
+
+        if (!isAdd) {
+            removeOverlay("cmartGeneratedQrPanel");
+            fetchBatches({ showNotice: true });
+        }
     }
 
     async function loadLookups() {
@@ -362,7 +376,96 @@
         }
     }
 
-    async function fetchBatches() {
+    function normalizeBatchRow(r) {
+        const activeVal = r?.isActive ?? r?.is_active;
+        return {
+            raw: r,
+            batchId: String(r?.batchId ?? r?.batch_id ?? ""),
+            productName: String(r?.productName ?? r?.product_name ?? ""),
+            categoryName: String(r?.categoryName ?? r?.category_name ?? ""),
+            brandName: String(r?.brandName ?? r?.brand_name ?? ""),
+            supplierName: String(r?.supplierName ?? r?.supplier_name ?? ""),
+            invoiceNo: String(r?.invoiceNo ?? r?.invoice_no ?? ""),
+            quantityReceived: Number(r?.quantityReceived ?? r?.numberOfProduct ?? r?.number_of_product ?? r?.stock_qty ?? 0),
+            purchasePrice: Number(r?.purchasePrice ?? r?.purchaseAmount ?? r?.purchase_amount ?? r?.purchase_price ?? 0),
+            profitPercentage: Number(r?.profitPercentage ?? r?.profitPercent ?? r?.profit_percentage ?? r?.profit_percent ?? 0),
+            mrp: Number(r?.mrp ?? 0),
+            discountPercentage: Number(r?.discountPercentage ?? r?.discountPercent ?? r?.discount_percentage ?? r?.discount_percent ?? 0),
+            saleAmount: Number(r?.saleAmount ?? r?.sellingPrice ?? r?.sale_amount ?? r?.selling_price ?? 0),
+            discountPercentOnBatch: Number(r?.discountPercentOnBatch ?? r?.discount_percent_on_batch ?? 0),
+            batchAmount: Number(r?.batchAmount ?? r?.batch_amount ?? 0),
+            purchaseDate: String(r?.purchaseDate ?? r?.purchaseDateTime ?? r?.purchase_date ?? ""),
+            manufacturingDate: String(r?.manufacturingDate ?? r?.manufacturingDateTime ?? r?.manufacturing_date ?? ""),
+            expiryDate: String(r?.expiryDate ?? r?.expiryDateTime ?? r?.expiry_date ?? ""),
+            status: String(r?.status ?? (Number(activeVal) === 0 ? "Inactive" : "Active")),
+            createdBy: String(r?.createdBy ?? r?.created_by ?? ""),
+            createdAt: String(r?.createdAt ?? r?.createdDatetime ?? r?.created_at ?? ""),
+            updatedBy: String(r?.updatedBy ?? r?.updated_by ?? ""),
+            updatedAt: String(r?.updatedAt ?? r?.updatedDatetime ?? r?.updated_at ?? "")
+        };
+    }
+
+    function renderBatchRow(r, idx) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td>${escapeHtml(r.batchId)}</td>
+            <td>${escapeHtml(r.productName)}</td>
+            <td>${escapeHtml(r.categoryName)}</td>
+            <td>${escapeHtml(r.brandName)}</td>
+            <td>${escapeHtml(r.supplierName)}</td>
+            <td>${escapeHtml(r.invoiceNo)}</td>
+            <td>${escapeHtml(r.quantityReceived)}</td>
+            <td>${escapeHtml(r.purchasePrice)}</td>
+            <td>${escapeHtml(r.profitPercentage)}</td>
+            <td>${escapeHtml(r.mrp)}</td>
+            <td>${escapeHtml(r.discountPercentage)}</td>
+            <td>${escapeHtml(r.saleAmount)}</td>
+            <td>${escapeHtml(r.discountPercentOnBatch)}</td>
+            <td>${escapeHtml(r.batchAmount)}</td>
+            <td>${escapeHtml(r.purchaseDate)}</td>
+            <td>${escapeHtml(r.manufacturingDate)}</td>
+            <td>${escapeHtml(r.expiryDate)}</td>
+            <td>${escapeHtml(r.status)}</td>
+            <td>${escapeHtml(r.createdBy)}</td>
+            <td>${escapeHtml(r.createdAt)}</td>
+            <td>${escapeHtml(r.updatedBy)}</td>
+            <td>${escapeHtml(r.updatedAt)}</td>
+            <td><button type="button" class="qr-btn-sm edit" data-batch-id="${escapeHtml(r.batchId)}" data-idx="${idx}">Edit</button></td>
+        `;
+        return tr;
+    }
+
+    function renderBatches(rows) {
+        if (!tableEl || !tbody) return;
+        const normalized = Array.isArray(rows) ? rows.map(normalizeBatchRow) : [];
+
+        if (typeof attachTableSortAndPagination === "function") {
+            if (!qrBatchTableCtrl) {
+                qrBatchTableCtrl = attachTableSortAndPagination({
+                    table: tableEl,
+                    tbody,
+                    pagerEl,
+                    rows: normalized,
+                    pageSize: 20,
+                    defaultSortKey: "createdAt",
+                    defaultSortDir: "desc",
+                    emptyHtml: `<tr><td colspan="23">No QR batches found.</td></tr>`,
+                    renderRow: renderBatchRow
+                });
+            } else {
+                qrBatchTableCtrl.setRows(normalized);
+            }
+            return;
+        }
+
+        if (!normalized.length) {
+            tbody.innerHTML = `<tr><td colspan="23">No QR batches found.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = normalized.map((r, idx) => renderBatchRow(r, idx).outerHTML).join("");
+    }
+
+    async function fetchBatches({ showNotice = true } = {}) {
         try {
             const qs = new URLSearchParams();
             if (searchBatchEl?.value.trim()) qs.set("batchId", searchBatchEl.value.trim());
@@ -373,6 +476,14 @@
                 window.location.href = "/";
                 return;
             }
+            if (showNotice && data && data.message && typeof myalert === "function") {
+                hideWaitingCircle();
+                await myalert({
+                    title: data.truncated ? "Result Limit Notice" : "Notice",
+                    message: data.message,
+                    type: data.truncated ? "warning" : "info"
+                });
+            }
             batchesCache = res.ok
                 ? (Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []))
                 : [];
@@ -382,67 +493,12 @@
             renderBatches(batchesCache);
         } catch (err) {
             console.error("Failed to fetch batches:", err);
+            if (pagerEl) {
+                pagerEl.innerHTML = "";
+                pagerEl.style.display = "none";
+            }
             if (tbody) tbody.innerHTML = `<tr><td colspan="23">Failed to load batches.</td></tr>`;
         }
-    }
-
-    function renderBatches(rows) {
-        if (!tbody) return;
-        if (!rows.length) {
-            tbody.innerHTML = `<tr><td colspan="23">No QR batches found.</td></tr>`;
-            return;
-        }
-        tbody.innerHTML = rows.map((r, idx) => {
-            const batchId = r.batch_id ?? r.batchId ?? "";
-            const product = r.product_name ?? r.productName ?? "";
-            const category = r.category_name ?? r.categoryName ?? "";
-            const brand = r.brand_name ?? r.brandName ?? "";
-            const supplier = r.supplier_name ?? r.supplierName ?? "";
-            const invoice = r.invoice_no ?? r.invoiceNo ?? "";
-            const qty = r.number_of_product ?? r.numberOfProduct ?? r.stock_qty ?? 0;
-            const purchase = r.purchase_amount ?? r.purchaseAmount ?? r.purchase_price ?? 0;
-            const profit = r.profit_percentage ?? r.profitPercent ?? 0;
-            const mrp = r.mrp ?? 0;
-            const discMrp = r.discount_percentage ?? r.discountPercent ?? 0;
-            const sale = r.sale_amount ?? r.saleAmount ?? r.selling_price ?? 0;
-            const discBatch = r.discount_percent_on_batch ?? r.discountPercentOnBatch ?? 0;
-            const batchAmt = r.batch_amount ?? r.batchAmount ?? 0;
-            const purDate = r.purchase_date ?? r.purchaseDateTime ?? "";
-            const mfgDate = r.manufacturing_date ?? r.manufacturingDateTime ?? "";
-            const expDate = r.expiry_date ?? r.expiryDateTime ?? "";
-            const status = r.status ?? "";
-            const createdBy = r.created_by ?? r.createdBy ?? "";
-            const createdAt = r.created_at ?? r.createdAt ?? "";
-            const updatedBy = r.updated_by ?? r.updatedBy ?? "";
-            const updatedAt = r.updated_at ?? r.updatedAt ?? "";
-
-            return `
-            <tr>
-                <td>${escapeHtml(batchId)}</td>
-                <td>${escapeHtml(product)}</td>
-                <td>${escapeHtml(category)}</td>
-                <td>${escapeHtml(brand)}</td>
-                <td>${escapeHtml(supplier)}</td>
-                <td>${escapeHtml(invoice)}</td>
-                <td>${escapeHtml(qty)}</td>
-                <td>${escapeHtml(purchase)}</td>
-                <td>${escapeHtml(profit)}</td>
-                <td>${escapeHtml(mrp)}</td>
-                <td>${escapeHtml(discMrp)}</td>
-                <td>${escapeHtml(sale)}</td>
-                <td>${escapeHtml(discBatch)}</td>
-                <td>${escapeHtml(batchAmt)}</td>
-                <td>${escapeHtml(purDate)}</td>
-                <td>${escapeHtml(mfgDate)}</td>
-                <td>${escapeHtml(expDate)}</td>
-                <td>${escapeHtml(status)}</td>
-                <td>${escapeHtml(createdBy)}</td>
-                <td>${escapeHtml(createdAt)}</td>
-                <td>${escapeHtml(updatedBy)}</td>
-                <td>${escapeHtml(updatedAt)}</td>
-                <td><button type="button" class="qr-btn-sm edit" data-idx="${idx}">Edit</button></td>
-            </tr>`;
-        }).join("");
     }
 
     function setEditModalFieldsDisabled() {
@@ -623,7 +679,7 @@
                 return;
             }
             if (modal) modal.style.display = "none";
-            await fetchBatches();
+            await fetchBatches({ showNotice: false });
             showSavedSuccessPopup(batchId, null, {
                 title: "Updated Successfully",
                 message: "Batch updated successfully!"
@@ -657,7 +713,9 @@
     tbody?.addEventListener("click", (e) => {
         const editBtn = e.target.closest(".qr-btn-sm.edit");
         if (!editBtn) return;
-        const row = batchesCache[Number(editBtn.dataset.idx)];
+        const batchId = String(editBtn.dataset.batchId || "").trim();
+        const row = batchesCache.find((r) => String(r?.batch_id ?? r?.batchId ?? "").trim() === batchId)
+            || batchesCache[Number(editBtn.dataset.idx)];
         if (row) openEditModal(row);
     });
 
@@ -669,11 +727,11 @@
         printQrImagesForBatch(lastSavedBatchId);
     });
 
-    reloadBtn?.addEventListener("click", fetchBatches);
+    reloadBtn?.addEventListener("click", () => fetchBatches({ showNotice: true }));
     resetBtn?.addEventListener("click", () => {
         if (searchBatchEl) searchBatchEl.value = "";
         if (searchProductEl) searchProductEl.value = "";
-        fetchBatches();
+        fetchBatches({ showNotice: true });
     });
 
     closeModalBtn?.addEventListener("click", () => { if (modal) modal.style.display = "none"; });
@@ -690,5 +748,4 @@
     // API on load
     recalcAdd();
     loadLookups();
-    fetchBatches();
 })();
