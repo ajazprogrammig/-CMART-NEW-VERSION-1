@@ -16,14 +16,26 @@
     const searchStatusEl = document.getElementById("brdSearchStatus");
     const reloadBtn = document.getElementById("brdReloadBtn");
     const resetFilterBtn = document.getElementById("brdResetFilterBtn");
+    const tableEl = document.getElementById("brdUpdateTable");
     const tbody = document.getElementById("brdUpdateTableBody");
+    const pagerEl = document.getElementById("brdBatchPager");
 
     const modal = document.getElementById("brdEditModal");
     const editForm = document.getElementById("brdEditForm");
     const closeModalBtn = document.getElementById("brdCloseModalBtn");
     const cancelModalBtn = document.getElementById("mBrandCancelBtn");
 
+    const common = window.CmartCommon || window;
+    const escapeHtml = common.escapeHtml;
+    const attachTableSortAndPagination = common.attachTableSortAndPagination;
+    const handlePayloadNotice = common.handlePayloadNotice;
+    const fetchJsonSafe = common.fetchJsonSafe;
+    const notifyAlert = common.notifyAlert || ((msg) => window.alert(msg));
+    const showWaitingCircle = common.showWaitingCircle || (() => {});
+    const hideWaitingCircle = common.hideWaitingCircle || (() => {});
+
     let brandsCache = [];
+    let brdTableCtrl = null;
 
     function showMsg(text, isError = false) {
         if (!msgEl) return;
@@ -44,50 +56,107 @@
         if (modal) modal.style.display = "none";
 
         if (!isAdd) {
-            fetchBrands();
+            fetchBrands({ showNotice: true });
         }
     }
 
-    async function fetchBrands() {
-        const qs = new URLSearchParams();
-        if (searchNameEl?.value.trim()) qs.set("brandName", searchNameEl.value.trim());
-        if (searchCodeEl?.value.trim()) qs.set("brandCode", searchCodeEl.value.trim());
-        if (searchStatusEl?.value) qs.set("status", searchStatusEl.value);
+    function normalizeBrandRow(r) {
+        const activeVal = r?.isActive ?? r?.is_active;
+        const active = activeVal === 1 || String(r?.status ?? "").toLowerCase() === "active";
+        return {
+            raw: r,
+            brandId: Number(r?.brandId ?? r?.brand_id ?? 0),
+            brandCode: String(r?.brandCode ?? r?.brand_code ?? ""),
+            brandName: String(r?.brandName ?? r?.brand_name ?? ""),
+            isActive: active ? 1 : 0,
+            status: active ? "Active" : "Inactive",
+            createdBy: String(r?.createdByName ?? r?.createdBy ?? ""),
+            createdAt: String(r?.createdAt ?? r?.created_at ?? "")
+        };
+    }
 
-        const url = qs.toString() ? `/api/brands?${qs.toString()}` : "/api/brands";
-        const res = await fetch(url, { credentials: "same-origin" });
-        const data = res.ok ? await res.json().catch(() => []) : [];
-        brandsCache = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
-        renderTable(brandsCache);
+    function renderBrandRow(r, idx) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td>${escapeHtml(r.brandId)}</td>
+            <td>${escapeHtml(r.brandCode)}</td>
+            <td>${escapeHtml(r.brandName)}</td>
+            <td><span class="${r.isActive === 1 ? "brd-badge-active" : "brd-badge-inactive"}">${escapeHtml(r.status)}</span></td>
+            <td>${escapeHtml(r.createdBy)}</td>
+            <td>${escapeHtml(r.createdAt)}</td>
+            <td>
+                <button type="button" class="brd-btn-sm edit" data-brand-id="${escapeHtml(r.brandId)}" data-idx="${idx}">Edit</button>
+                <button type="button" class="brd-btn-sm del" data-id="${escapeHtml(r.brandId)}">Delete</button>
+            </td>
+        `;
+        return tr;
     }
 
     function renderTable(rows) {
-        if (!tbody) return;
-        if (!rows.length) {
+        if (!tableEl || !tbody) return;
+        const normalized = Array.isArray(rows) ? rows.map(normalizeBrandRow) : [];
+
+        if (typeof attachTableSortAndPagination === "function") {
+            if (!brdTableCtrl) {
+                brdTableCtrl = attachTableSortAndPagination({
+                    table: tableEl,
+                    tbody,
+                    pagerEl,
+                    rows: normalized,
+                    pageSize: 20,
+                    defaultSortKey: "brandId",
+                    defaultSortDir: "desc",
+                    emptyHtml: `<tr><td colspan="7">No brands found.</td></tr>`,
+                    renderRow: renderBrandRow
+                });
+            } else {
+                brdTableCtrl.setRows(normalized);
+            }
+            return;
+        }
+
+        if (!normalized.length) {
             tbody.innerHTML = `<tr><td colspan="7">No brands found.</td></tr>`;
             return;
         }
-        tbody.innerHTML = rows.map((r, idx) => {
-            const id = r.brandId ?? r.brand_id ?? "";
-            const code = r.brandCode ?? r.brand_code ?? "";
-            const name = r.brandName ?? r.brand_name ?? "";
-            const active = (r.isActive ?? r.is_active) === 1 || String(r.status).toLowerCase() === "active";
-            const createdBy = r.createdByName ?? r.createdBy ?? "";
-            const createdAt = r.createdAt ?? r.created_at ?? "";
-            return `
-                <tr>
-                    <td>${id}</td>
-                    <td>${code}</td>
-                    <td>${name}</td>
-                    <td><span class="${active ? "brd-badge-active" : "brd-badge-inactive"}">${active ? "Active" : "Inactive"}</span></td>
-                    <td>${createdBy}</td>
-                    <td>${createdAt}</td>
-                    <td>
-                        <button type="button" class="brd-btn-sm edit" data-idx="${idx}">Edit</button>
-                        <button type="button" class="brd-btn-sm del" data-id="${id}">Delete</button>
-                    </td>
-                </tr>`;
-        }).join("");
+        tbody.innerHTML = normalized.map((r, idx) => renderBrandRow(r, idx).outerHTML).join("");
+    }
+
+    async function fetchBrands({ showNotice = true } = {}) {
+        showWaitingCircle("Loading brands...");
+        try {
+            const qs = new URLSearchParams();
+            if (searchNameEl?.value.trim()) qs.set("brandName", searchNameEl.value.trim());
+            if (searchCodeEl?.value.trim()) qs.set("brandCode", searchCodeEl.value.trim());
+            if (searchStatusEl?.value) qs.set("status", searchStatusEl.value);
+
+            const url = qs.toString() ? `/api/brands?${qs.toString()}` : "/api/brands";
+            const { res, data } = await fetchJsonSafe(url);
+            if (res.status === 401 || res.redirected) {
+                window.location.href = "/";
+                return;
+            }
+            hideWaitingCircle();
+
+            if (showNotice && typeof handlePayloadNotice === "function") {
+                await handlePayloadNotice(data, "Result Limit Notice");
+            }
+
+            brandsCache = res.ok
+                ? (Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []))
+                : [];
+            renderTable(brandsCache);
+        } catch (err) {
+            hideWaitingCircle();
+            console.error("Failed to fetch brands:", err);
+            if (pagerEl) {
+                pagerEl.innerHTML = "";
+                pagerEl.style.display = "none";
+            }
+            if (tbody) tbody.innerHTML = `<tr><td colspan="7">Failed to load brands.</td></tr>`;
+        } finally {
+            hideWaitingCircle();
+        }
     }
 
     function openEditModal(row) {
@@ -111,18 +180,16 @@
             brandCode: codeInput?.value.trim() || "",
             isActive: Number(statusSelect?.value ?? 1)
         };
-        const res = await fetch("/api/brands", {
+        const { res, data } = await fetchJsonSafe("/api/brands", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            credentials: "same-origin",
             body: JSON.stringify(payload)
         });
-        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-            showMsg(data.message || "Failed to save brand.", true);
+            showMsg(data?.message || "Failed to save brand.", true);
             return;
         }
-        showMsg(`Brand saved (${data.brandCode || ""}).`);
+        showMsg(`Brand saved (${data?.brandCode || ""}).`);
         nameInput.value = "";
         codeInput.value = "";
         statusSelect.value = "1";
@@ -140,34 +207,40 @@
             isActive: Number(document.getElementById("mBrandStatus").value)
         };
 
-        const res = await fetch(`/api/brands/${encodeURIComponent(id)}`, {
+        const { res, data } = await fetchJsonSafe(`/api/brands/${encodeURIComponent(id)}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            credentials: "same-origin",
             body: JSON.stringify(payload)
         });
         if (res.ok) {
             if (modal) modal.style.display = "none";
-            await fetchBrands();
+            await fetchBrands({ showNotice: false });
+        } else {
+            await notifyAlert(data?.message || "Failed to update brand.", "error", "Update Failed");
         }
     });
 
     tbody?.addEventListener("click", async (e) => {
         const editBtn = e.target.closest(".brd-btn-sm.edit");
         if (editBtn) {
-            const row = brandsCache[Number(editBtn.dataset.idx)];
+            const brdId = String(editBtn.dataset.brandId || "").trim();
+            const row = brandsCache.find((r) => String(r?.brandId ?? r?.brand_id ?? "").trim() === brdId)
+                || brandsCache[Number(editBtn.dataset.idx)];
             if (row) openEditModal(row);
             return;
         }
         const delBtn = e.target.closest(".brd-btn-sm.del");
         if (delBtn) {
             const id = delBtn.dataset.id;
-            if (!id || !confirm("Delete this brand?")) return;
-            const res = await fetch(`/api/brands/${encodeURIComponent(id)}`, {
-                method: "DELETE",
-                credentials: "same-origin"
+            if (!id || !window.confirm("Delete this brand?")) return;
+            const { res, data } = await fetchJsonSafe(`/api/brands/${encodeURIComponent(id)}`, {
+                method: "DELETE"
             });
-            if (res.ok) await fetchBrands();
+            if (res.ok) {
+                await fetchBrands({ showNotice: false });
+            } else {
+                await notifyAlert(data?.message || "Failed to delete brand.", "error", "Delete Failed");
+            }
         }
     });
 
@@ -178,12 +251,12 @@
         if (msgEl) msgEl.style.display = "none";
     });
 
-    reloadBtn?.addEventListener("click", fetchBrands);
+    reloadBtn?.addEventListener("click", () => fetchBrands({ showNotice: true }));
     resetFilterBtn?.addEventListener("click", () => {
         if (searchNameEl) searchNameEl.value = "";
         if (searchCodeEl) searchCodeEl.value = "";
         if (searchStatusEl) searchStatusEl.value = "";
-        fetchBrands();
+        fetchBrands({ showNotice: true });
     });
 
     closeModalBtn?.addEventListener("click", () => { if (modal) modal.style.display = "none"; });
@@ -192,11 +265,8 @@
     modeAddBtn?.addEventListener("click", () => setMode("add"));
     modeUpdateBtn?.addEventListener("click", () => setMode("update"));
 
-    document.getElementById("brdLogoutBtn")?.addEventListener("click", async () => {
+    document.getElementById("logoutBtn")?.addEventListener("click", async () => {
         await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
-        location.href = "/";
+        window.location.href = "/";
     });
-
-    // API on load
-    fetchBrands();
 })();
