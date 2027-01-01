@@ -23,14 +23,24 @@
     const searchStatusEl = document.getElementById("locSearchStatus");
     const reloadBtn = document.getElementById("locReloadBtn");
     const resetFilterBtn = document.getElementById("locResetFilterBtn");
+    const tableEl = document.getElementById("locUpdateTable");
     const tbody = document.getElementById("locUpdateTableBody");
+    const pagerEl = document.getElementById("locBatchPager");
 
     const modal = document.getElementById("locEditModal");
     const editForm = document.getElementById("locEditForm");
     const closeModalBtn = document.getElementById("locCloseModalBtn");
     const cancelModalBtn = document.getElementById("mLocationCancelBtn");
 
+    const common = window.CmartCommon || window;
+    const escapeHtml = common.escapeHtml;
+    const attachTableSortAndPagination = common.attachTableSortAndPagination;
+    const handlePayloadNotice = common.handlePayloadNotice;
+    const showWaitingCircle = common.showWaitingCircle || (() => {});
+    const hideWaitingCircle = common.hideWaitingCircle || (() => {});
+
     let locationsCache = [];
+    let locTableCtrl = null;
 
     function showMsg(text, isError = false) {
         if (!msgEl) return;
@@ -51,11 +61,78 @@
         if (modal) modal.style.display = "none";
 
         if (!isAdd) {
-            fetchLocations();
+            fetchLocations({ showNotice: true });
         }
     }
 
-    async function fetchLocations() {
+    function normalizeLocationRow(r) {
+        const activeVal = r?.isActive ?? r?.is_active;
+        const active = activeVal === 1 || String(r?.status ?? "").toLowerCase() === "active";
+        return {
+            raw: r,
+            locationId: Number(r?.locationId ?? r?.location_id ?? 0),
+            country: String(r?.country ?? ""),
+            state: String(r?.state ?? ""),
+            district: String(r?.district ?? ""),
+            city: String(r?.city ?? ""),
+            pincode: String(r?.pincode ?? ""),
+            localArea: String(r?.localArea ?? r?.local_area ?? ""),
+            isActive: active ? 1 : 0,
+            status: active ? "Active" : "Inactive"
+        };
+    }
+
+    function renderLocationRow(r, idx) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td>${escapeHtml(r.locationId)}</td>
+            <td>${escapeHtml(r.country)}</td>
+            <td>${escapeHtml(r.state)}</td>
+            <td>${escapeHtml(r.district)}</td>
+            <td>${escapeHtml(r.city)}</td>
+            <td>${escapeHtml(r.pincode)}</td>
+            <td>${escapeHtml(r.localArea)}</td>
+            <td><span class="${r.isActive === 1 ? "loc-badge-active" : "loc-badge-inactive"}">${escapeHtml(r.status)}</span></td>
+            <td>
+                <button type="button" class="loc-btn-sm edit" data-location-id="${escapeHtml(r.locationId)}" data-idx="${idx}">Edit</button>
+                <button type="button" class="loc-btn-sm del" data-id="${escapeHtml(r.locationId)}">Delete</button>
+            </td>
+        `;
+        return tr;
+    }
+
+    function renderTable(rows) {
+        if (!tableEl || !tbody) return;
+        const normalized = Array.isArray(rows) ? rows.map(normalizeLocationRow) : [];
+
+        if (typeof attachTableSortAndPagination === "function") {
+            if (!locTableCtrl) {
+                locTableCtrl = attachTableSortAndPagination({
+                    table: tableEl,
+                    tbody,
+                    pagerEl,
+                    rows: normalized,
+                    pageSize: 20,
+                    defaultSortKey: "locationId",
+                    defaultSortDir: "desc",
+                    emptyHtml: `<tr><td colspan="9">No locations found.</td></tr>`,
+                    renderRow: renderLocationRow
+                });
+            } else {
+                locTableCtrl.setRows(normalized);
+            }
+            return;
+        }
+
+        if (!normalized.length) {
+            tbody.innerHTML = `<tr><td colspan="9">No locations found.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = normalized.map((r, idx) => renderLocationRow(r, idx).outerHTML).join("");
+    }
+
+    async function fetchLocations({ showNotice = true } = {}) {
+        showWaitingCircle("Loading locations...");
         try {
             const qs = new URLSearchParams();
             if (searchCityEl?.value.trim()) qs.set("city", searchCityEl.value.trim());
@@ -69,46 +146,28 @@
                 window.location.href = "/";
                 return;
             }
-            const data = res.ok ? await res.json().catch(() => []) : [];
-            locationsCache = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
+            const data = res.ok ? await res.json().catch(() => ({})) : {};
+            hideWaitingCircle();
+
+            if (showNotice && typeof handlePayloadNotice === "function") {
+                await handlePayloadNotice(data, "Result Limit Notice");
+            }
+
+            locationsCache = res.ok
+                ? (Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []))
+                : [];
             renderTable(locationsCache);
         } catch (err) {
+            hideWaitingCircle();
             console.error("Failed to fetch locations:", err);
+            if (pagerEl) {
+                pagerEl.innerHTML = "";
+                pagerEl.style.display = "none";
+            }
             if (tbody) tbody.innerHTML = `<tr><td colspan="9">Failed to load locations.</td></tr>`;
+        } finally {
+            hideWaitingCircle();
         }
-    }
-
-    function renderTable(rows) {
-        if (!tbody) return;
-        if (!rows.length) {
-            tbody.innerHTML = `<tr><td colspan="9">No locations found.</td></tr>`;
-            return;
-        }
-        tbody.innerHTML = rows.map((r, idx) => {
-            const id = r.locationId ?? r.location_id ?? "";
-            const country = r.country ?? "";
-            const state = r.state ?? "";
-            const district = r.district ?? "";
-            const city = r.city ?? "";
-            const pincode = r.pincode ?? "";
-            const area = r.localArea ?? r.local_area ?? "";
-            const active = (r.isActive ?? r.is_active) === 1 || String(r.status).toLowerCase() === "active";
-            return `
-                <tr>
-                    <td>${id}</td>
-                    <td>${country}</td>
-                    <td>${state}</td>
-                    <td>${district}</td>
-                    <td>${city}</td>
-                    <td>${pincode}</td>
-                    <td>${area}</td>
-                    <td><span class="${active ? "loc-badge-active" : "loc-badge-inactive"}">${active ? "Active" : "Inactive"}</span></td>
-                    <td>
-                        <button type="button" class="loc-btn-sm edit" data-idx="${idx}">Edit</button>
-                        <button type="button" class="loc-btn-sm del" data-id="${id}">Delete</button>
-                    </td>
-                </tr>`;
-        }).join("");
     }
 
     function openEditModal(row) {
@@ -193,14 +252,16 @@
         });
         if (res.ok) {
             if (modal) modal.style.display = "none";
-            await fetchLocations();
+            await fetchLocations({ showNotice: false });
         }
     });
 
     tbody?.addEventListener("click", async (e) => {
         const editBtn = e.target.closest(".loc-btn-sm.edit");
         if (editBtn) {
-            const row = locationsCache[Number(editBtn.dataset.idx)];
+            const locId = String(editBtn.dataset.locationId || "").trim();
+            const row = locationsCache.find((r) => String(r?.locationId ?? r?.location_id ?? "").trim() === locId)
+                || locationsCache[Number(editBtn.dataset.idx)];
             if (row) openEditModal(row);
             return;
         }
@@ -212,7 +273,7 @@
                 method: "DELETE",
                 credentials: "same-origin"
             });
-            if (res.ok) await fetchLocations();
+            if (res.ok) await fetchLocations({ showNotice: false });
         }
     });
 
@@ -229,13 +290,13 @@
         if (msgEl) msgEl.style.display = "none";
     });
 
-    reloadBtn?.addEventListener("click", fetchLocations);
+    reloadBtn?.addEventListener("click", () => fetchLocations({ showNotice: true }));
     resetFilterBtn?.addEventListener("click", () => {
         if (searchCityEl) searchCityEl.value = "";
         if (searchStateEl) searchStateEl.value = "";
         if (searchPincodeEl) searchPincodeEl.value = "";
         if (searchStatusEl) searchStatusEl.value = "";
-        fetchLocations();
+        fetchLocations({ showNotice: true });
     });
 
     closeModalBtn?.addEventListener("click", () => { if (modal) modal.style.display = "none"; });
@@ -244,11 +305,8 @@
     modeAddBtn?.addEventListener("click", () => setMode("add"));
     modeUpdateBtn?.addEventListener("click", () => setMode("update"));
 
-    document.getElementById("locLogoutBtn")?.addEventListener("click", async () => {
+    document.getElementById("logoutBtn")?.addEventListener("click", async () => {
         await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
         location.href = "/";
     });
-
-    // API on load
-    fetchLocations();
 })();

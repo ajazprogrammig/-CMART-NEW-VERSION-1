@@ -5,7 +5,7 @@
 }
 
 .loc-subbar-inner {
-    max-width: 1120px;
+    max-width: 1360px;
     margin: 0 auto;
     display: flex;
     justify-content: flex-end;
@@ -38,7 +38,7 @@
 
 .loc-wrap {
     width: 100%;
-    max-width: 1120px;
+    max-width: 1360px;
 }
 
 .loc-card {
@@ -52,6 +52,11 @@
 .loc-card:not(.loc-update-card) {
     max-width: 680px;
     margin: 0 auto;
+}
+
+.loc-card.loc-update-card {
+    width: 100%;
+    max-width: none;
 }
 
 .loc-header {
@@ -239,3 +244,38 @@
     cursor: pointer;
     color: #475569;
 }
+
+.loc-rep-pager {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+    padding: 10px 14px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 13.5px;
+    color: #334155;
+}
+
+.loc-rep-pager button {
+    background: #ffffff;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.loc-rep-pager button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+th.sort-asc::after { content: " ▲"; font-size: 11px; }
+th.sort-desc::after { content: " ▼"; font-size: 11px; }

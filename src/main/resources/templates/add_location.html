@@ -136,20 +136,21 @@
                 <table class="cmart-report-table loc-table" id="locUpdateTable">
                     <thead>
                     <tr>
-                        <th>ID</th>
-                        <th>Country</th>
-                        <th>State</th>
-                        <th>District</th>
-                        <th>City</th>
-                        <th>Pincode</th>
-                        <th>Local Area</th>
-                        <th>Status</th>
+                        <th data-sort-key="locationId" data-sort-type="number">ID</th>
+                        <th data-sort-key="country">Country</th>
+                        <th data-sort-key="state">State</th>
+                        <th data-sort-key="district">District</th>
+                        <th data-sort-key="city">City</th>
+                        <th data-sort-key="pincode">Pincode</th>
+                        <th data-sort-key="localArea">Local Area</th>
+                        <th data-sort-key="status">Status</th>
                         <th>Action</th>
                     </tr>
                     </thead>
                     <tbody id="locUpdateTableBody"></tbody>
                 </table>
             </div>
+            <div id="locBatchPager" class="loc-rep-pager" style="display:none;"></div>
         </div>
     </div>
 </main>
@@ -212,6 +213,8 @@
         </form>
     </div>
 </div>
+
+<script src="/js/common.js"></script>
 <script src="/js/add/Add_validation.js?v=3" defer></script>
 <script src="/js/add/add_location.js?v=3" defer></script>
 </body>

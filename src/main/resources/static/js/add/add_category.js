@@ -16,14 +16,26 @@
     const searchStatusEl = document.getElementById("catSearchStatus");
     const reloadBtn = document.getElementById("catReloadBtn");
     const resetFilterBtn = document.getElementById("catResetFilterBtn");
+    const tableEl = document.getElementById("catUpdateTable");
     const tbody = document.getElementById("catUpdateTableBody");
+    const pagerEl = document.getElementById("catBatchPager");
 
     const modal = document.getElementById("catEditModal");
     const editForm = document.getElementById("catEditForm");
     const closeModalBtn = document.getElementById("catCloseModalBtn");
     const cancelModalBtn = document.getElementById("mCategoryCancelBtn");
 
+    const common = window.CmartCommon || window;
+    const escapeHtml = common.escapeHtml;
+    const attachTableSortAndPagination = common.attachTableSortAndPagination;
+    const handlePayloadNotice = common.handlePayloadNotice;
+    const fetchJsonSafe = common.fetchJsonSafe;
+    const notifyAlert = common.notifyAlert || ((msg) => window.alert(msg));
+    const showWaitingCircle = common.showWaitingCircle || (() => {});
+    const hideWaitingCircle = common.hideWaitingCircle || (() => {});
+
     let categoriesCache = [];
+    let catTableCtrl = null;
 
     function showMsg(text, isError = false) {
         if (!msgEl) return;
@@ -44,11 +56,74 @@
         if (modal) modal.style.display = "none";
 
         if (!isAdd) {
-            fetchCategories();
+            fetchCategories({ showNotice: true });
         }
     }
 
-    async function fetchCategories() {
+    function normalizeCategoryRow(r) {
+        const activeVal = r?.isActive ?? r?.is_active;
+        const active = activeVal === 1 || String(r?.status ?? "").toLowerCase() === "active";
+        return {
+            raw: r,
+            categoryId: Number(r?.categoryId ?? r?.category_id ?? 0),
+            categoryCode: String(r?.categoryCode ?? r?.category_code ?? ""),
+            categoryName: String(r?.categoryName ?? r?.category_name ?? ""),
+            isActive: active ? 1 : 0,
+            status: active ? "Active" : "Inactive",
+            createdBy: String(r?.createdByName ?? r?.createdBy ?? ""),
+            createdAt: String(r?.createdAt ?? r?.created_at ?? "")
+        };
+    }
+
+    function renderCategoryRow(r, idx) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td>${escapeHtml(r.categoryId)}</td>
+            <td>${escapeHtml(r.categoryCode)}</td>
+            <td>${escapeHtml(r.categoryName)}</td>
+            <td><span class="${r.isActive === 1 ? "cat-badge-active" : "cat-badge-inactive"}">${escapeHtml(r.status)}</span></td>
+            <td>${escapeHtml(r.createdBy)}</td>
+            <td>${escapeHtml(r.createdAt)}</td>
+            <td>
+                <button type="button" class="cat-btn-sm edit" data-category-id="${escapeHtml(r.categoryId)}" data-idx="${idx}">Edit</button>
+                <button type="button" class="cat-btn-sm del" data-id="${escapeHtml(r.categoryId)}">Delete</button>
+            </td>
+        `;
+        return tr;
+    }
+
+    function renderTable(rows) {
+        if (!tableEl || !tbody) return;
+        const normalized = Array.isArray(rows) ? rows.map(normalizeCategoryRow) : [];
+
+        if (typeof attachTableSortAndPagination === "function") {
+            if (!catTableCtrl) {
+                catTableCtrl = attachTableSortAndPagination({
+                    table: tableEl,
+                    tbody,
+                    pagerEl,
+                    rows: normalized,
+                    pageSize: 20,
+                    defaultSortKey: "categoryId",
+                    defaultSortDir: "desc",
+                    emptyHtml: `<tr><td colspan="7">No categories found.</td></tr>`,
+                    renderRow: renderCategoryRow
+                });
+            } else {
+                catTableCtrl.setRows(normalized);
+            }
+            return;
+        }
+
+        if (!normalized.length) {
+            tbody.innerHTML = `<tr><td colspan="7">No categories found.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = normalized.map((r, idx) => renderCategoryRow(r, idx).outerHTML).join("");
+    }
+
+    async function fetchCategories({ showNotice = true } = {}) {
+        showWaitingCircle("Loading categories...");
         try {
             const qs = new URLSearchParams();
             if (searchNameEl?.value.trim()) qs.set("categoryName", searchNameEl.value.trim());
@@ -56,47 +131,32 @@
             if (searchStatusEl?.value) qs.set("status", searchStatusEl.value);
 
             const url = qs.toString() ? `/api/categories?${qs.toString()}` : "/api/categories";
-            const res = await fetch(url, { credentials: "same-origin" });
+            const { res, data } = await fetchJsonSafe(url);
             if (res.status === 401 || res.redirected) {
                 window.location.href = "/";
                 return;
             }
-            const data = res.ok ? await res.json().catch(() => []) : [];
-            categoriesCache = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
+            hideWaitingCircle();
+
+            if (showNotice && typeof handlePayloadNotice === "function") {
+                await handlePayloadNotice(data, "Result Limit Notice");
+            }
+
+            categoriesCache = res.ok
+                ? (Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []))
+                : [];
             renderTable(categoriesCache);
         } catch (err) {
+            hideWaitingCircle();
             console.error("Failed to fetch categories:", err);
+            if (pagerEl) {
+                pagerEl.innerHTML = "";
+                pagerEl.style.display = "none";
+            }
             if (tbody) tbody.innerHTML = `<tr><td colspan="7">Failed to load categories.</td></tr>`;
+        } finally {
+            hideWaitingCircle();
         }
-    }
-
-    function renderTable(rows) {
-        if (!tbody) return;
-        if (!rows.length) {
-            tbody.innerHTML = `<tr><td colspan="7">No categories found.</td></tr>`;
-            return;
-        }
-        tbody.innerHTML = rows.map((r, idx) => {
-            const id = r.categoryId ?? r.category_id ?? "";
-            const code = r.categoryCode ?? r.category_code ?? "";
-            const name = r.categoryName ?? r.category_name ?? "";
-            const active = (r.isActive ?? r.is_active) === 1 || String(r.status).toLowerCase() === "active";
-            const createdBy = r.createdByName ?? r.createdBy ?? "";
-            const createdAt = r.createdAt ?? r.created_at ?? "";
-            return `
-                <tr>
-                    <td>${id}</td>
-                    <td>${code}</td>
-                    <td>${name}</td>
-                    <td><span class="${active ? "cat-badge-active" : "cat-badge-inactive"}">${active ? "Active" : "Inactive"}</span></td>
-                    <td>${createdBy}</td>
-                    <td>${createdAt}</td>
-                    <td>
-                        <button type="button" class="cat-btn-sm edit" data-idx="${idx}">Edit</button>
-                        <button type="button" class="cat-btn-sm del" data-id="${id}">Delete</button>
-                    </td>
-                </tr>`;
-        }).join("");
     }
 
     function openEditModal(row) {
@@ -120,18 +180,16 @@
             categoryCode: codeInput?.value.trim() || "",
             isActive: Number(statusSelect?.value ?? 1)
         };
-        const res = await fetch("/api/categories", {
+        const { res, data } = await fetchJsonSafe("/api/categories", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            credentials: "same-origin",
             body: JSON.stringify(payload)
         });
-        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-            showMsg(data.message || "Failed to save category.", true);
+            showMsg(data?.message || "Failed to save category.", true);
             return;
         }
-        showMsg(`Category saved (${data.categoryCode || ""}).`);
+        showMsg(`Category saved (${data?.categoryCode || ""}).`);
         nameInput.value = "";
         codeInput.value = "";
         statusSelect.value = "1";
@@ -149,34 +207,40 @@
             isActive: Number(document.getElementById("mCategoryStatus").value)
         };
 
-        const res = await fetch(`/api/categories/${encodeURIComponent(id)}`, {
+        const { res, data } = await fetchJsonSafe(`/api/categories/${encodeURIComponent(id)}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            credentials: "same-origin",
             body: JSON.stringify(payload)
         });
         if (res.ok) {
             if (modal) modal.style.display = "none";
-            await fetchCategories();
+            await fetchCategories({ showNotice: false });
+        } else {
+            await notifyAlert(data?.message || "Failed to update category.", "error", "Update Failed");
         }
     });
 
     tbody?.addEventListener("click", async (e) => {
         const editBtn = e.target.closest(".cat-btn-sm.edit");
         if (editBtn) {
-            const row = categoriesCache[Number(editBtn.dataset.idx)];
+            const catId = String(editBtn.dataset.categoryId || "").trim();
+            const row = categoriesCache.find((r) => String(r?.categoryId ?? r?.category_id ?? "").trim() === catId)
+                || categoriesCache[Number(editBtn.dataset.idx)];
             if (row) openEditModal(row);
             return;
         }
         const delBtn = e.target.closest(".cat-btn-sm.del");
         if (delBtn) {
             const id = delBtn.dataset.id;
-            if (!id || !confirm("Delete this category?")) return;
-            const res = await fetch(`/api/categories/${encodeURIComponent(id)}`, {
-                method: "DELETE",
-                credentials: "same-origin"
+            if (!id || !window.confirm("Delete this category?")) return;
+            const { res, data } = await fetchJsonSafe(`/api/categories/${encodeURIComponent(id)}`, {
+                method: "DELETE"
             });
-            if (res.ok) await fetchCategories();
+            if (res.ok) {
+                await fetchCategories({ showNotice: false });
+            } else {
+                await notifyAlert(data?.message || "Failed to delete category.", "error", "Delete Failed");
+            }
         }
     });
 
@@ -187,12 +251,12 @@
         if (msgEl) msgEl.style.display = "none";
     });
 
-    reloadBtn?.addEventListener("click", fetchCategories);
+    reloadBtn?.addEventListener("click", () => fetchCategories({ showNotice: true }));
     resetFilterBtn?.addEventListener("click", () => {
         if (searchNameEl) searchNameEl.value = "";
         if (searchCodeEl) searchCodeEl.value = "";
         if (searchStatusEl) searchStatusEl.value = "";
-        fetchCategories();
+        fetchCategories({ showNotice: true });
     });
 
     closeModalBtn?.addEventListener("click", () => { if (modal) modal.style.display = "none"; });
@@ -201,11 +265,8 @@
     modeAddBtn?.addEventListener("click", () => setMode("add"));
     modeUpdateBtn?.addEventListener("click", () => setMode("update"));
 
-    document.getElementById("catLogoutBtn")?.addEventListener("click", async () => {
+    document.getElementById("logoutBtn")?.addEventListener("click", async () => {
         await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
-        location.href = "/";
+        window.location.href = "/";
     });
-
-    // API on load
-    fetchCategories();
 })();

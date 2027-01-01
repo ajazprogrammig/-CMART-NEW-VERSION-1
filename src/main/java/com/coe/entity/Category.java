@@ -175,12 +175,14 @@ public class Category {
 
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("totalCount", hasFilter ? totalCount : rows.size());
+        resp.put("maxRows", MAX_ROWS);
         resp.put("truncated", truncated);
         if (truncated) {
             resp.put("message", "Showing first " + MAX_ROWS + " of " + totalCount + " matching records. Refine your filters to view specific entries.");
         }
         resp.put("data", rows);
         return resp;
+
     }
 
 
