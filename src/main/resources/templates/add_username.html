@@ -119,32 +119,23 @@
                 <button type="button" id="usrResetFilterBtn" class="usr-secondary-btn">Reset</button>
             </div>
 
-            <div id="usrServerNotice" class="usr-msg" style="display:none; margin-top:0; margin-bottom:12px;"></div>
-
             <div class="prd-table-scroll">
                 <table class="cmart-report-table usr-table" id="usrUpdateTable">
                     <thead>
                     <tr>
-                        <th data-sort="id" style="cursor:pointer;">ID <span class="sort-ind"></span></th>
-                        <th data-sort="username" style="cursor:pointer;">Username <span class="sort-ind"></span></th>
-                        <th data-sort="email" style="cursor:pointer;">Email ID <span class="sort-ind"></span></th>
-                        <th data-sort="userType" style="cursor:pointer;">User Type <span class="sort-ind"></span></th>
-                        <th data-sort="location" style="cursor:pointer;">Location <span class="sort-ind"></span></th>
-                        <th data-sort="status" style="cursor:pointer;">Status <span class="sort-ind"></span></th>
+                        <th data-sort-key="userid" data-sort-type="number">ID</th>
+                        <th data-sort-key="username">Username</th>
+                        <th data-sort-key="emailId">Email ID</th>
+                        <th data-sort-key="userTypeLabel">User Type</th>
+                        <th data-sort-key="locationLabel">Location</th>
+                        <th data-sort-key="status">Status</th>
                         <th>Action</th>
                     </tr>
                     </thead>
                     <tbody id="usrUpdateTableBody"></tbody>
                 </table>
             </div>
-
-            <div class="usr-pagination">
-                <span id="usrPageInfo">Page 1</span>
-                <div style="display:flex; gap:8px;">
-                    <button type="button" id="usrPrevPageBtn" class="usr-secondary-btn">Prev</button>
-                    <button type="button" id="usrNextPageBtn" class="usr-secondary-btn">Next</button>
-                </div>
-            </div>
+            <div id="usrBatchPager" class="usr-rep-pager" style="display:none;"></div>
         </div>
     </div>
 </main>
@@ -196,7 +187,8 @@
     </div>
 </div>
 
+<script src="/js/common.js"></script>
 <script src="/js/add/Add_validation.js?v=3" defer></script>
-<script src="/js/add/add_username.js?v=30"></script>
+<script src="/js/add/add_username.js?v=31" defer></script>
 </body>
 </html>
