@@ -10,8 +10,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import static com.coe.util.Common.*;
 
+import static com.coe.util.Common.*;
 
 public class Supplier {
 
@@ -145,8 +145,11 @@ public class Supplier {
             hasFilter = true;
         }
 
-        long totalCount = -1L;
-        boolean truncated = false;
+        String countSql = "SELECT COUNT(*) FROM supplier s" + whereSql;
+        Long totalCountObj = jdbcTemplate.queryForObject(countSql, Long.class, params.toArray());
+        long totalCount = totalCountObj != null ? totalCountObj : 0L;
+        boolean truncated = totalCount > MAX_ROWS;
+
         List<Object> queryParams = new ArrayList<>(params);
 
         StringBuilder sql = new StringBuilder("""
@@ -178,21 +181,8 @@ public class Supplier {
                 LEFT JOIN user_name u2 ON u2.userid = s.updated_by
                 """);
         sql.append(whereSql);
-        sql.append(" ORDER BY s.supplier_id DESC");
-
-        if (!hasFilter) {
-            sql.append(" LIMIT ?");
-            queryParams.add(MAX_ROWS);
-        } else {
-            String countSql = "SELECT COUNT(*) FROM supplier s" + whereSql;
-            Long totalCountObj = jdbcTemplate.queryForObject(countSql, Long.class, params.toArray());
-            totalCount = totalCountObj != null ? totalCountObj : 0L;
-            if (totalCount > MAX_ROWS) {
-                truncated = true;
-                sql.append(" LIMIT ?");
-                queryParams.add(MAX_ROWS);
-            }
-        }
+        sql.append(" ORDER BY s.supplier_id DESC LIMIT ?");
+        queryParams.add(MAX_ROWS);
 
         List rows = new ArrayList();
         jdbcTemplate.query(sql.toString(), rs -> {
@@ -229,15 +219,18 @@ public class Supplier {
         }, queryParams.toArray());
 
         Map<String, Object> resp = new LinkedHashMap<>();
-        resp.put("totalCount", hasFilter ? totalCount : rows.size());
+        resp.put("totalCount", totalCount);
         resp.put("maxRows", MAX_ROWS);
         resp.put("truncated", truncated);
         if (truncated) {
-            resp.put("message", "Showing first " + MAX_ROWS + " of " + totalCount + " matching records. Refine your filters to view specific entries.");
+            String suffix = hasFilter ? " Apply filters to narrow results." : "";
+            String msg = "Showing first " + MAX_ROWS + " of " + totalCount + " supplier records." + suffix;
+            resp.put("message", msg);
+            resp.put("notice", msg);
+            resp.put("alertType", "warning");
         }
         resp.put("data", rows);
         return resp;
-
     }
 
     public static String nextSupplierCode(JdbcTemplate jdbcTemplate) {

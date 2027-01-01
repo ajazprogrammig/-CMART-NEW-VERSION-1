@@ -10,9 +10,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import static com.coe.util.Common.*;
-import java.util.Collections;
 
+import static com.coe.util.Common.*;
 
 public class Location {
 
@@ -154,8 +153,11 @@ public class Location {
             hasFilter = true;
         }
 
-        long totalCount = -1L;
-        boolean truncated = false;
+        String countSql = "SELECT COUNT(*) FROM location l" + whereSql;
+        Long totalCountObj = jdbcTemplate.queryForObject(countSql, Long.class, params.toArray());
+        long totalCount = totalCountObj != null ? totalCountObj : 0L;
+        boolean truncated = totalCount > MAX_ROWS;
+
         List<Object> queryParams = new ArrayList<>(params);
 
         StringBuilder sql = new StringBuilder("""
@@ -181,21 +183,8 @@ public class Location {
             LEFT JOIN user_name u2 ON u2.userid = l.updated_by
             """);
         sql.append(whereSql);
-        sql.append(" ORDER BY l.location_id DESC");
-
-        if (!hasFilter) {
-            sql.append(" LIMIT ?");
-            queryParams.add(MAX_ROWS);
-        } else {
-            String countSql = "SELECT COUNT(*) FROM location l" + whereSql;
-            Long totalCountObj = jdbcTemplate.queryForObject(countSql, Long.class, params.toArray());
-            totalCount = totalCountObj != null ? totalCountObj : 0L;
-            if (totalCount > MAX_ROWS) {
-                truncated = true;
-                sql.append(" LIMIT ?");
-                queryParams.add(MAX_ROWS);
-            }
-        }
+        sql.append(" ORDER BY l.location_id DESC LIMIT ?");
+        queryParams.add(MAX_ROWS);
 
         List rows = new ArrayList<>();
         jdbcTemplate.query(sql.toString(), rs -> {
@@ -237,20 +226,19 @@ public class Location {
         }, queryParams.toArray());
 
         Map<String, Object> resp = new LinkedHashMap<>();
-        resp.put("totalCount", hasFilter ? totalCount : rows.size());
+        resp.put("totalCount", totalCount);
         resp.put("maxRows", MAX_ROWS);
         resp.put("truncated", truncated);
         if (truncated) {
-            resp.put("message", "Showing first " + MAX_ROWS + " of " + totalCount + " matching records. Refine your filters to view specific entries.");
+            String suffix = hasFilter ? " Apply filters to narrow results." : "";
+            String msg = "Showing first " + MAX_ROWS + " of " + totalCount + " location records." + suffix;
+            resp.put("message", msg);
+            resp.put("notice", msg);
+            resp.put("alertType", "warning");
         }
         resp.put("data", rows);
         return resp;
-
     }
-
-
-
-
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static Map findByIdJdbc(JdbcTemplate jdbcTemplate, long id) {

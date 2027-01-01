@@ -10,8 +10,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import static com.coe.util.Common.*;
 
+import static com.coe.util.Common.*;
 
 public class Brand {
 
@@ -111,8 +111,11 @@ public class Brand {
             hasFilter = true;
         }
 
-        long totalCount = -1L;
-        boolean truncated = false;
+        String countSql = "SELECT COUNT(*) FROM brand b" + whereSql;
+        Long totalCountObj = jdbcTemplate.queryForObject(countSql, Long.class, params.toArray());
+        long totalCount = totalCountObj != null ? totalCountObj : 0L;
+        boolean truncated = totalCount > MAX_ROWS;
+
         List<Object> queryParams = new ArrayList<>(params);
 
         StringBuilder sql = new StringBuilder("""
@@ -132,21 +135,8 @@ public class Brand {
                 LEFT JOIN user_name u2 ON u2.userid = b.updated_by
                 """);
         sql.append(whereSql);
-        sql.append(" ORDER BY b.brand_id DESC");
-
-        if (!hasFilter) {
-            sql.append(" LIMIT ?");
-            queryParams.add(MAX_ROWS);
-        } else {
-            String countSql = "SELECT COUNT(*) FROM brand b" + whereSql;
-            Long totalCountObj = jdbcTemplate.queryForObject(countSql, Long.class, params.toArray());
-            totalCount = totalCountObj != null ? totalCountObj : 0L;
-            if (totalCount > MAX_ROWS) {
-                truncated = true;
-                sql.append(" LIMIT ?");
-                queryParams.add(MAX_ROWS);
-            }
-        }
+        sql.append(" ORDER BY b.brand_id DESC LIMIT ?");
+        queryParams.add(MAX_ROWS);
 
         List rows = jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -173,10 +163,15 @@ public class Brand {
         }, queryParams.toArray());
 
         Map<String, Object> resp = new LinkedHashMap<>();
-        resp.put("totalCount", hasFilter ? totalCount : rows.size());
+        resp.put("totalCount", totalCount);
+        resp.put("maxRows", MAX_ROWS);
         resp.put("truncated", truncated);
         if (truncated) {
-            resp.put("message", "Showing first " + MAX_ROWS + " of " + totalCount + " matching records. Refine your filters to view specific entries.");
+            String suffix = hasFilter ? " Apply filters to narrow results." : "";
+            String msg = "Showing first " + MAX_ROWS + " of " + totalCount + " brand records." + suffix;
+            resp.put("message", msg);
+            resp.put("notice", msg);
+            resp.put("alertType", "warning");
         }
         resp.put("data", rows);
         return resp;
@@ -220,7 +215,6 @@ public class Brand {
 
         return holder[0];
     }
-
 
     public static String nextBrandCode(JdbcTemplate jdbcTemplate) {
         Long maxId = jdbcTemplate.queryForObject(
